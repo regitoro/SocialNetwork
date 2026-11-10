@@ -1,5 +1,133 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext.jsx'
+import { getErrorMessage } from '../api/axios.js'
+import {
+  MAX_USERNAME,
+  compactErrors,
+  validateEmail,
+  validatePassword,
+  validateUsername,
+} from '../utils/validators.js'
+import AuthCard from '../components/AuthCard.jsx'
+import FormField from '../components/FormField.jsx'
+import SubmitButton from '../components/SubmitButton.jsx'
+
+const EMPTY_FORM = { username: '', email: '', password: '', confirmPassword: '', birthdate: '' }
+
+// Sin selector de rol: el backend asigna "Alumno" a todos los registros.
 function Register() {
-  return <h1 className="text-2xl font-bold">Registro</h1>
+  const { register } = useAuth()
+  const navigate = useNavigate()
+
+  const [form, setForm] = useState(EMPTY_FORM)
+  const [errors, setErrors] = useState({})
+  const [serverError, setServerError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  const handleChange = (event) => {
+    const { name, value } = event.target
+    setForm((prev) => ({ ...prev, [name]: value }))
+    setErrors((prev) => ({ ...prev, [name]: null }))
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setServerError('')
+
+    const newErrors = compactErrors({
+      username: validateUsername(form.username),
+      email: validateEmail(form.email),
+      password: validatePassword(form.password),
+      // Solo se valida aquí, no se envía al backend
+      confirmPassword:
+        form.confirmPassword !== form.password ? 'Las contraseñas no coinciden' : null,
+    })
+    setErrors(newErrors)
+    if (Object.keys(newErrors).length > 0) return
+
+    setSubmitting(true)
+    try {
+      // Registra e inicia sesión automáticamente (ver AuthContext)
+      await register({
+        username: form.username.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        birthdate: form.birthdate || undefined, // opcional
+      })
+      navigate('/feed', { replace: true })
+    } catch (error) {
+      setServerError(getErrorMessage(error)) // ej. "El email ya está registrado"
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <AuthCard title="Crear cuenta">
+      <form onSubmit={handleSubmit} noValidate>
+        {serverError && (
+          <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{serverError}</p>
+        )}
+
+        <FormField
+          label="Nombre de usuario"
+          name="username"
+          autoComplete="username"
+          maxLength={MAX_USERNAME}
+          value={form.username}
+          onChange={handleChange}
+          error={errors.username}
+        />
+        <FormField
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          value={form.email}
+          onChange={handleChange}
+          error={errors.email}
+        />
+        <FormField
+          label="Contraseña"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          value={form.password}
+          onChange={handleChange}
+          error={errors.password}
+        />
+        <FormField
+          label="Confirmar contraseña"
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          value={form.confirmPassword}
+          onChange={handleChange}
+          error={errors.confirmPassword}
+        />
+        <FormField
+          label="Fecha de nacimiento (opcional)"
+          name="birthdate"
+          type="date"
+          value={form.birthdate}
+          onChange={handleChange}
+          error={errors.birthdate}
+        />
+
+        <SubmitButton loading={submitting} loadingText="Creando cuenta...">
+          Crear cuenta
+        </SubmitButton>
+      </form>
+
+      <p className="mt-4 text-center text-sm text-gray-600">
+        ¿Ya tienes cuenta?{' '}
+        <Link to="/login" className="font-semibold text-blue-600 hover:underline">
+          Inicia sesión
+        </Link>
+      </p>
+    </AuthCard>
+  )
 }
 
 export default Register

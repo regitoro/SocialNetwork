@@ -1,35 +1,42 @@
+const dotenv = require('dotenv');
+dotenv.config({ quiet: true }); // primero, para que todo lo demás ya vea process.env
+
 const express = require('express');
-const dotenv =require('dotenv');
-const sequelize= require('./src/libs/sequelize');
-const routerApi = require('./src/router');   // tu router/index.js
-
-dotenv.config();
-
+const cors = require('cors');
+const sequelize = require('./src/libs/sequelize');
+const apiRouter = require('./src/router');
+const { errorHandler } = require('./src/libs/errors');
 
 const app = express();
 
-app.use(express.json());   // permite leer el JSON que envías
-
+app.use(cors({ origin: process.env.CORS_ORIGIN })); // solo el frontend puede llamar a la API
+app.use(express.json()); // permite leer el JSON del body
 
 app.get('/', (req, res) => {
-  res.send('esta es la api por defecto')
-})
+  res.send('esta es la api por defecto');
+});
 
-app.get('/version', (req, res) => {
-  res.send('1.1.1')
-})
+app.use('/api', apiRouter);
 
-
-routerApi(app);      // aquí se montan las tablas
+// Siempre al final: atrapa todos los errores y responde { message }
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`)
-})
 
-try{
-  sequelize.authenticate();
-  console.log('Connection has been established successfully.');
-} catch (error) {
-  console.error('Unable to connect to the database:', error);
+async function start() {
+  try {
+    await sequelize.authenticate();
+    console.log('Conexión a la base de datos establecida.');
+
+    await sequelize.sync(); // crea las tablas que falten (sin borrar datos)
+
+    app.listen(PORT, () => {
+      console.log(`Servidor corriendo en http://localhost:${PORT}`);
+    });
+  } catch (error) {
+    console.error('No se pudo iniciar el servidor:', error.message);
+    process.exit(1);
+  }
 }
+
+start();

@@ -1,8 +1,8 @@
 const { Sequelize } = require('sequelize');
-
 const dotenv = require('dotenv');
-dotenv.config();
-const setupModels = require('../models');
+const { setupModels } = require('../models');
+
+dotenv.config({ quiet: true });
 
 const sequelize = new Sequelize(
   process.env.DB_NAME,
@@ -12,10 +12,16 @@ const sequelize = new Sequelize(
     host: process.env.DB_HOST,
     port: process.env.DB_PORT,
     dialect: 'postgres',
+    logging: false,
+    define: {
+      underscored: true, // columnas en snake_case: created_at, role_id...
+      timestamps: true,  // agrega created_at y updated_at
+    },
   }
 );
 
-sequelize.sync({ alter: true });
+// Registra todos los modelos y sus asociaciones en esta conexión.
+// La sincronización (sync) se hace en server.js, después de autenticar.
 setupModels(sequelize);
 
 module.exports = sequelize;

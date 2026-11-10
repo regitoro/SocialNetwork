@@ -1,7 +1,10 @@
-//const autoresRouter = require('./autores.router');
+const express = require('express');
+const authRouter = require('./auth.router');
 
-function routerApi(app) {
-  //app.use('/autores', autoresRouter);
-}
+// Router principal. server.js lo monta en /api, así que aquí todo queda bajo /api/...
+const router = express.Router();
 
-module.exports = routerApi;
+router.use('/auth', authRouter); // /api/auth/...
+// Próximos dominios: router.use('/users', usersRouter), router.use('/posts', postsRouter)...
+
+module.exports = router;
