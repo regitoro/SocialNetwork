@@ -1,0 +1,54 @@
+const { Model, DataTypes } = require('sequelize');
+
+const POST_TABLE = 'posts';
+
+const PostSchema = {
+  id: {
+    type: DataTypes.INTEGER,
+    primaryKey: true,
+    autoIncrement: true,
+    allowNull: false,
+  },
+  user_id: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    references: { model: 'users', key: 'id' },
+    onDelete: 'CASCADE',
+    onUpdate: 'CASCADE',
+  },
+  // null = muro general. La FK a user_groups se agrega cuando exista ese modelo.
+  group_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
+  level_id: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 1, // 1 = Público (ver seed)
+    references: { model: 'levels', key: 'id' },
+    onDelete: 'RESTRICT',
+    onUpdate: 'CASCADE',
+  },
+  // null permitido solo si el post trae imágenes (se valida en el service)
+  content: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+};
+
+class Post extends Model {
+  static config(sequelize) {
+    return {
+      sequelize,
+      tableName: POST_TABLE,
+      modelName: 'Post',
+      indexes: [
+        { fields: ['user_id'] },
+        { fields: ['group_id'] },
+        { fields: ['created_at'] },
+      ],
+    };
+  }
+}
+
+module.exports = { Post, PostSchema, POST_TABLE };

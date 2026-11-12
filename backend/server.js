@@ -1,6 +1,7 @@
 const dotenv = require('dotenv');
 dotenv.config({ quiet: true }); // primero, para que todo lo demás ya vea process.env
 
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const sequelize = require('./src/libs/sequelize');
@@ -21,6 +22,9 @@ app.use('/api', apiRouter);
 // Siempre al final: atrapa todos los errores y responde { message }
 app.use(errorHandler);
 
+// Servidor HTTP explícito: más adelante Socket.IO se conectará a este mismo servidor
+const server = http.createServer(app);
+
 const PORT = process.env.PORT || 3001;
 
 async function start() {
@@ -30,7 +34,7 @@ async function start() {
 
     await sequelize.sync(); // crea las tablas que falten (sin borrar datos)
 
-    app.listen(PORT, () => {
+    server.listen(PORT, () => {
       console.log(`Servidor corriendo en http://localhost:${PORT}`);
     });
   } catch (error) {

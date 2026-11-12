@@ -5,24 +5,30 @@ dotenv.config({ quiet: true });
 
 const bcrypt = require('bcryptjs');
 const sequelize = require('./sequelize');
-const { Role, User, Profile } = require('../models');
+const { Role, User, Profile, Level } = require('../models');
 const { ROLES } = require('./roles');
+const { LEVELS } = require('./levels');
 
 // Orden exacto: Alumno debe quedar con id 1 (default de users.role_id)
 const ROLE_ORDER = [ROLES.ALUMNO, ROLES.DOCENTE, ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR];
 
-async function seedRoles() {
-  const roles = {};
+// Orden exacto: Público debe quedar con id 1 (default de posts.level_id)
+const LEVEL_ORDER = [LEVELS.PUBLICO, LEVELS.AMIGOS, LEVELS.INSTITUCIONAL, LEVELS.PRIVADO];
+
+// Crea (si no existen) los registros de un catálogo { id, name } en el orden dado.
+// Devuelve { nombre: registro }. label solo se usa para los mensajes de consola.
+async function seedCatalog(Model, names, label) {
+  const records = {};
   // Uno por uno (no en paralelo) para respetar el orden de los ids
-  for (const name of ROLE_ORDER) {
-    const [role, created] = await Role.findOrCreate({ where: { name } });
-    roles[name] = role;
-    console.log(`  Rol ${name} (id ${role.id}) ${created ? 'creado' : 'ya existía'}`);
+  for (const name of names) {
+    const [record, created] = await Model.findOrCreate({ where: { name } });
+    records[name] = record;
+    console.log(`  ${label} ${name} (id ${record.id}) ${created ? 'creado' : 'ya existía'}`);
   }
-  if (roles[ROLES.ALUMNO].id !== 1) {
-    console.warn(`  ADVERTENCIA: ${ROLES.ALUMNO} no tiene id 1. Revisa la tabla roles.`);
+  if (records[names[0]].id !== 1) {
+    console.warn(`  ADVERTENCIA: ${label} ${names[0]} no tiene id 1. Revisa la tabla ${Model.tableName}.`);
   }
-  return roles;
+  return records;
 }
 
 async function seedAdmin(adminRole) {
@@ -58,7 +64,8 @@ async function seed() {
     await sequelize.authenticate();
     await sequelize.sync();
     console.log('Sembrando datos...');
-    const roles = await seedRoles();
+    const roles = await seedCatalog(Role, ROLE_ORDER, 'Rol');
+    await seedCatalog(Level, LEVEL_ORDER, 'Nivel');
     await seedAdmin(roles[ROLES.ADMINISTRADOR]);
     console.log('Seed terminado.');
   } catch (error) {
