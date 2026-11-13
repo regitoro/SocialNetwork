@@ -98,5 +98,6 @@ Después del login la app te lleva a las páginas protegidas (`/feed`, `/perfil`
 | --- | --- |
 | `No se pudo iniciar el servidor: ...` | PostgreSQL apagado, la base no existe o credenciales incorrectas en `backend/.env` |
 | `No existe el rol Alumno` al registrarse | Falta correr `npm run seed` en `backend` |
+| `column "is_private" does not exist` | Tu base es anterior a la privacidad de cuentas. Corre en PostgreSQL: `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_private BOOLEAN NOT NULL DEFAULT true;` |
 | Error de CORS en el navegador | El frontend debe estar en el puerto del `CORS_ORIGIN` (5173) |
 | Cambios en `frontend/.env` no se aplican | Reinicia `npm run dev`: Vite solo lee el `.env` al arrancar |

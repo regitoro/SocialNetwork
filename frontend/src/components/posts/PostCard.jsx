@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
-import { Heart, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { BadgeCheck, Heart, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useClickOutside } from '../../hooks/useClickOutside.js'
-import { getLevelInfo } from '../../constants/levels.js'
+import { getLevelDisplay } from '../../constants/levels.js'
 import { canDeletePost, canEditPost } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../Avatar.jsx'
@@ -75,7 +75,8 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
 
   const canEdit = canEditPost(user, post)
   const canDelete = canDeletePost(user, post)
-  const { icon: LevelIcon } = getLevelInfo(post.level)
+  // El nivel Amigos se muestra según la privacidad ACTUAL del autor (igual que la calcula el backend)
+  const { icon: LevelIcon, label: levelLabel } = getLevelDisplay(post.level, post.author.is_private)
 
   const handleLike = async () => {
     setLikeError('')
@@ -101,7 +102,18 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
       <header className="flex items-start gap-3 px-4 pt-4">
         <Avatar name={post.author.username} size="md" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-gray-900">{post.author.username}</p>
+          <div className="flex min-w-0 items-center gap-2">
+            <p className="truncate font-semibold text-gray-900">{post.author.username}</p>
+            {post.is_official && (
+              <span
+                title="Publicación oficial de la institución"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white"
+              >
+                <BadgeCheck className="size-3.5 text-accent" aria-hidden="true" />
+                Oficial
+              </span>
+            )}
+          </div>
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500">
             <span>{post.author.role}</span>
             <span aria-hidden="true">·</span>
@@ -109,9 +121,9 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
               {timeAgo(post.created_at)}
             </time>
             <span aria-hidden="true">·</span>
-            <span title={post.level} className="inline-flex items-center">
+            <span title={levelLabel} className="inline-flex items-center">
               <LevelIcon className="size-3.5" aria-hidden="true" />
-              <span className="sr-only">Visibilidad: {post.level}</span>
+              <span className="sr-only">Visibilidad: {levelLabel}</span>
             </span>
             {post.is_edited && <span className="italic">(editado)</span>}
           </p>

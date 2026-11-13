@@ -30,6 +30,13 @@ const ProfileSchema = {
     type: DataTypes.DATEONLY, // solo fecha: '2004-05-10'
     allowNull: true,
   },
+  // Cuenta privada: sus posts de nivel Amigos solo los ven sus amigos.
+  // Cuenta pública: sus posts de nivel Amigos los ve cualquier usuario con sesión.
+  is_private: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: true, // las cuentas nuevas empiezan privadas
+  },
 };
 
 class Profile extends Model {

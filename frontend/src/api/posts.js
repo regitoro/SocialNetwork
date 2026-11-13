@@ -2,10 +2,10 @@ import api from './axios.js'
 
 // Una función por endpoint de /api/posts. Cada una devuelve el JSON del backend ya "desempacado".
 
-// → [{ id, name }]
+// Solo los niveles que puede usar tu rol → { levels: [{ id, name }], default_level }
 export async function getLevels() {
   const { data } = await api.get('/posts/levels')
-  return data.levels
+  return data
 }
 
 // → { posts, nextCursor }  (nextCursor = null cuando ya no hay más)

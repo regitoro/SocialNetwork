@@ -3,7 +3,6 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { getErrorMessage } from '../../api/axios.js'
 import { useAutoResize } from '../../hooks/useAutoResize.js'
 import { useLevels } from '../../hooks/useLevels.js'
-import { DEFAULT_LEVEL } from '../../constants/levels.js'
 import { MAX_POST_CONTENT } from '../../constants/posts.js'
 import Avatar from '../Avatar.jsx'
 import LevelSelect from './LevelSelect.jsx'
@@ -11,21 +10,24 @@ import LevelSelect from './LevelSelect.jsx'
 // Formulario de post. Sirve para crear (arriba del feed) y para editar (dentro de PostCard).
 // - Crear: <PostComposer onSubmit={createPost} />
 // - Editar: <PostComposer initialContent=".." initialLevel=".." onSubmit={..} onCancel={..} submitLabel="Guardar" />
-// onSubmit recibe { content, level_id } y puede ser async; si falla, el error se muestra aquí.
+// onSubmit recibe { content, level_id? } y puede ser async; si falla, el error se muestra aquí.
+// Al crear, el nivel empieza en el nivel por defecto de tu rol (lo manda el backend en /posts/levels).
 function PostComposer({
   onSubmit,
   onCancel,
   initialContent = '',
-  initialLevel = DEFAULT_LEVEL,
+  initialLevel = null,
   submitLabel = 'Publicar',
   submittingLabel = 'Publicando...',
 }) {
   const { user } = useAuth()
-  const { levels } = useLevels()
+  const { levels, defaultLevel } = useLevels()
   const isEditing = Boolean(onCancel)
 
   const [content, setContent] = useState(initialContent)
-  const [levelName, setLevelName] = useState(initialLevel)
+  // null = "todavía no elegiste": se usa el nivel por defecto del rol
+  const [chosenLevel, setChosenLevel] = useState(initialLevel)
+  const levelName = chosenLevel ?? defaultLevel
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -46,11 +48,13 @@ function PostComposer({
     setError('')
     try {
       const level = levels.find((item) => item.name === levelName)
-      // Si los niveles no cargaron, se manda sin level_id y el backend usa su nivel por defecto
-      await onSubmit({ content: trimmed, ...(level && { level_id: level.id }) })
+      // Al editar, el nivel solo se manda si cambió (así editar el texto de un post viejo no choca con
+      // los permisos de nivel). Si los niveles no cargaron, el backend usa el nivel por defecto del rol.
+      const sendLevel = level && (!isEditing || levelName !== initialLevel)
+      await onSubmit({ content: trimmed, ...(sendLevel && { level_id: level.id }) })
       if (!isEditing) {
         setContent('')
-        setLevelName(initialLevel)
+        setChosenLevel(null) // vuelve al nivel por defecto del rol
       }
     } catch (err) {
       setError(getErrorMessage(err))
@@ -85,7 +89,7 @@ function PostComposer({
       {error && <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <LevelSelect value={levelName} onChange={setLevelName} disabled={submitting} />
+        <LevelSelect value={levelName} onChange={setChosenLevel} disabled={submitting} />
         <span
           className={`ml-auto text-xs ${nearLimit ? 'font-semibold text-amber-600' : 'text-gray-400'}`}
           aria-live="polite"

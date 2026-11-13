@@ -57,9 +57,13 @@ export function AuthProvider({ children }) {
     [login],
   )
 
+  // Reemplaza el usuario de la sesión con la versión que devolvió el backend
+  // (por ejemplo, después de cambiar la privacidad de la cuenta)
+  const updateUser = useCallback((updated) => setUser(updated), [])
+
   const value = useMemo(
-    () => ({ user, token, loading, login, register, logout }),
-    [user, token, loading, login, register, logout],
+    () => ({ user, token, loading, login, register, logout, updateUser }),
+    [user, token, loading, login, register, logout, updateUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

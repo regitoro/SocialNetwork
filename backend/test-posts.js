@@ -6,6 +6,12 @@
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 const { LEVELS } = require('./src/libs/levels');
+const { ROLES } = require('./src/libs/roles');
+const sequelize = require('./src/libs/sequelize');
+const { User, Role } = require('./src/models');
+
+// Ids de los usuarios de prueba (se borran al final aunque la prueba falle)
+const createdUsers = [];
 
 const API = `http://localhost:${(process.env.PORT || '3001').trim()}/api`;
 const suffix = Date.now().toString(36);
@@ -36,42 +42,80 @@ function show(title, response) {
   console.log(JSON.stringify(response.data, null, 2));
 }
 
-async function createStudent(name) {
+// Registra un usuario (siempre nace Alumno). Si se pide otro rol, se cambia directo en la BD.
+async function createUser(name, role) {
   const email = `${name}_${suffix}@prueba.test`;
   const password = 'password123';
-  await call('POST', '/auth/register', null, { username: `${name}_${suffix}`, email, password });
+  const reg = await call('POST', '/auth/register', null, { username: `${name}_${suffix}`, email, password });
+  if (role) {
+    const roleRow = await Role.findOne({ where: { name: role } });
+    await User.update({ role_id: roleRow.id }, { where: { id: reg.data.user.id } });
+  }
   const { data } = await call('POST', '/auth/login', null, { email, password });
   return { token: data.token, user: data.user };
 }
 
+const ids = (feed) => feed.data.posts.map((p) => p.id);
+
 async function main() {
-  const ana = await createStudent('ana');
-  const beto = await createStudent('beto');
+  const ana = await createUser('ana');
+  const beto = await createUser('beto');
+  const carla = await createUser('carla', ROLES.ADMINISTRATIVO);
+  createdUsers.push(ana.user.id, beto.user.id, carla.user.id);
   const adminLogin = await call('POST', '/auth/login', null, {
     email: process.env.ADMIN_EMAIL.trim(),
     password: process.env.ADMIN_PASSWORD.trim(),
   });
   const admin = { token: adminLogin.data.token, user: adminLogin.data.user };
-  check('login de alumnos y administrador', ana.token && beto.token && admin.token);
-
-  // Niveles
-  const levels = await call('GET', '/posts/levels', ana.token);
-  show('GET /posts/levels', levels);
-  const levelNames = levels.data.levels.map((l) => l.name);
   check(
-    'solo existen los 3 niveles, en orden',
-    JSON.stringify(levelNames) === JSON.stringify([LEVELS.INSTITUCIONAL, LEVELS.AMIGOS, LEVELS.PRIVADO]),
-    levelNames.join(', ')
+    'login de 2 alumnos, 1 administrativo y el administrador',
+    ana.token && beto.token && carla.token && admin.token
   );
-  const levelId = Object.fromEntries(levels.data.levels.map((l) => [l.name, l.id]));
+  check(
+    'las cuentas nuevas empiezan privadas (formatUser incluye is_private)',
+    ana.user.profile.is_private === true,
+    `is_private = ${ana.user.profile.is_private}`
+  );
 
-  // Crear posts
+  // --- Niveles por rol ---
+  const levelsAna = await call('GET', '/posts/levels', ana.token);
+  show('GET /posts/levels (Alumno)', levelsAna);
+  check(
+    'Alumno: solo Amigos y Privado, por defecto Amigos',
+    JSON.stringify(levelsAna.data.levels.map((l) => l.name)) === JSON.stringify([LEVELS.AMIGOS, LEVELS.PRIVADO]) &&
+      levelsAna.data.default_level === LEVELS.AMIGOS
+  );
+  const levelsCarla = await call('GET', '/posts/levels', carla.token);
+  show('GET /posts/levels (Administrativo)', levelsCarla);
+  check(
+    'Administrativo: los 3 niveles, por defecto Institucional',
+    levelsCarla.data.levels.length === 3 && levelsCarla.data.default_level === LEVELS.INSTITUCIONAL
+  );
+  // Ids de todos los niveles (la lista del Administrativo los trae todos)
+  const levelId = Object.fromEntries(levelsCarla.data.levels.map((l) => [l.name, l.id]));
+
+  // --- Crear posts ---
   const general = await call('POST', '/posts', ana.token, { content: 'Hola UVAQ\nprimer post' });
-  show(`POST /posts (Ana, sin nivel → ${LEVELS.INSTITUCIONAL})`, general);
+  show(`POST /posts (Alumna Ana, sin nivel → ${LEVELS.AMIGOS})`, general);
   check(
-    `post sin nivel queda como ${LEVELS.INSTITUCIONAL} → 201`,
-    general.status === 201 && general.data.post.level === LEVELS.INSTITUCIONAL
+    `Alumno sin nivel → ${LEVELS.AMIGOS}, no oficial, autor privado`,
+    general.status === 201 &&
+      general.data.post.level === LEVELS.AMIGOS &&
+      general.data.post.is_official === false &&
+      general.data.post.author.is_private === true
   );
+
+  const anaInst = await call('POST', '/posts', ana.token, {
+    content: 'Intento de aviso oficial',
+    level_id: levelId[LEVELS.INSTITUCIONAL],
+  });
+  show('POST /posts (Alumna Ana intenta publicar como Institucional)', anaInst);
+  check('Alumno publica como Institucional → 403', anaInst.status === 403);
+
+  const anaEditaInst = await call('PATCH', `/posts/${general.data.post.id}`, ana.token, {
+    level_id: levelId[LEVELS.INSTITUCIONAL],
+  });
+  check('Alumno cambia su post a Institucional al editar → 403', anaEditaInst.status === 403);
 
   const privado = await call('POST', '/posts', ana.token, {
     content: 'Nota privada de Ana',
@@ -79,17 +123,14 @@ async function main() {
   });
   check('crear post privado → 201', privado.status === 201 && privado.data.post.level === LEVELS.PRIVADO);
 
-  const amigos = await call('POST', '/posts', ana.token, { content: 'Solo amigos', level_id: levelId[LEVELS.AMIGOS] });
-  const inst = await call('POST', '/posts', beto.token, {
-    content: 'Aviso institucional',
-    level_id: levelId[LEVELS.INSTITUCIONAL],
-  });
+  const inst = await call('POST', '/posts', carla.token, { content: 'Aviso oficial de Servicios Escolares' });
+  show('POST /posts (Administrativa Carla, sin nivel → Institucional)', inst);
   check(
-    'crear posts Amigos e Institucional (explícito)',
-    amigos.status === 201 && amigos.data.post.level === LEVELS.AMIGOS && inst.status === 201
+    'Administrativo sin nivel → Institucional y is_official true',
+    inst.status === 201 && inst.data.post.level === LEVELS.INSTITUCIONAL && inst.data.post.is_official === true
   );
 
-  // Validaciones
+  // --- Validaciones ---
   const vacio = await call('POST', '/posts', ana.token, { content: '   ' });
   show('POST /posts con contenido vacío', vacio);
   check('contenido vacío → 400', vacio.status === 400);
@@ -100,25 +141,51 @@ async function main() {
   const sinToken = await call('GET', '/posts', null);
   check('feed sin token → 401', sinToken.status === 401);
 
-  // Visibilidad
+  // --- Visibilidad ---
   const privId = privado.data.post.id;
-  const amigosId = amigos.data.post.id;
-  const feedBeto = await call('GET', '/posts?limit=30', beto.token);
-  const idsBeto = feedBeto.data.posts.map((p) => p.id);
-  check('Beto NO ve el post Privado de Ana en su feed', !idsBeto.includes(privId));
-  check('Beto NO ve el post Amigos de Ana en su feed', !idsBeto.includes(amigosId));
+  const generalId = general.data.post.id;
+  const instId = inst.data.post.id;
+
+  const feedBeto = ids(await call('GET', '/posts?limit=30', beto.token));
+  check('Institucional de un Administrativo: Beto lo ve', feedBeto.includes(instId));
+  check('Amigos de una cuenta PRIVADA (Ana): Beto NO lo ve', !feedBeto.includes(generalId));
+  check('Privado de Ana: Beto NO lo ve', !feedBeto.includes(privId));
+  const feedAdmin = ids(await call('GET', '/posts?limit=30', admin.token));
   check(
-    'Beto SÍ ve el institucional de Ana y el suyo',
-    idsBeto.includes(general.data.post.id) && idsBeto.includes(inst.data.post.id)
+    'el Administrador ve el Institucional, pero no Amigos (privada) ni Privado ajenos',
+    feedAdmin.includes(instId) && !feedAdmin.includes(generalId) && !feedAdmin.includes(privId)
   );
-  const feedAdmin = await call('GET', '/posts?limit=30', admin.token);
-  const idsAdmin = feedAdmin.data.posts.map((p) => p.id);
+  const feedAna = ids(await call('GET', '/posts?limit=30', ana.token));
+  check('Ana ve sus propios posts y el Institucional', [privId, generalId, instId].every((id) => feedAna.includes(id)));
+  const likeAmigosPrivada = await call('POST', `/posts/${generalId}/like`, beto.token);
+  check('like a un post Amigos de cuenta privada ajena → 404', likeAmigosPrivada.status === 404);
+
+  // Privacidad de la cuenta
+  const privMala = await call('PATCH', '/users/me/privacy', ana.token, { is_private: 'no' });
+  check('PATCH /users/me/privacy con valor no booleano → 400', privMala.status === 400, privMala.data.message);
+  const anaPublica = await call('PATCH', '/users/me/privacy', ana.token, { is_private: false });
+  show('PATCH /users/me/privacy (Ana hace pública su cuenta)', anaPublica);
+  check('Ana cambia a cuenta pública → 200 con is_private false', anaPublica.status === 200 && anaPublica.data.user.profile.is_private === false);
+
+  const feedBeto2 = await call('GET', '/posts?limit=30', beto.token);
+  const generalVisto = feedBeto2.data.posts.find((p) => p.id === generalId);
   check(
-    'el Administrador tampoco ve Privado ni Amigos ajenos en el feed',
-    !idsAdmin.includes(privId) && !idsAdmin.includes(amigosId) && idsAdmin.includes(general.data.post.id)
+    'su post de Amigos ANTERIOR ahora sí lo ve Beto (author.is_private false)',
+    generalVisto && generalVisto.author.is_private === false
   );
-  const feedAna = await call('GET', '/posts?limit=30', ana.token);
-  check('Ana SÍ ve su propio post Privado', feedAna.data.posts.some((p) => p.id === privId));
+  check('el post Privado de Ana sigue oculto', !ids(feedBeto2).includes(privId));
+
+  const betoPublico = await call('PATCH', '/users/me/privacy', beto.token, { is_private: false });
+  const amigosBeto = await call('POST', '/posts', beto.token, { content: 'Amigos de cuenta pública' });
+  check(
+    'Amigos de una cuenta PÚBLICA (Beto): Ana lo ve',
+    betoPublico.status === 200 && ids(await call('GET', '/posts?limit=30', ana.token)).includes(amigosBeto.data.post.id)
+  );
+  await call('PATCH', '/users/me/privacy', beto.token, { is_private: true });
+  check(
+    'Beto vuelve a privada: Ana deja de ver su post de Amigos',
+    !ids(await call('GET', '/posts?limit=30', ana.token)).includes(amigosBeto.data.post.id)
+  );
 
   const likePrivado = await call('POST', `/posts/${privId}/like`, beto.token);
   show('POST /posts/:id/like de Beto sobre el post Privado de Ana', likePrivado);
@@ -126,8 +193,9 @@ async function main() {
   const comentarPrivado = await call('GET', `/posts/${privId}/comments`, beto.token);
   check('ver comentarios de post privado ajeno → 404', comentarPrivado.status === 404);
 
+  // Desde aquí la cuenta de Ana es pública, así que Beto puede interactuar con su post de Amigos
   // Likes
-  const pubId = general.data.post.id;
+  const pubId = generalId;
   const like1 = await call('POST', `/posts/${pubId}/like`, beto.token);
   show('POST /posts/:id/like (Beto da like)', like1);
   check('like → { liked: true, likes_count: 1 }', like1.data.liked === true && like1.data.likes_count === 1);
@@ -215,16 +283,21 @@ async function main() {
 
   console.log(`\nResultado: ${passed} OK, ${failed} fallas`);
 
-  // Limpieza: se borran los alumnos de prueba (sus posts, likes y comentarios caen en cascada)
-  const sequelize = require('./src/libs/sequelize');
-  const { User } = require('./src/models');
-  const deleted = await User.destroy({ where: { id: [ana.user.id, beto.user.id] } });
-  console.log(`Limpieza: ${deleted} usuarios de prueba borrados`);
-  await sequelize.close();
   process.exitCode = failed ? 1 : 0;
 }
 
-main().catch((error) => {
-  console.error('Error en la prueba:', error);
-  process.exitCode = 1;
-});
+// Limpieza: se borran los usuarios de prueba (sus posts, likes y comentarios caen en cascada)
+async function cleanup() {
+  if (createdUsers.length) {
+    const deleted = await User.destroy({ where: { id: createdUsers } });
+    console.log(`Limpieza: ${deleted} usuarios de prueba borrados`);
+  }
+  await sequelize.close();
+}
+
+main()
+  .catch((error) => {
+    console.error('Error en la prueba:', error);
+    process.exitCode = 1;
+  })
+  .finally(cleanup);

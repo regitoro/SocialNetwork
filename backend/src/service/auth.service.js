@@ -11,7 +11,7 @@ const SALT_ROUNDS = 10;
 // Relaciones que siempre necesitamos para armar la respuesta del usuario
 const USER_INCLUDE = [
   { model: Role, as: 'role', attributes: ['name'] },
-  { model: Profile, as: 'profile', attributes: ['avatar_id', 'bio', 'birthdate'] },
+  { model: Profile, as: 'profile', attributes: ['avatar_id', 'bio', 'birthdate', 'is_private'] },
 ];
 
 // Formato único de respuesta de un usuario. Nunca incluye password_hash.
@@ -26,6 +26,7 @@ function formatUser(user) {
           avatar_id: user.profile.avatar_id,
           bio: user.profile.bio,
           birthdate: user.profile.birthdate,
+          is_private: user.profile.is_private,
         }
       : null,
   };

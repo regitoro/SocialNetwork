@@ -41,9 +41,10 @@ function readContent(value, max) {
 
 // --- Handlers ---
 
+// Solo los niveles que puede usar el rol del usuario → { levels, default_level }
 const getLevels = asyncHandler(async (req, res) => {
-  const levels = await postsService.getLevels();
-  res.json({ levels });
+  const result = await postsService.getLevels(req.user);
+  res.json(result);
 });
 
 const getFeed = asyncHandler(async (req, res) => {
@@ -53,7 +54,8 @@ const getFeed = asyncHandler(async (req, res) => {
 
 const createPost = asyncHandler(async (req, res) => {
   const body = req.body || {};
-  const post = await postsService.createPost(req.user.id, {
+  // Se pasa el usuario completo: el service revisa si su rol puede usar el nivel
+  const post = await postsService.createPost(req.user, {
     // Por ahora el contenido es obligatorio (todavía no hay imágenes)
     content: readContent(body.content, MAX_POST_CONTENT),
     level_id: readOptionalPositiveInt(body.level_id, 'El nivel'),
@@ -66,7 +68,7 @@ const updatePost = asyncHandler(async (req, res) => {
   if (body.content === undefined && body.level_id === undefined) {
     throw new HttpError(400, 'No hay cambios que guardar');
   }
-  const post = await postsService.updatePost(req.user.id, readPositiveInt(req.params.id, 'El id'), {
+  const post = await postsService.updatePost(req.user, readPositiveInt(req.params.id, 'El id'), {
     content: body.content === undefined ? undefined : readContent(body.content, MAX_POST_CONTENT),
     level_id: readOptionalPositiveInt(body.level_id, 'El nivel'),
   });

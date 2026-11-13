@@ -1,7 +1,7 @@
 const { Op, UniqueConstraintError } = require('sequelize');
 const sequelize = require('../libs/sequelize');
-const { Level, Post, Like, Comment, User, Role } = require('../models');
-const { LEVELS } = require('../libs/levels');
+const { Level, Post, Like, Comment, User, Role, Profile } = require('../models');
+const { LEVELS, getAllowedLevels, getDefaultLevel, canUseLevel } = require('../libs/levels');
 const { ROLES } = require('../libs/roles');
 const { HttpError } = require('../libs/errors');
 
@@ -11,31 +11,47 @@ const MAX_COMMENT_CONTENT = 500;
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 30;
 
-// Niveles que ve cualquier usuario con sesión. Amigos y Privado solo los ve el autor.
-const OPEN_LEVELS = [LEVELS.INSTITUCIONAL];
-
-// Nivel que se usa si POST /posts no manda level_id
-const DEFAULT_LEVEL = LEVELS.INSTITUCIONAL;
-
 // --- Visibilidad (las reglas viven solo aquí) ---
+// - Institucional: cualquier usuario con sesión.
+// - Amigos: si la cuenta del autor es pública, cualquier usuario con sesión;
+//           si es privada, solo sus amigos (por ahora solo el autor).
+// - Privado: solo el autor.
+// Se calcula al momento con la privacidad ACTUAL del autor (no se guarda en el post).
 
 // Filtro "where" para consultas de posts: lo que userId tiene permitido ver.
-// Requiere incluir el nivel con as: 'level' (ver levelInclude).
+// Requiere incluir el nivel (levelInclude) y el autor con su perfil (authorInclude).
 function buildVisibilityFilter(userId) {
   return {
     [Op.or]: [
-      { '$level.name$': { [Op.in]: OPEN_LEVELS } },
-      // TODO: en el nivel Amigos, incluir también a los amigos cuando exista el módulo friends
-      { user_id: userId },
+      { '$level.name$': LEVELS.INSTITUCIONAL },
+      { '$level.name$': LEVELS.AMIGOS, '$author.profile.is_private$': false },
+      // TODO: Amigos de una cuenta privada → incluir a los amigos del autor cuando exista el módulo friends
+      { user_id: userId }, // el autor siempre ve lo suyo
     ],
   };
 }
 
-// La misma regla que buildVisibilityFilter, pero para un post ya cargado (con su nivel).
+// La misma regla que buildVisibilityFilter, pero para un post ya cargado (con nivel y autor con perfil).
 function canView(userId, post) {
-  // TODO: Amigos → permitir a los amigos del autor cuando exista el módulo friends
   // TODO: posts de grupo (group_id) → permitir solo a los miembros cuando exista el módulo groups
-  return post.user_id === userId || OPEN_LEVELS.includes(post.level.name);
+  if (post.user_id === userId) return true;
+  if (post.level.name === LEVELS.INSTITUCIONAL) return true;
+  if (post.level.name === LEVELS.AMIGOS) {
+    // TODO: cuenta privada → permitir a los amigos del autor cuando exista el módulo friends
+    return post.author?.profile?.is_private === false;
+  }
+  return false;
+}
+
+// 403 si el rol no puede publicar con ese nivel (la regla vive en libs/levels.js)
+function assertCanUseLevel(user, level) {
+  if (!canUseLevel(user.role, level.name)) {
+    const allowed = getAllowedLevels(user.role).join(', ');
+    throw new HttpError(
+      403,
+      `Tu rol (${user.role}) no puede publicar con el nivel ${level.name}. Niveles permitidos: ${allowed}`
+    );
+  }
 }
 
 // 404 (y no 403) para no revelar que el post existe
@@ -57,7 +73,11 @@ const authorInclude = () => ({
   model: User,
   as: 'author',
   attributes: ['id', 'username'],
-  include: [{ model: Role, as: 'role', attributes: ['name'] }],
+  include: [
+    { model: Role, as: 'role', attributes: ['name'] },
+    // is_private se usa para la visibilidad del nivel Amigos (y se devuelve en author)
+    { model: Profile, as: 'profile', attributes: ['is_private'] },
+  ],
 });
 
 // Contadores calculados en la MISMA consulta del post (subconsultas), sin una consulta extra por post (N+1).
@@ -105,6 +125,7 @@ function formatAuthor(user) {
     id: user.id,
     username: user.username,
     role: user.role ? user.role.name : null,
+    is_private: user.profile ? user.profile.is_private : null,
   };
 }
 
@@ -113,6 +134,7 @@ function formatPost(post) {
     id: post.id,
     content: post.content,
     level: post.level.name,
+    is_official: post.level.name === LEVELS.INSTITUCIONAL, // el frontend lo muestra como "Oficial"
     author: formatAuthor(post.author),
     likes_count: post.get('likes_count'),
     comments_count: post.get('comments_count'),
@@ -142,9 +164,9 @@ async function findFormattedPost(userId, postId) {
   return formatPost(post);
 }
 
-// Post "ligero" (solo con su nivel) para revisar permisos. Lanza 404 si no lo puede ver.
+// Post "ligero" (nivel y autor, sin contadores) para revisar permisos. Lanza 404 si no lo puede ver.
 async function getViewablePost(userId, postId) {
-  const post = await Post.findByPk(postId, { include: [levelInclude()] });
+  const post = await Post.findByPk(postId, { include: [levelInclude(), authorInclude()] });
   assertCanView(userId, post);
   return post;
 }
@@ -159,9 +181,17 @@ async function assertLevelExists(levelId) {
 
 // --- Niveles ---
 
-async function getLevels() {
-  const levels = await Level.findAll({ attributes: ['id', 'name'], order: [['id', 'ASC']] });
-  return levels.map((level) => ({ id: level.id, name: level.name }));
+// Solo los niveles que puede usar el rol del usuario, y cuál es su nivel por defecto
+async function getLevels(user) {
+  const levels = await Level.findAll({
+    where: { name: getAllowedLevels(user.role) },
+    attributes: ['id', 'name'],
+    order: [['id', 'ASC']],
+  });
+  return {
+    levels: levels.map((level) => ({ id: level.id, name: level.name })),
+    default_level: getDefaultLevel(user.role),
+  };
 }
 
 // --- Posts ---
@@ -190,34 +220,42 @@ async function getFeed(userId, { cursor, limit } = {}) {
 
 // content ya viene validado por el controller (obligatorio por ahora, máximo MAX_POST_CONTENT).
 // Cuando existan imágenes, content podrá ser null si el post trae al menos una.
-async function createPost(userId, { content, level_id }) {
-  const level = level_id
-    ? await assertLevelExists(level_id)
-    : await Level.findOne({ where: { name: DEFAULT_LEVEL } });
-  if (!level) {
-    throw new HttpError(500, `No existe el nivel ${DEFAULT_LEVEL}. Ejecuta "npm run seed"`);
+// Sin level_id se usa el nivel por defecto del rol.
+async function createPost(user, { content, level_id }) {
+  let level;
+  if (level_id) {
+    level = await assertLevelExists(level_id);
+  } else {
+    const defaultLevel = getDefaultLevel(user.role);
+    level = await Level.findOne({ where: { name: defaultLevel } });
+    if (!level) {
+      throw new HttpError(500, `No existe el nivel ${defaultLevel}. Ejecuta "npm run seed"`);
+    }
   }
+  assertCanUseLevel(user, level);
 
-  const post = await Post.create({ user_id: userId, content, level_id: level.id });
-  return findFormattedPost(userId, post.id);
+  const post = await Post.create({ user_id: user.id, content, level_id: level.id });
+  return findFormattedPost(user.id, post.id);
 }
 
-async function updatePost(userId, postId, { content, level_id }) {
-  const post = await getViewablePost(userId, postId);
-  if (post.user_id !== userId) {
+async function updatePost(user, postId, { content, level_id }) {
+  const post = await getViewablePost(user.id, postId);
+  if (post.user_id !== user.id) {
     throw new HttpError(403, 'Solo el autor puede editar esta publicación');
   }
 
   const changes = {};
   if (content !== undefined) changes.content = content;
-  if (level_id !== undefined) {
-    await assertLevelExists(level_id);
+  // El permiso del nivel solo se revisa si el nivel CAMBIA (editar solo el texto no lo exige)
+  if (level_id !== undefined && level_id !== post.level_id) {
+    const level = await assertLevelExists(level_id);
+    assertCanUseLevel(user, level);
     changes.level_id = level_id;
   }
 
   // Sequelize solo guarda (y cambia updated_at) si algo cambió de verdad
   await post.update(changes);
-  return findFormattedPost(userId, postId);
+  return findFormattedPost(user.id, postId);
 }
 
 async function deletePost(user, postId) {
@@ -294,7 +332,7 @@ async function addComment(userId, postId, content) {
 // Devuelve { comments_count } del post después de borrar
 async function deleteComment(user, commentId) {
   const comment = await Comment.findByPk(commentId, {
-    include: [{ model: Post, as: 'post', include: [levelInclude()] }],
+    include: [{ model: Post, as: 'post', include: [levelInclude(), authorInclude()] }],
   });
   if (!comment) {
     throw new HttpError(404, 'Comentario no encontrado');
