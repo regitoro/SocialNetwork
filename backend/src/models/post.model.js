@@ -24,7 +24,7 @@ const PostSchema = {
   level_id: {
     type: DataTypes.INTEGER,
     allowNull: false,
-    defaultValue: 1, // 1 = Público (ver seed)
+    defaultValue: 1, // 1 = Institucional (ver seed). El service siempre manda level_id buscado por nombre.
     references: { model: 'levels', key: 'id' },
     onDelete: 'RESTRICT',
     onUpdate: 'CASCADE',

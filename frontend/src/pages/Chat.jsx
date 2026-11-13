@@ -1,5 +1,8 @@
+import PageHeader from '../components/PageHeader.jsx'
+
+// Página vacía por ahora: solo el encabezado.
 function Chat() {
-  return <h1 className="text-2xl font-bold">Chat</h1>
+  return <PageHeader title="Mensajes" description="Conversaciones privadas con otros usuarios." />
 }
 
 export default Chat

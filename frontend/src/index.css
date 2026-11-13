@@ -1,1 +1,13 @@
 @import "tailwindcss";
+
+/*
+  Colores de la institución. Cámbialos aquí y se actualiza toda la app.
+  Tailwind genera las clases automáticamente: bg-primary, text-primary,
+  hover:bg-primary-dark, bg-primary-light, ring-primary, text-accent...
+*/
+@theme {
+  --color-primary: #1e3a8a;       /* color principal (botones, enlace activo) */
+  --color-primary-dark: #172c69;  /* hover de botones */
+  --color-primary-light: #e8eefa; /* fondos suaves (enlace activo del menú) */
+  --color-accent: #c9a227;        /* detalles (logo, insignias) */
+}

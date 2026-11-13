@@ -1,5 +1,8 @@
+import PageHeader from '../components/PageHeader.jsx'
+
+// Página vacía por ahora: solo el encabezado.
 function Calendar() {
-  return <h1 className="text-2xl font-bold">Calendario</h1>
+  return <PageHeader title="Calendario" description="Eventos y fechas importantes." />
 }
 
 export default Calendar

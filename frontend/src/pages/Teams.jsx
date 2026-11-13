@@ -1,5 +1,8 @@
+import PageHeader from '../components/PageHeader.jsx'
+
+// Página vacía por ahora: solo el encabezado.
 function Teams() {
-  return <h1 className="text-2xl font-bold">Equipos</h1>
+  return <PageHeader title="Equipos" description="Grupos de trabajo y equipos de clase." />
 }
 
 export default Teams

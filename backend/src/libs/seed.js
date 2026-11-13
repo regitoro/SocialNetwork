@@ -12,8 +12,8 @@ const { LEVELS } = require('./levels');
 // Orden exacto: Alumno debe quedar con id 1 (default de users.role_id)
 const ROLE_ORDER = [ROLES.ALUMNO, ROLES.DOCENTE, ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR];
 
-// Orden exacto: Público debe quedar con id 1 (default de posts.level_id)
-const LEVEL_ORDER = [LEVELS.PUBLICO, LEVELS.AMIGOS, LEVELS.INSTITUCIONAL, LEVELS.PRIVADO];
+// Orden exacto: Institucional debe quedar con id 1 (default de posts.level_id)
+const LEVEL_ORDER = [LEVELS.INSTITUCIONAL, LEVELS.AMIGOS, LEVELS.PRIVADO];
 
 // Crea (si no existen) los registros de un catálogo { id, name } en el orden dado.
 // Devuelve { nombre: registro }. label solo se usa para los mensajes de consola.

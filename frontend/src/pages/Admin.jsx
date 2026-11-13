@@ -1,6 +1,9 @@
-// Página vacía por ahora. Solo la ve el rol Administrador (ver App.jsx).
+import PageHeader from '../components/PageHeader.jsx'
+
+// Solo la ve el rol Administrador (ver App.jsx).
+// Página vacía por ahora: solo el encabezado.
 function Admin() {
-  return <h1 className="text-2xl font-bold">Administración</h1>
+  return <PageHeader title="Panel de administración" description="Gestión de usuarios y contenido." />
 }
 
 export default Admin

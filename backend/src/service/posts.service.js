@@ -12,7 +12,10 @@ const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 30;
 
 // Niveles que ve cualquier usuario con sesión. Amigos y Privado solo los ve el autor.
-const OPEN_LEVELS = [LEVELS.PUBLICO, LEVELS.INSTITUCIONAL];
+const OPEN_LEVELS = [LEVELS.INSTITUCIONAL];
+
+// Nivel que se usa si POST /posts no manda level_id
+const DEFAULT_LEVEL = LEVELS.INSTITUCIONAL;
 
 // --- Visibilidad (las reglas viven solo aquí) ---
 
@@ -190,9 +193,9 @@ async function getFeed(userId, { cursor, limit } = {}) {
 async function createPost(userId, { content, level_id }) {
   const level = level_id
     ? await assertLevelExists(level_id)
-    : await Level.findOne({ where: { name: LEVELS.PUBLICO } });
+    : await Level.findOne({ where: { name: DEFAULT_LEVEL } });
   if (!level) {
-    throw new HttpError(500, `No existe el nivel ${LEVELS.PUBLICO}. Ejecuta "npm run seed"`);
+    throw new HttpError(500, `No existe el nivel ${DEFAULT_LEVEL}. Ejecuta "npm run seed"`);
   }
 
   const post = await Post.create({ user_id: userId, content, level_id: level.id });

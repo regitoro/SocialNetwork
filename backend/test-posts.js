@@ -5,6 +5,7 @@
 // Crea dos alumnos temporales y al final los borra (sus posts, likes y comentarios caen en cascada).
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
+const { LEVELS } = require('./src/libs/levels');
 
 const API = `http://localhost:${(process.env.PORT || '3001').trim()}/api`;
 const suffix = Date.now().toString(36);
@@ -56,22 +57,37 @@ async function main() {
   // Niveles
   const levels = await call('GET', '/posts/levels', ana.token);
   show('GET /posts/levels', levels);
+  const levelNames = levels.data.levels.map((l) => l.name);
+  check(
+    'solo existen los 3 niveles, en orden',
+    JSON.stringify(levelNames) === JSON.stringify([LEVELS.INSTITUCIONAL, LEVELS.AMIGOS, LEVELS.PRIVADO]),
+    levelNames.join(', ')
+  );
   const levelId = Object.fromEntries(levels.data.levels.map((l) => [l.name, l.id]));
 
   // Crear posts
-  const publico = await call('POST', '/posts', ana.token, { content: 'Hola UVAQ\nprimer post' });
-  show('POST /posts (Ana, sin nivel → Público)', publico);
-  check('crear post público → 201', publico.status === 201 && publico.data.post.level === 'Público');
+  const general = await call('POST', '/posts', ana.token, { content: 'Hola UVAQ\nprimer post' });
+  show(`POST /posts (Ana, sin nivel → ${LEVELS.INSTITUCIONAL})`, general);
+  check(
+    `post sin nivel queda como ${LEVELS.INSTITUCIONAL} → 201`,
+    general.status === 201 && general.data.post.level === LEVELS.INSTITUCIONAL
+  );
 
   const privado = await call('POST', '/posts', ana.token, {
     content: 'Nota privada de Ana',
-    level_id: levelId['Privado'],
+    level_id: levelId[LEVELS.PRIVADO],
   });
-  check('crear post privado → 201', privado.status === 201 && privado.data.post.level === 'Privado');
+  check('crear post privado → 201', privado.status === 201 && privado.data.post.level === LEVELS.PRIVADO);
 
-  const amigos = await call('POST', '/posts', ana.token, { content: 'Solo amigos', level_id: levelId['Amigos'] });
-  const inst = await call('POST', '/posts', beto.token, { content: 'Aviso institucional', level_id: levelId['Institucional'] });
-  check('crear posts Amigos e Institucional', amigos.status === 201 && inst.status === 201);
+  const amigos = await call('POST', '/posts', ana.token, { content: 'Solo amigos', level_id: levelId[LEVELS.AMIGOS] });
+  const inst = await call('POST', '/posts', beto.token, {
+    content: 'Aviso institucional',
+    level_id: levelId[LEVELS.INSTITUCIONAL],
+  });
+  check(
+    'crear posts Amigos e Institucional (explícito)',
+    amigos.status === 201 && amigos.data.post.level === LEVELS.AMIGOS && inst.status === 201
+  );
 
   // Validaciones
   const vacio = await call('POST', '/posts', ana.token, { content: '   ' });
@@ -91,7 +107,16 @@ async function main() {
   const idsBeto = feedBeto.data.posts.map((p) => p.id);
   check('Beto NO ve el post Privado de Ana en su feed', !idsBeto.includes(privId));
   check('Beto NO ve el post Amigos de Ana en su feed', !idsBeto.includes(amigosId));
-  check('Beto SÍ ve el público de Ana y su institucional', idsBeto.includes(publico.data.post.id) && idsBeto.includes(inst.data.post.id));
+  check(
+    'Beto SÍ ve el institucional de Ana y el suyo',
+    idsBeto.includes(general.data.post.id) && idsBeto.includes(inst.data.post.id)
+  );
+  const feedAdmin = await call('GET', '/posts?limit=30', admin.token);
+  const idsAdmin = feedAdmin.data.posts.map((p) => p.id);
+  check(
+    'el Administrador tampoco ve Privado ni Amigos ajenos en el feed',
+    !idsAdmin.includes(privId) && !idsAdmin.includes(amigosId) && idsAdmin.includes(general.data.post.id)
+  );
   const feedAna = await call('GET', '/posts?limit=30', ana.token);
   check('Ana SÍ ve su propio post Privado', feedAna.data.posts.some((p) => p.id === privId));
 
@@ -102,7 +127,7 @@ async function main() {
   check('ver comentarios de post privado ajeno → 404', comentarPrivado.status === 404);
 
   // Likes
-  const pubId = publico.data.post.id;
+  const pubId = general.data.post.id;
   const like1 = await call('POST', `/posts/${pubId}/like`, beto.token);
   show('POST /posts/:id/like (Beto da like)', like1);
   check('like → { liked: true, likes_count: 1 }', like1.data.liked === true && like1.data.likes_count === 1);

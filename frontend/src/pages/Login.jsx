@@ -77,12 +77,12 @@ function Login() {
       </form>
 
       <div className="mt-4 flex flex-col items-center gap-2 text-sm">
-        <Link to="/recuperar" className="text-blue-600 hover:underline">
+        <Link to="/recuperar" className="text-primary hover:underline">
           ¿Olvidaste tu contraseña?
         </Link>
         <p className="text-gray-600">
           ¿No tienes cuenta?{' '}
-          <Link to="/registro" className="font-semibold text-blue-600 hover:underline">
+          <Link to="/registro" className="font-semibold text-primary hover:underline">
             Crear cuenta
           </Link>
         </p>
