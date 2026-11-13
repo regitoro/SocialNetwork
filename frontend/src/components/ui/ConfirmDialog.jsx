@@ -1,22 +1,19 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useId, useRef, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { getErrorMessage } from '../../api/axios.js'
-import { useClickOutside } from '../../hooks/useClickOutside.js'
-import { useLockBodyScroll } from '../../hooks/useLockBodyScroll.js'
+import Modal from './Modal.jsx'
 
-// Modal de confirmación reutilizable.
+// Modal de confirmación reutilizable (usa Modal como base).
 // onConfirm puede ser async: mientras corre se muestra loadingLabel; si falla, el error aparece en el modal
 // y el modal se queda abierto. Si sale bien, se cierra solo (onClose).
 //
 // <ConfirmDialog open={open} title="¿Eliminar?" message="..." onConfirm={borrar} onClose={() => setOpen(false)} />
 function ConfirmDialog({ open, ...props }) {
-  // Solo se monta cuando está abierto: así cada vez empieza sin errores ni "cargando"
-  if (!open) return null
-  return createPortal(<DialogContent {...props} />, document.body)
+  // Solo se monta abierto: así cada vez empieza sin errores ni "cargando"
+  return open ? <ConfirmContent {...props} /> : null
 }
 
-function DialogContent({
+function ConfirmContent({
   title,
   message,
   confirmLabel = 'Eliminar',
@@ -28,22 +25,8 @@ function DialogContent({
 }) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const panelRef = useRef(null)
   const cancelRef = useRef(null)
   const titleId = useId()
-
-  // Mientras se procesa no se puede cerrar (ni con Escape ni tocando fuera)
-  const close = useCallback(() => {
-    if (!submitting) onClose()
-  }, [submitting, onClose])
-
-  useClickOutside(panelRef, close)
-  useLockBodyScroll(true)
-
-  // El foco empieza en "Cancelar": la opción segura en una acción destructiva
-  useEffect(() => {
-    cancelRef.current?.focus()
-  }, [])
 
   const handleConfirm = async () => {
     setSubmitting(true)
@@ -58,14 +41,16 @@ function DialogContent({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4">
-      <div
-        ref={panelRef}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl"
-      >
+    <Modal
+      open
+      onClose={onClose}
+      closeDisabled={submitting} // mientras se procesa no se cierra (ni con Escape ni tocando fuera)
+      role="alertdialog"
+      size="sm"
+      labelledBy={titleId}
+      initialFocusRef={cancelRef} // el foco empieza en "Cancelar": la opción segura
+    >
+      <div className="p-5">
         <div className="flex gap-3">
           {danger && (
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
@@ -86,7 +71,7 @@ function DialogContent({
           <button
             ref={cancelRef}
             type="button"
-            onClick={close}
+            onClick={onClose}
             disabled={submitting}
             className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
           >
@@ -104,7 +89,7 @@ function DialogContent({
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }
 

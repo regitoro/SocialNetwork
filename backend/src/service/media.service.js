@@ -4,6 +4,21 @@ const storage = require('../libs/storage');
 // Dominio media: imágenes reutilizables (posts, avatar y, más adelante, álbumes y Marketplace).
 // Este service maneja las FILAS de images; los ARCHIVOS los maneja libs/storage.js.
 
+// --- Avatar (lo usan auth, users y posts para armar sus respuestas) ---
+
+// Include para cargar la imagen del avatar junto con el perfil, sin consultas extra:
+// { model: Profile, as: 'profile', include: [avatarInclude()] }
+function avatarInclude() {
+  return { model: Image, as: 'avatar', attributes: ['image_path'] };
+}
+
+// URL del avatar de un perfil cargado con avatarInclude(), o null si no tiene
+function getAvatarUrl(profile) {
+  return profile?.avatar ? storage.getImageUrl(profile.avatar.image_path) : null;
+}
+
+// --- Crear y borrar ---
+
 // Guarda los archivos recibidos por multer (req.files) y crea sus filas en images.
 // Devuelve las imágenes creadas en el mismo orden que files.
 // transaction: la de quien la llama (ej. crear un post). Si algo falla aquí, se borran los archivos ya
@@ -36,13 +51,16 @@ async function discardImageFiles(images) {
 }
 
 // Borra filas y archivos de las imágenes que ya nadie usa.
-// Se llama después de borrar algo que tenía imágenes (un post, un avatar...).
-async function deleteImagesIfUnused(imageIds) {
-  if (!imageIds || imageIds.length === 0) return;
+// Se llama después de quitar algo que tenía imágenes (un post, un avatar...).
+// transaction (opcional): las filas se borran dentro de ella y los archivos SOLO cuando se confirma
+// (afterCommit). Así, si la transacción se deshace, las filas vuelven y sus archivos siguen ahí.
+async function deleteImagesIfUnused(imageIds, transaction) {
+  const ids = (imageIds || []).filter(Boolean);
+  if (ids.length === 0) return;
 
   const [inPosts, asAvatar] = await Promise.all([
-    PostImage.findAll({ where: { image_id: imageIds }, attributes: ['image_id'] }),
-    Profile.findAll({ where: { avatar_id: imageIds }, attributes: ['avatar_id'] }),
+    PostImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction }),
+    Profile.findAll({ where: { avatar_id: ids }, attributes: ['avatar_id'], transaction }),
     // TODO: revisar también marketplace_images cuando exista el Marketplace
   ]);
   const used = new Set([
@@ -50,14 +68,17 @@ async function deleteImagesIfUnused(imageIds) {
     ...asAvatar.map((row) => row.avatar_id),
   ]);
 
-  const unusedIds = imageIds.filter((id) => !used.has(id));
+  const unusedIds = ids.filter((id) => !used.has(id));
   if (unusedIds.length === 0) return;
 
-  const unused = await Image.findAll({ where: { id: unusedIds }, attributes: ['id', 'image_path'] });
-  await Image.destroy({ where: { id: unusedIds } });
+  const unused = await Image.findAll({ where: { id: unusedIds }, attributes: ['id', 'image_path'], transaction });
+  await Image.destroy({ where: { id: unusedIds }, transaction });
+
   // Primero las filas y después los archivos: si un archivo no se pudiera borrar, solo queda basura en disco,
   // nunca una fila que apunte a un archivo inexistente.
-  await deleteFilesQuietly(unused.map((image) => image.image_path));
+  const deleteFiles = () => deleteFilesQuietly(unused.map((image) => image.image_path));
+  if (transaction) transaction.afterCommit(deleteFiles);
+  else await deleteFiles();
 }
 
 // Borra archivos sin interrumpir el flujo: un error aquí se registra pero no hace fallar la petición
@@ -68,4 +89,10 @@ async function deleteFilesQuietly(paths) {
     .forEach((result) => console.error('No se pudo borrar un archivo de imagen:', result.reason));
 }
 
-module.exports = { createImages, discardImageFiles, deleteImagesIfUnused };
+module.exports = {
+  avatarInclude,
+  getAvatarUrl,
+  createImages,
+  discardImageFiles,
+  deleteImagesIfUnused,
+};

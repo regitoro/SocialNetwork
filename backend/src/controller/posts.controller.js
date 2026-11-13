@@ -1,32 +1,10 @@
 const postsService = require('../service/posts.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
+const { readPositiveInt, readOptionalPositiveInt, readPagination } = require('../libs/validators');
 
 const { MAX_POST_CONTENT, MAX_COMMENT_CONTENT } = postsService;
 
 // --- Validaciones reutilizables (lanzan 400 si algo está mal) ---
-
-// Entero positivo (ids de la URL, cursor, limit, level_id)
-function readPositiveInt(value, label) {
-  const number = Number(value);
-  if (!Number.isInteger(number) || number < 1) {
-    throw new HttpError(400, `${label} no es válido`);
-  }
-  return number;
-}
-
-// Igual que readPositiveInt, pero si no viene devuelve undefined
-function readOptionalPositiveInt(value, label) {
-  if (value === undefined || value === null || value === '') return undefined;
-  return readPositiveInt(value, label);
-}
-
-// ?cursor=&limit= (el service aplica el límite por defecto y el máximo)
-function readPagination(query) {
-  return {
-    cursor: readOptionalPositiveInt(query.cursor, 'El cursor'),
-    limit: readOptionalPositiveInt(query.limit, 'El límite'),
-  };
-}
 
 function readContent(value, max) {
   const content = typeof value === 'string' ? value.trim() : '';
@@ -62,7 +40,7 @@ const getLevels = asyncHandler(async (req, res) => {
 });
 
 const getFeed = asyncHandler(async (req, res) => {
-  const result = await postsService.getFeed(req.user.id, readPagination(req.query));
+  const result = await postsService.getPosts(req.user, readPagination(req.query));
   res.json(result);
 });
 

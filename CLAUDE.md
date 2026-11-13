@@ -1,0 +1,169 @@
+# CLAUDE.md — Red Social Institucional
+
+Contexto permanente del proyecto. Léelo completo antes de hacer cualquier cambio.
+
+## Qué es
+
+Proyecto escolar: una red social **privada** que conecta a alumnos, docentes, personal administrativo y administradores en un entorno seguro, enfocado en la vida académica. Todo requiere iniciar sesión.
+
+Módulos: Feed, Perfil, Amistades, Notificaciones y Chat en tiempo real, Equipos (grupos), Noticias, Calendario, Marketplace y Panel de administración.
+
+## Stack
+
+| Parte | Tecnología |
+|---|---|
+| Backend (`backend/`) | Node.js + JavaScript (CommonJS) + Express + Sequelize + PostgreSQL (`pg`) |
+| Autenticación | JWT (`jsonwebtoken`) + `bcryptjs` |
+| Imágenes | `multer` (memoryStorage) + `sharp` → WEBP, máximo 1600 px, sin EXIF |
+| Tiempo real | Socket.IO (pendiente; `server.js` ya usa `http.createServer`) |
+| Frontend (`frontend/`) | React + Vite + React Router + Axios + Tailwind CSS (`@tailwindcss/vite`) |
+| Iconos | `lucide-react` |
+| Linter | oxlint (`npm run lint` en `frontend/`, configuración en `.oxlintrc.json`) |
+| Despliegue previsto | Frontend en Vercel, backend en Railway o Render, imágenes en Cloudinary, PostgreSQL en la nube |
+
+Puertos en desarrollo: backend `3000` (API en `/api`), frontend `5173`.
+
+## Estructura del backend (respetarla; no crear carpetas nuevas)
+
+```
+backend/
+├── src/
+│   ├── controller/   # recibe req, valida la entrada, llama al service y responde. Sin consultas a la BD
+│   ├── libs/         # código reutilizable: sequelize, jwt, middlewares, errores, roles, niveles, upload, storage, seed
+│   ├── models/       # UN archivo por tabla + index.js con las asociaciones
+│   ├── router/       # solo rutas y middlewares; index.js monta todo bajo /api
+│   └── service/      # lógica de negocio y consultas Sequelize. No conoce req ni res
+├── uploads/          # solo archivos subidos (no es código; está en .gitignore)
+├── server.js
+└── .env / .env.example
+```
+
+Flujo: `router` → `controller` → `service` → `models`.
+
+### Reglas para no repetir código
+- `router/`, `controller/` y `service/` se agrupan **por dominio, no por tabla**:
+
+| Dominio | Tablas |
+|---|---|
+| auth | users, roles, profiles, recovers |
+| users | users, profiles, friends |
+| media | images, albums |
+| posts | posts, levels, post_images, likes, comments |
+| marketplace | marketplace_posts, marketplace_categories, marketplace_images, marketplace_comments, marketplace_likes |
+| notices | notices |
+| calendar | calendar_categories, school_events, user_calendar |
+| groups | user_groups, group_members, group_messages |
+| chat | conversations, messages |
+| notifications | notifications |
+| reports | reports |
+
+- Errores: los services lanzan `HttpError(status, message)`, los controllers van envueltos en `asyncHandler` y un único `errorHandler` responde `{ message }`.
+- Nunca escribir a mano nombres ni ids de roles o niveles: usar las constantes `ROLES` y `LEVELS` (en `libs/` y en `frontend/src/constants/`).
+- Las reglas de permisos y visibilidad viven en **una sola función** cada una (`getAllowedLevels`, `buildVisibilityFilter`, `assertCanView`).
+- Las respuestas se formatean con funciones únicas (`formatUser`, `formatPost`).
+- Los conteos (likes, comentarios) se calculan en la misma consulta: **evitar consultas N+1**.
+- Todo lo relacionado con dónde se guardan los archivos está **solo** en `libs/storage.js` (se cambiará a Cloudinary al desplegar).
+- Las imágenes se crean y limpian con `media.service.js` (`createImages`, `deleteImagesIfUnused`).
+- Antes de escribir código, revisar el estilo de módulos que ya usa el proyecto (CommonJS o ES Modules) y seguirlo.
+
+## Estructura del frontend
+
+```
+frontend/src/
+├── api/          # axios.js (baseURL + interceptor JWT + 401 → logout) y un archivo por dominio
+├── components/   # layout/, posts/, users/, ui/ (reutilizables: Modal, ConfirmDialog, ImageViewer, Avatar, Switch...)
+├── constants/    # roles.js, levels.js, navigation.js
+├── context/      # AuthContext (y SocketContext más adelante)
+├── hooks/        # useFeed, useInfiniteScroll, usePageTitle, useDebounce...
+├── pages/
+├── routes/       # ProtectedRoute (sesión + roles opcionales)
+└── utils/        # timeAgo, etc.
+```
+
+- El menú se genera desde `constants/navigation.js` con `getNavItems(role)`.
+- Las rutas protegidas se anidan en `ProtectedRoute` → `MainLayout` (`<Outlet />`).
+- El frontend oculta botones según los permisos, pero **el backend es quien valida**.
+
+## Base de datos
+
+Convenciones: PK `id`, tablas en plural y snake_case, `underscored: true`, `timestamps: true` (`created_at`, `updated_at`), booleanos como `boolean`, FKs hijas con `ON DELETE CASCADE`. El esquema completo (28 tablas) está en el archivo de dbdiagram.io del proyecto.
+
+Sincronización del esquema:
+- `server.js` usa `sequelize.sync()` normal, que crea las tablas nuevas pero **no modifica columnas** de las tablas que ya existen.
+- **No usar `sync({ alter: true })`:** con estos modelos genera SQL inválido (columnas con `defaultValue` + `references`) y duplica las restricciones `UNIQUE` en cada arranque.
+- Si un paso cambia columnas de una tabla existente, en desarrollo se corre `npm run db:reset` (borra y recrea las tablas y vuelve a sembrar; **borra los datos de prueba** y solo funciona con `NODE_ENV=development`). Hay que avisarme cuando sea necesario.
+- **TODO:** reemplazar `sync()` por migraciones antes de desplegar.
+
+### Seeds (`npm run seed`, idempotente, en este orden)
+1. **roles:** `Alumno` (id 1), `Docente`, `Administrativo`, `Administrador`. Los nombres son exactos, con mayúscula inicial.
+2. **levels:** `Institucional`, `Amigos`, `Privado`.
+3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`).
+4. Categorías del marketplace y del calendario (cuando existan esos módulos).
+
+## Reglas de negocio acordadas
+
+### Roles
+- Al registrarse, todos son `Alumno`; el usuario **no** elige su rol.
+- Solo un `Administrador` cambia roles o suspende cuentas (`users.is_active`).
+
+### Niveles de publicación
+| Nivel | Quién puede usarlo | Quién lo ve |
+|---|---|---|
+| Institucional | Administrador y Administrativo | Todos (insignia "Oficial") |
+| Amigos | Todos los roles | Cuenta pública: todos. Cuenta privada: solo sus amigos |
+| Privado | Todos los roles | Solo el autor |
+
+- Nivel por defecto: **Institucional** para Administrador y Administrativo; **Amigos** para Docente y Alumno.
+- La visibilidad se calcula al momento con la privacidad **actual** del autor (`profiles.is_private`, por defecto `true`).
+- Mientras no exista `friends`, "Amigos" en una cuenta privada solo lo ve el autor (hay un TODO).
+- El feed general excluye los posts con `group_id`.
+- Si un usuario no puede ver un post, la respuesta es **404**, no 403, para no revelar que existe.
+
+### Publicaciones
+- Debe haber contenido **o** al menos una imagen (máximo 4 imágenes, JPEG/PNG/WEBP, 5 MB cada una). El contenido se guarda con `trim`.
+- Solo el autor edita (contenido y nivel; las imágenes no se editan). El autor o un `Administrador` pueden borrar.
+- Un comentario lo pueden borrar su autor, el autor del post o un `Administrador`.
+- `is_edited` se calcula comparando `updated_at` con `created_at`.
+- `DELETE /posts/:id` responde `204`. Comentar devuelve `{ comment, comments_count }` y borrar un comentario devuelve `200 { comments_count }`.
+- `toggleLike` devuelve `{ liked, likes_count }`. En el frontend, el like es optimista.
+- Paginación **por cursor** (`id < cursor`, `limit` 10 por defecto, máximo 30), devolviendo `{ posts, nextCursor }`.
+
+### Notificaciones (pendiente)
+- `libs/socket.js` con `initSocket(server)`, autenticación por JWT y una sala por usuario (`user:<id>`), más `getIO()`.
+- `notifications.service.notify(...)` guarda la notificación y la emite. Los demás services la llaman donde hay un `// TODO: notificar`.
+
+## Estado del proyecto
+
+### Hecho
+- Login, registro, roles y la ruta `/admin` protegida.
+- Layout con menú según el rol, responsive.
+- Feed con scroll infinito, likes, comentarios, edición y borrado.
+- Niveles por rol, insignia "Oficial" y privacidad de cuenta.
+- Imágenes en los posts, con visor.
+- Perfil público `/u/:username` (avatar, bio, rol, fecha de registro, publicaciones visibles con scroll infinito), edición del perfil en modal (avatar, bio, fecha de nacimiento, privacidad) y búsqueda de usuarios en el Navbar.
+  - Backend: dominio `users` (`/users/search`, `/users/:username`, `/users/:username/posts`, `PATCH /users/me`, `PUT|DELETE /users/me/avatar`). `getPosts(viewer, { authorId })` sirve al feed y al perfil con las mismas reglas.
+  - Frontend: `useFeed(fetchPage)` y `PostList` sirven al feed y al perfil; `Modal` es la base de los modales.
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` (con `test-helpers.js`).
+
+### Orden de los siguientes pasos
+1. **Amistades** ← siguiente (completa la visibilidad del nivel "Amigos"; el botón de amistad va en `ProfileHeader.jsx`, donde hay un TODO)
+2. Socket.IO: notificaciones y chat (comparten la misma conexión)
+3. Panel de administración
+4. Grupos, Noticias, Calendario y Marketplace
+5. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
+
+### Deuda técnica conocida
+- Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
+- Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
+- TODOs en el código: notificar en `toggleLike` y `addComment`; amigos y grupos en la visibilidad; `marketplace_images` en `media.service.js`; botón de amistad en `ProfileHeader.jsx`.
+- Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`).
+
+## Cómo trabajar conmigo
+- Estoy aprendiendo: explica brevemente qué hace cada archivo nuevo.
+- Código (archivos, funciones, variables) en **inglés**; textos de la interfaz y mensajes de error en **español**.
+- Trabaja por partes: backend primero, luego frontend. En cada **ALTO**, detente, dame un resumen y espera mi confirmación.
+- No implementes módulos que no se hayan pedido; deja un `TODO` donde se conectarán.
+- No modifiques el backend durante una tarea de frontend (ni al revés) sin preguntarme.
+- Si hay una decisión importante o algo no está claro, pregúntame antes de continuar.
+- Al terminar cada paso: corre `npm run lint` y los scripts de prueba (`npm run test:posts`, etc.), dime qué archivos cambiaste y haz commit con un mensaje descriptivo.
+- **Al terminar cada paso, actualiza la sección "Estado del proyecto" de este archivo.**

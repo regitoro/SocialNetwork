@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import * as postsApi from '../api/posts.js'
 import { getErrorMessage } from '../api/axios.js'
 
-// Todo el estado del feed: lista de posts, cursor, carga, errores y acciones.
-// Feed.jsx solo pinta lo que devuelve este hook.
-export function useFeed() {
+// Todo el estado de una lista de posts: posts, cursor, carga, errores y acciones.
+// Sirve para cualquier lista paginada por cursor; solo cambia la función que trae cada página:
+// - Feed general:   useFeed(postsApi.getFeed)
+// - Perfil:         useFeed(useCallback((opts) => usersApi.getUserPosts(username, opts), [username]))
+// fetchPage({ cursor }) → Promise<{ posts, nextCursor }>. Debe ser estable (useCallback o una función
+// importada): si cambia, se vuelve a pedir la primera página.
+export function useFeed(fetchPage) {
   const [posts, setPosts] = useState([])
   const [nextCursor, setNextCursor] = useState(null)
   const [hasMore, setHasMore] = useState(true)
@@ -44,14 +48,14 @@ export function useFeed() {
   useEffect(() => {
     let cancelled = false
     loadingRef.current = true
-    postsApi.getFeed().then(
+    fetchPage({}).then(
       (data) => !cancelled && applyPage(data),
       (err) => !cancelled && applyError(err),
     )
     return () => {
       cancelled = true
     }
-  }, [applyPage, applyError])
+  }, [fetchPage, applyPage, applyError])
 
   // Siguiente página: posts con id menor al cursor. También sirve para "Reintentar".
   const loadMore = useCallback(() => {
@@ -59,8 +63,8 @@ export function useFeed() {
     loadingRef.current = true
     setLoading(true)
     setError('')
-    postsApi.getFeed({ cursor: nextCursor ?? undefined }).then(applyPage, applyError)
-  }, [nextCursor, hasMore, applyPage, applyError])
+    fetchPage({ cursor: nextCursor ?? undefined }).then(applyPage, applyError)
+  }, [fetchPage, nextCursor, hasMore, applyPage, applyError])
 
   // --- Acciones (lanzan el error para que el componente lo muestre) ---
 

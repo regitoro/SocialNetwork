@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { SendHorizontal, Trash2 } from 'lucide-react'
 import * as postsApi from '../../api/posts.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useAutoResize } from '../../hooks/useAutoResize.js'
 import { MAX_COMMENT_CONTENT } from '../../constants/posts.js'
+import { profilePath } from '../../constants/users.js'
 import { canDeleteComment } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
-import Avatar from '../Avatar.jsx'
+import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 
 // Junta comentarios sin repetir y en orden (del más antiguo al más nuevo).
@@ -106,10 +108,22 @@ function CommentSection({ post, onCountChange }) {
         <ul className="space-y-3">
           {comments.map((comment) => (
             <li key={comment.id} className="group flex gap-2">
-              <Avatar name={comment.author.username} />
+              <Link
+                to={profilePath(comment.author.username)}
+                tabIndex={-1}
+                aria-hidden="true"
+                className="shrink-0 self-start rounded-full"
+              >
+                <Avatar name={comment.author.username} src={comment.author.avatar_url} />
+              </Link>
               <div className="min-w-0 flex-1">
                 <div className="rounded-2xl bg-white px-3 py-2 shadow-sm">
-                  <p className="text-sm font-semibold text-gray-900">{comment.author.username}</p>
+                  <Link
+                    to={profilePath(comment.author.username)}
+                    className="text-sm font-semibold text-gray-900 hover:underline"
+                  >
+                    {comment.author.username}
+                  </Link>
                   <p className="text-sm break-words whitespace-pre-wrap text-gray-800">
                     {comment.content}
                   </p>
@@ -165,7 +179,7 @@ function CommentSection({ post, onCountChange }) {
       )}
 
       <form onSubmit={handleSubmit} className="mt-3 flex items-start gap-2">
-        <Avatar name={user.username} />
+        <Avatar name={user.username} src={user.avatar_url} />
         <div className="min-w-0 flex-1">
           <label htmlFor={textareaId} className="sr-only">
             Escribe un comentario

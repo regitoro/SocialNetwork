@@ -3,94 +3,34 @@
 // y ADMIN_EMAIL / ADMIN_PASSWORD en el .env.
 // Uso: npm run test:posts
 // Crea dos alumnos temporales y al final los borra (sus posts, likes y comentarios caen en cascada).
-const fs = require('fs');
-const path = require('path');
 const sharp = require('sharp');
-require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 const { LEVELS } = require('./src/libs/levels');
 const { ROLES } = require('./src/libs/roles');
-const sequelize = require('./src/libs/sequelize');
-const { User, Role, Image } = require('./src/models');
-const storage = require('./src/libs/storage');
-
-// Ids de los usuarios de prueba (se borran al final aunque la prueba falle)
-const createdUsers = [];
-
-const API = `http://localhost:${(process.env.PORT || '3001').trim()}/api`;
-const suffix = Date.now().toString(36);
-let passed = 0;
-let failed = 0;
-
-async function call(method, url, token, body) {
-  const res = await fetch(API + url, {
-    method,
-    headers: {
-      ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  return { status: res.status, data: text ? JSON.parse(text) : null };
-}
-
-function check(label, condition, detail) {
-  if (condition) passed++;
-  else failed++;
-  console.log(`${condition ? 'OK  ' : 'FALLA'} ${label}${detail ? `  → ${detail}` : ''}`);
-}
-
-function show(title, response) {
-  console.log(`\n--- ${title} (HTTP ${response.status})`);
-  console.log(JSON.stringify(response.data, null, 2));
-}
-
-// Registra un usuario (siempre nace Alumno). Si se pide otro rol, se cambia directo en la BD.
-async function createUser(name, role) {
-  const email = `${name}_${suffix}@prueba.test`;
-  const password = 'password123';
-  const reg = await call('POST', '/auth/register', null, { username: `${name}_${suffix}`, email, password });
-  if (role) {
-    const roleRow = await Role.findOne({ where: { name: role } });
-    await User.update({ role_id: roleRow.id }, { where: { id: reg.data.user.id } });
-  }
-  const { data } = await call('POST', '/auth/login', null, { email, password });
-  return { token: data.token, user: data.user };
-}
+const { Image } = require('./src/models');
+const {
+  call,
+  check,
+  show,
+  createUser,
+  loginAdmin,
+  multipartForm,
+  uploadsCount,
+  fileExists,
+  fetchImageInfo,
+  run,
+} = require('./test-helpers');
 
 const ids = (feed) => feed.data.posts.map((p) => p.id);
 
 // FormData para POST /posts. files: [{ name, type, buffer }]
-function postForm({ content, level_id, files = [] }, field = 'images') {
-  const form = new FormData();
-  if (content !== undefined) form.append('content', content);
-  if (level_id !== undefined) form.append('level_id', String(level_id));
-  files.forEach((file) => form.append(field, new Blob([file.buffer], { type: file.type }), file.name));
-  return form;
-}
-
-// Archivos que hay ahora en uploads/
-const uploadsCount = () =>
-  fs.existsSync(storage.UPLOADS_DIR) ? fs.readdirSync(storage.UPLOADS_DIR).length : 0;
-const fileExists = (url) => fs.existsSync(path.join(storage.UPLOADS_DIR, path.basename(url)));
-
-// Descarga una imagen publicada y devuelve sus metadatos (formato, tamaño, EXIF)
-async function fetchImageInfo(url) {
-  const res = await fetch(url);
-  const buffer = Buffer.from(await res.arrayBuffer());
-  return { status: res.status, type: res.headers.get('content-type'), meta: await sharp(buffer).metadata() };
-}
+const postForm = ({ content, level_id, files = [] }, field = 'images') =>
+  multipartForm({ content, level_id }, files, field);
 
 async function main() {
   const ana = await createUser('ana');
   const beto = await createUser('beto');
   const carla = await createUser('carla', ROLES.ADMINISTRATIVO);
-  createdUsers.push(ana.user.id, beto.user.id, carla.user.id);
-  const adminLogin = await call('POST', '/auth/login', null, {
-    email: process.env.ADMIN_EMAIL.trim(),
-    password: process.env.ADMIN_PASSWORD.trim(),
-  });
-  const admin = { token: adminLogin.data.token, user: adminLogin.data.user };
+  const admin = await loginAdmin();
   check(
     'login de 2 alumnos, 1 administrativo y el administrador',
     ana.token && beto.token && carla.token && admin.token
@@ -393,26 +333,6 @@ async function main() {
   check('borrar post con imágenes → 204', borrarConImagenes.status === 204);
   check('sus archivos desaparecieron de uploads/', urls.every((url) => !fileExists(url)));
   check('y sus filas de images también', (await Image.count({ where: { id: imgs.map((img) => img.id) } })) === 0);
-
-  console.log(`\nResultado: ${passed} OK, ${failed} fallas`);
-
-  process.exitCode = failed ? 1 : 0;
 }
 
-// Limpieza: se borran los usuarios de prueba (sus posts, likes y comentarios caen en cascada)
-async function cleanup() {
-  if (createdUsers.length) {
-    const images = await Image.findAll({ where: { user_id: createdUsers }, attributes: ['image_path'] });
-    await Promise.all(images.map((image) => storage.deleteImage(image.image_path)));
-    const deleted = await User.destroy({ where: { id: createdUsers } });
-    console.log(`Limpieza: ${deleted} usuarios de prueba borrados`);
-  }
-  await sequelize.close();
-}
-
-main()
-  .catch((error) => {
-    console.error('Error en la prueba:', error);
-    process.exitCode = 1;
-  })
-  .finally(cleanup);
+run(main);

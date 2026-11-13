@@ -1,11 +1,13 @@
 import { useCallback, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { BadgeCheck, Heart, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useClickOutside } from '../../hooks/useClickOutside.js'
 import { getLevelDisplay } from '../../constants/levels.js'
+import { profilePath } from '../../constants/users.js'
 import { canDeletePost, canEditPost } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
-import Avatar from '../Avatar.jsx'
+import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import CommentSection from './CommentSection.jsx'
 import PostComposer from './PostComposer.jsx'
@@ -75,6 +77,7 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
   const [likeError, setLikeError] = useState('')
 
   const images = post.images ?? []
+  const authorPath = profilePath(post.author.username)
   const canEdit = canEditPost(user, post)
   const canDelete = canDeletePost(user, post)
   // El nivel Amigos se muestra según la privacidad ACTUAL del autor (igual que la calcula el backend)
@@ -102,10 +105,15 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
   return (
     <article className="rounded-xl border border-gray-200 bg-white shadow-sm">
       <header className="flex items-start gap-3 px-4 pt-4">
-        <Avatar name={post.author.username} size="md" />
+        {/* El avatar no se anuncia aparte: el nombre de al lado ya lleva al mismo perfil */}
+        <Link to={authorPath} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-full">
+          <Avatar name={post.author.username} src={post.author.avatar_url} size="md" />
+        </Link>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <p className="truncate font-semibold text-gray-900">{post.author.username}</p>
+            <Link to={authorPath} className="truncate font-semibold text-gray-900 hover:underline">
+              {post.author.username}
+            </Link>
             {post.is_official && (
               <span
                 title="Publicación oficial de la institución"

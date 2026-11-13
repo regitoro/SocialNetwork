@@ -79,7 +79,8 @@ const authorInclude = () => ({
   include: [
     { model: Role, as: 'role', attributes: ['name'] },
     // is_private se usa para la visibilidad del nivel Amigos (y se devuelve en author)
-    { model: Profile, as: 'profile', attributes: ['is_private'] },
+    // avatar: para author.avatar_url, en la misma consulta (sin una consulta extra por post)
+    { model: Profile, as: 'profile', attributes: ['is_private'], include: [mediaService.avatarInclude()] },
   ],
 });
 
@@ -144,6 +145,7 @@ function formatAuthor(user) {
     username: user.username,
     role: user.role ? user.role.name : null,
     is_private: user.profile ? user.profile.is_private : null,
+    avatar_url: mediaService.getAvatarUrl(user.profile),
   };
 }
 
@@ -217,18 +219,25 @@ async function getLevels(user) {
 
 // --- Posts ---
 
-// Paginación por cursor: posts con id < cursor, del más nuevo al más viejo
-async function getFeed(userId, { cursor, limit } = {}) {
-  const size = pageSize(limit);
+// Filtro de las listas de posts: muro general (sin grupos) + visibilidad de viewerId + autor (opcional)
+function buildPostsWhere(viewerId, { authorId, cursor } = {}) {
   const where = {
-    group_id: null, // el feed general no muestra posts de grupos
-    ...buildVisibilityFilter(userId),
+    group_id: null, // ni el feed ni el perfil muestran posts de grupos
+    ...buildVisibilityFilter(viewerId),
   };
+  if (authorId) where.user_id = authorId; // se combina (AND) con la visibilidad
   if (cursor) where.id = { [Op.lt]: cursor };
+  return where;
+}
 
+// Lista de posts que viewer puede ver. La usan el feed general y el perfil de un usuario.
+// - Sin authorId: feed general.  - Con authorId: solo los posts de ese autor, con las MISMAS reglas.
+// Paginación por cursor: posts con id < cursor, del más nuevo al más viejo.
+async function getPosts(viewer, { authorId, cursor, limit } = {}) {
+  const size = pageSize(limit);
   const rows = await Post.findAll({
-    where,
-    attributes: postAttributes(userId),
+    where: buildPostsWhere(viewer.id, { authorId, cursor }),
+    attributes: postAttributes(viewer.id),
     include: [authorInclude(), levelInclude()],
     order: [['id', 'DESC']],
     limit: size + 1,
@@ -239,6 +248,22 @@ async function getFeed(userId, { cursor, limit } = {}) {
   // Las imágenes de toda la página en una sola consulta extra (no una por post)
   const imagesByPost = await loadImagesByPost(page.map((post) => post.id));
   return { posts: page.map((post) => formatPost(post, imagesByPost.get(post.id))), nextCursor };
+}
+
+// Cuántos posts de authorId puede ver viewer (para posts_count del perfil)
+function countVisiblePosts(viewer, authorId) {
+  return Post.count({
+    where: buildPostsWhere(viewer.id, { authorId }),
+    include: [
+      { model: Level, as: 'level', attributes: [] },
+      {
+        model: User,
+        as: 'author',
+        attributes: [],
+        include: [{ model: Profile, as: 'profile', attributes: [] }],
+      },
+    ],
+  });
 }
 
 // content ya viene validado por el controller (null o texto de máximo MAX_POST_CONTENT).
@@ -417,7 +442,8 @@ module.exports = {
   MAX_POST_IMAGES,
   MAX_COMMENT_CONTENT,
   getLevels,
-  getFeed,
+  getPosts,
+  countVisiblePosts,
   createPost,
   updatePost,
   deletePost,

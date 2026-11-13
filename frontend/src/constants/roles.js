@@ -6,3 +6,6 @@ export const ROLES = Object.freeze({
   ADMINISTRATIVO: 'Administrativo',
   ADMINISTRADOR: 'Administrador',
 })
+
+// Personal de la institución: su rol se muestra con insignia en el perfil (solo visual)
+export const STAFF_ROLES = Object.freeze([ROLES.ADMINISTRADOR, ROLES.ADMINISTRATIVO])

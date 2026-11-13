@@ -30,7 +30,8 @@ function PostImages({ images }) {
             type="button"
             onClick={() => setViewerIndex(index)}
             aria-label={`Ver imagen ${index + 1} de ${count}`}
-            className={`block cursor-zoom-in overflow-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset focus-visible:outline-none ${
+            // w-full: un <button> no se estira solo aunque sea "block"; sin esto las fotos verticales quedan angostas
+            className={`block w-full cursor-zoom-in overflow-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset focus-visible:outline-none ${
               count === 3 && index === 0 ? 'row-span-2' : ''
             }`}
           >

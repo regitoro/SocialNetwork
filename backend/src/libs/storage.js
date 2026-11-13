@@ -55,6 +55,23 @@ async function deleteImage(imagePath) {
   }
 }
 
+// SOLO DESARROLLO (lo usa libs/reset.js): borra todas las imágenes guardadas. Devuelve cuántas borró.
+// Con Cloudinary, esto borraría la carpeta del proyecto en desarrollo.
+async function deleteAllImages() {
+  if ((process.env.NODE_ENV || '').trim() !== 'development') {
+    throw new Error('deleteAllImages solo se permite con NODE_ENV=development');
+  }
+  let files;
+  try {
+    files = await fs.readdir(UPLOADS_DIR);
+  } catch (error) {
+    if (error.code === 'ENOENT') return 0; // la carpeta todavía no existe
+    throw error;
+  }
+  await Promise.all(files.map((file) => deleteImage(file)));
+  return files.length;
+}
+
 // URL pública de una imagen guardada
 function getImageUrl(imagePath) {
   const baseUrl = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
@@ -67,4 +84,12 @@ function serveUploads() {
   return express.static(UPLOADS_DIR, { maxAge: '30d', immutable: true, index: false });
 }
 
-module.exports = { saveImage, deleteImage, getImageUrl, serveUploads, PUBLIC_PATH, UPLOADS_DIR };
+module.exports = {
+  saveImage,
+  deleteImage,
+  deleteAllImages,
+  getImageUrl,
+  serveUploads,
+  PUBLIC_PATH,
+  UPLOADS_DIR,
+};

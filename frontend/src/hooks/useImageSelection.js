@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE, MAX_IMAGE_SIZE_MB } from '../constants/posts.js'
+import { validateImageFile } from '../utils/imageValidation.js'
 
 // Imágenes elegidas antes de subirlas: valida tipo, tamaño y cantidad, y crea las miniaturas.
 // Cada imagen: { id, file, url } — url es una URL temporal (URL.createObjectURL) que apunta al archivo
@@ -23,13 +23,9 @@ export function useImageSelection(max) {
       let accepted = []
 
       for (const file of Array.from(fileList)) {
-        if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-          problems.push(`"${file.name}" no es una imagen JPEG, PNG o WEBP.`)
-        } else if (file.size > MAX_IMAGE_SIZE) {
-          problems.push(`"${file.name}" pesa más de ${MAX_IMAGE_SIZE_MB} MB.`)
-        } else {
-          accepted.push(file)
-        }
+        const problem = validateImageFile(file)
+        if (problem) problems.push(problem)
+        else accepted.push(file)
       }
 
       const room = max - images.length

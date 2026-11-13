@@ -1,68 +1,150 @@
-import { useState } from 'react'
-import { useAuth } from '../context/AuthContext.jsx'
-import { getErrorMessage } from '../api/axios.js'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { FileText, Lock, RefreshCw, UserX } from 'lucide-react'
 import * as usersApi from '../api/users.js'
-import PageHeader from '../components/PageHeader.jsx'
-import Avatar from '../components/Avatar.jsx'
-import Switch from '../components/ui/Switch.jsx'
+import { getErrorMessage } from '../api/axios.js'
+import { useFeed } from '../hooks/useFeed.js'
+import { usePageTitle } from '../hooks/usePageTitle.js'
+import ProfileHeader from '../components/users/ProfileHeader.jsx'
+import EditProfileModal from '../components/users/EditProfileModal.jsx'
+import PostList from '../components/posts/PostList.jsx'
 
-// Por ahora: datos básicos y privacidad de la cuenta.
-function Profile() {
-  const { user, updateUser } = useAuth()
-  const [saving, setSaving] = useState(false)
+// Página /u/:username: perfil público con sus publicaciones.
+// key={username}: al pasar de un perfil a otro, todo el estado empieza de cero.
+function ProfilePage() {
+  const { username } = useParams()
+  return <Profile key={username} username={username} />
+}
+
+function Profile({ username }) {
+  const [profile, setProfile] = useState(null)
+  const [status, setStatus] = useState('loading') // loading | ready | notfound | error
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [postsVersion, setPostsVersion] = useState(0) // al cambiarlo se recargan los posts
 
-  const isPrivate = user.profile?.is_private ?? true
+  usePageTitle(profile ? profile.username : 'Perfil')
 
-  // Se guarda en el backend y luego se actualiza el usuario de la sesión con lo que respondió
-  const handlePrivacyChange = async (nextValue) => {
-    setSaving(true)
-    setError('')
-    try {
-      const updated = await usersApi.updatePrivacy(nextValue)
-      updateUser(updated)
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setSaving(false)
+  const applyProfile = useCallback((data) => {
+    setProfile(data)
+    setStatus('ready')
+  }, [])
+  const applyError = useCallback((err) => {
+    setStatus(err.response?.status === 404 ? 'notfound' : 'error')
+    setError(getErrorMessage(err))
+  }, [])
+
+  // Primera carga (status ya empieza en 'loading')
+  useEffect(() => {
+    let cancelled = false
+    usersApi.getProfile(username).then(
+      (data) => !cancelled && applyProfile(data),
+      (err) => !cancelled && applyError(err),
+    )
+    return () => {
+      cancelled = true
     }
+  }, [username, applyProfile, applyError])
+
+  const retry = () => {
+    setStatus('loading')
+    usersApi.getProfile(username).then(applyProfile, applyError)
+  }
+
+  // Después de editar: se recargan el encabezado y los posts (para que muestren el avatar nuevo)
+  const handleSaved = () => {
+    usersApi.getProfile(username).then(applyProfile, () => {})
+    setPostsVersion((version) => version + 1)
+  }
+
+  // Al borrar uno de sus posts desde aquí, baja el contador sin recargar
+  const handlePostDeleted = () => {
+    setProfile((prev) => ({ ...prev, posts_count: Math.max(prev.posts_count - 1, 0) }))
+  }
+
+  if (status === 'loading') {
+    return (
+      <div className="animate-pulse rounded-xl border border-gray-200 bg-white p-5 shadow-sm" aria-busy="true">
+        <div className="flex items-center gap-4">
+          <div className="size-20 rounded-full bg-gray-200 sm:size-24" />
+          <div className="flex-1 space-y-3">
+            <div className="h-5 w-40 rounded bg-gray-200" />
+            <div className="h-3 w-24 rounded bg-gray-200" />
+            <div className="h-3 w-56 rounded bg-gray-200" />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (status === 'notfound') {
+    return (
+      <div className="flex flex-col items-center py-16 text-center">
+        <UserX className="size-12 text-gray-400" aria-hidden="true" />
+        <h1 className="mt-4 text-2xl font-bold text-gray-900">Usuario no encontrado</h1>
+        <p className="mt-2 text-gray-600">Este usuario no existe o su cuenta no está disponible.</p>
+        <Link to="/feed" className="mt-6 rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:bg-primary-dark">
+          Volver al inicio
+        </Link>
+      </div>
+    )
+  }
+
+  if (status === 'error') {
+    return (
+      <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <p className="text-sm text-red-700">No se pudo cargar el perfil. {error}</p>
+        <button
+          type="button"
+          onClick={retry}
+          className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+        >
+          <RefreshCw className="size-4" aria-hidden="true" />
+          Reintentar
+        </button>
+      </div>
+    )
   }
 
   return (
     <>
-      <PageHeader title="Mi perfil" />
+      <ProfileHeader profile={profile} onEdit={() => setEditing(true)} />
 
-      <section className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <Avatar name={user.username} size="lg" />
-        <div className="min-w-0">
-          <p className="truncate text-lg font-semibold text-gray-900">{user.username}</p>
-          <p className="truncate text-sm text-gray-500">{user.email}</p>
-          <span className="mt-1 inline-block rounded-full bg-primary-light px-2 py-0.5 text-xs font-medium text-primary">
-            {user.role}
-          </span>
-        </div>
-      </section>
+      <h2 className="mt-8 mb-4 text-lg font-semibold text-gray-900">Publicaciones</h2>
+      <ProfilePosts
+        key={postsVersion}
+        username={profile.username}
+        empty={emptyStateFor(profile)}
+        onDeleted={handlePostDeleted}
+      />
 
-      <section className="mt-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="mb-4 text-lg font-semibold text-gray-900">Privacidad</h2>
-        <Switch
-          label="Cuenta privada"
-          description="Si tu cuenta es pública, todos en la plataforma podrán ver tus publicaciones de nivel Amigos, incluidas las anteriores."
-          checked={isPrivate}
-          onChange={handlePrivacyChange}
-          disabled={saving}
-        />
-        <p className="mt-3 text-sm text-gray-500" aria-live="polite">
-          {saving
-            ? 'Guardando...'
-            : isPrivate
-              ? 'Tu cuenta es privada: tus publicaciones de nivel Amigos solo las ven tus amigos.'
-              : 'Tu cuenta es pública.'}
-        </p>
-        {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      </section>
+      {profile.is_me && (
+        <EditProfileModal open={editing} onClose={() => setEditing(false)} onSaved={handleSaved} />
+      )}
     </>
   )
 }
 
-export default Profile
+// Mensaje cuando no hay publicaciones visibles
+function emptyStateFor(profile) {
+  if (profile.is_me) {
+    return { icon: FileText, title: 'Aún no has publicado nada', text: 'Tus publicaciones aparecerán aquí.' }
+  }
+  if (profile.is_private) {
+    return {
+      icon: Lock,
+      title: 'Esta cuenta es privada',
+      text: 'Solo sus amigos pueden ver sus publicaciones de nivel Amigos.',
+    }
+  }
+  return { icon: FileText, title: 'Aún no hay publicaciones', text: `${profile.username} todavía no ha publicado.` }
+}
+
+// Posts del usuario: el mismo useFeed y la misma PostList que el feed general
+function ProfilePosts({ username, empty, onDeleted }) {
+  const fetchPage = useCallback((options) => usersApi.getUserPosts(username, options), [username])
+  const feed = useFeed(fetchPage)
+  return <PostList feed={feed} empty={empty} onDeleted={onDeleted} />
+}
+
+export default ProfilePage

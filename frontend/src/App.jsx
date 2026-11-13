@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext.jsx'
 import { ROLES } from './constants/roles.js'
+import { profilePath } from './constants/users.js'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
 import LoadingScreen from './components/LoadingScreen.jsx'
@@ -23,6 +24,12 @@ function RootRedirect() {
   const { user, loading } = useAuth()
   if (loading) return <LoadingScreen />
   return <Navigate to={user ? '/feed' : '/login'} replace />
+}
+
+// "/perfil" manda a tu perfil público (/u/<tu username>). Ya está dentro de ProtectedRoute: hay sesión.
+function MyProfileRedirect() {
+  const { user } = useAuth()
+  return <Navigate to={profilePath(user.username)} replace />
 }
 
 function App() {
@@ -48,7 +55,8 @@ function App() {
             <Route path="/calendario" element={<Calendar />} />
             <Route path="/equipos" element={<Teams />} />
             <Route path="/chat" element={<Chat />} />
-            <Route path="/perfil" element={<Profile />} />
+            <Route path="/u/:username" element={<Profile />} />
+            <Route path="/perfil" element={<MyProfileRedirect />} />
 
             {/* Solo Administrador */}
             <Route element={<ProtectedRoute roles={[ROLES.ADMINISTRADOR]} />}>

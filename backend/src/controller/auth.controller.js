@@ -1,8 +1,10 @@
 const authService = require('../service/auth.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
+const { readBirthdate } = require('../libs/validators');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+// Chocarían con las rutas /users/me y /users/search (el perfil sería /users/:username)
+const RESERVED_USERNAMES = ['me', 'search'];
 const MIN_PASSWORD = 8;
 const MAX_USERNAME = 100;
 const MAX_EMAIL = 150;
@@ -35,18 +37,10 @@ function readUsername(value) {
   if (username.length > MAX_USERNAME) {
     throw new HttpError(400, `El nombre de usuario debe tener máximo ${MAX_USERNAME} caracteres`);
   }
-  return username;
-}
-
-function readBirthdate(value) {
-  if (value === undefined || value === null || value === '') return null;
-  const isValid = typeof value === 'string'
-    && DATE_REGEX.test(value)
-    && !Number.isNaN(Date.parse(value));
-  if (!isValid) {
-    throw new HttpError(400, 'La fecha de nacimiento debe tener el formato AAAA-MM-DD');
+  if (RESERVED_USERNAMES.includes(username.toLowerCase())) {
+    throw new HttpError(400, 'Ese nombre de usuario no está disponible');
   }
-  return value;
+  return username;
 }
 
 // --- Handlers ---

@@ -6,7 +6,7 @@ import { useAutoResize } from '../../hooks/useAutoResize.js'
 import { useImageSelection } from '../../hooks/useImageSelection.js'
 import { useLevels } from '../../hooks/useLevels.js'
 import { MAX_POST_CONTENT, MAX_POST_IMAGES } from '../../constants/posts.js'
-import Avatar from '../Avatar.jsx'
+import Avatar from '../ui/Avatar.jsx'
 import LevelSelect from './LevelSelect.jsx'
 import { ImagePicker, ImagePreviews } from './ImagePicker.jsx'
 
@@ -160,7 +160,7 @@ function PostComposer({
 
   return (
     <section className="flex gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-      <Avatar name={user.username} size="md" />
+      <Avatar name={user.username} src={user.avatar_url} size="md" />
       {form}
     </section>
   )

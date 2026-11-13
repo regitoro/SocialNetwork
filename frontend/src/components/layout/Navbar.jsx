@@ -1,10 +1,16 @@
+import { useCallback, useState } from 'react'
 import { Menu, Search } from 'lucide-react'
 import Logo from './Logo.jsx'
 import NotificationBell from './NotificationBell.jsx'
 import UserMenu from './UserMenu.jsx'
+import UserSearch from './UserSearch.jsx'
 
 // Barra superior. onMenuClick abre el Sidebar en móvil/tablet.
 function Navbar({ onMenuClick }) {
+  // En celular la búsqueda no cabe en la barra: el icono abre un panel debajo
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
+  const closeMobileSearch = useCallback(() => setMobileSearchOpen(false), [])
+
   return (
     <header className="sticky top-0 z-30 h-16 border-b border-gray-200 bg-white">
       <div className="flex h-full items-center gap-2 px-3 sm:gap-4 sm:px-4">
@@ -22,31 +28,15 @@ function Navbar({ onMenuClick }) {
           <Logo hideNameOnMobile />
         </div>
 
-        {/* Búsqueda: solo visual por ahora */}
-        <form
-          role="search"
-          onSubmit={(event) => event.preventDefault()}
-          className="mx-auto hidden w-full max-w-md md:block"
-        >
-          <label className="relative block">
-            <span className="sr-only">Buscar</span>
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              placeholder="Buscar personas, publicaciones..."
-              className="w-full rounded-full border border-gray-200 bg-gray-50 py-2 pr-4 pl-9 text-sm outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20"
-            />
-          </label>
-        </form>
+        {/* Búsqueda de usuarios (tablet y escritorio) */}
+        <UserSearch className="mx-auto hidden w-full max-w-md md:block" />
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2 md:ml-0">
-          {/* En celular la búsqueda se reduce a un icono (también visual) */}
           <button
             type="button"
-            aria-label="Buscar"
+            onClick={() => setMobileSearchOpen(true)}
+            aria-label="Buscar usuarios"
+            aria-expanded={mobileSearchOpen}
             className="rounded-full p-2 text-gray-600 hover:bg-gray-100 md:hidden"
           >
             <Search className="size-5" aria-hidden="true" />
@@ -55,6 +45,13 @@ function Navbar({ onMenuClick }) {
           <UserMenu />
         </div>
       </div>
+
+      {/* Panel de búsqueda en celular: se cierra al elegir un resultado, con Esc o tocando fuera */}
+      {mobileSearchOpen && (
+        <div className="absolute inset-x-0 top-full border-b border-gray-200 bg-white p-3 shadow-md md:hidden">
+          <UserSearch autoFocus onDone={closeMobileSearch} />
+        </div>
+      )}
     </header>
   )
 }

@@ -36,10 +36,16 @@ async function start() {
     await sequelize.authenticate();
     console.log('Conexión a la base de datos establecida.');
 
-    await sequelize.sync(); // crea las tablas que falten (sin borrar datos)
+    // Crea las tablas que falten (sin borrar datos). NO modifica tablas existentes.
+    // No se usa sync({ alter: true }) ni siquiera en desarrollo: con Sequelize 6 genera SQL inválido en
+    // columnas con defaultValue + references (users.role_id, posts.level_id) y duplica las restricciones
+    // UNIQUE en cada arranque.
+    // TODO: antes de desplegar, reemplazar sync() por migraciones (sequelize-cli o umzug) y convertir en
+    // migraciones los cambios hechos a mano: profiles.is_private y la FK profiles.avatar_id → images.
+    await sequelize.sync();
 
     server.listen(PORT, () => {
-      console.log(`Servidor corriendo en http://localhost:${PORT}`);
+      console.log(`Servidor corriendo en http://localhost:${PORT} (${process.env.NODE_ENV || 'sin NODE_ENV'})`);
     });
   } catch (error) {
     console.error('No se pudo iniciar el servidor:', error.message);

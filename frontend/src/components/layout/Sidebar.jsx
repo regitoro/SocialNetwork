@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { NavLink } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { getNavItems } from '../../constants/navigation.js'
+import { getNavItems, getNavPath } from '../../constants/navigation.js'
 import { useLockBodyScroll } from '../../hooks/useLockBodyScroll.js'
 import Logo from './Logo.jsx'
 
@@ -58,10 +58,10 @@ function Sidebar({ open, onClose }) {
 
         <nav className="flex-1 overflow-y-auto p-3">
           <ul className="space-y-1">
-            {items.map(({ label, path, icon: Icon }) => (
-              <li key={path}>
+            {items.map((item) => (
+              <li key={item.label}>
                 <NavLink
-                  to={path}
+                  to={getNavPath(item, user)}
                   onClick={onClose}
                   className={({ isActive }) =>
                     `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
@@ -71,8 +71,8 @@ function Sidebar({ open, onClose }) {
                     }`
                   }
                 >
-                  <Icon className="size-5 shrink-0" aria-hidden="true" />
-                  {label}
+                  <item.icon className="size-5 shrink-0" aria-hidden="true" />
+                  {item.label}
                 </NavLink>
               </li>
             ))}

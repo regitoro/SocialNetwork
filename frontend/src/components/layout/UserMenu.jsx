@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, LogOut, UserRound } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useClickOutside } from '../../hooks/useClickOutside.js'
-import Avatar from '../Avatar.jsx'
+import { profilePath } from '../../constants/users.js'
+import Avatar from '../ui/Avatar.jsx'
 
 const ITEM_CLASS =
   'flex w-full items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100'
@@ -33,7 +34,7 @@ function UserMenu() {
         aria-label="Menú de usuario"
         className="flex items-center gap-2 rounded-full p-1 hover:bg-gray-100 md:rounded-lg md:pr-2"
       >
-        <Avatar name={user.username} />
+        <Avatar name={user.username} src={user.avatar_url} />
         <span className="hidden max-w-32 text-left md:block">
           <span className="block truncate text-sm font-semibold text-gray-900">{user.username}</span>
           <span className="block truncate text-xs text-gray-500">{user.role}</span>
@@ -47,7 +48,7 @@ function UserMenu() {
           className="absolute right-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
         >
           <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-3">
-            <Avatar name={user.username} size="md" />
+            <Avatar name={user.username} src={user.avatar_url} size="md" />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-gray-900">{user.username}</p>
               <p className="truncate text-xs text-gray-500">{user.email}</p>
@@ -57,7 +58,7 @@ function UserMenu() {
             </div>
           </div>
 
-          <Link to="/perfil" role="menuitem" onClick={close} className={ITEM_CLASS}>
+          <Link to={profilePath(user.username)} role="menuitem" onClick={close} className={ITEM_CLASS}>
             <UserRound className="size-4" aria-hidden="true" />
             Mi perfil
           </Link>

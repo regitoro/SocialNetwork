@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { ImagePlus, X } from 'lucide-react'
-import { ALLOWED_IMAGE_TYPES } from '../../constants/posts.js'
+import { IMAGE_ACCEPT } from '../../utils/imageValidation.js'
 
 // Selección de imágenes del composer. Trabaja con useImageSelection (ver PostComposer):
 // - <ImagePicker>: el botón con icono que abre el selector de archivos del sistema.
@@ -30,7 +30,7 @@ export function ImagePicker({ selection, max, disabled = false }) {
       <input
         ref={inputRef}
         type="file"
-        accept={ALLOWED_IMAGE_TYPES.join(',')}
+        accept={IMAGE_ACCEPT}
         multiple
         hidden
         onChange={handleChange}

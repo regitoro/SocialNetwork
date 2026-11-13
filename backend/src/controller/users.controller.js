@@ -1,16 +1,67 @@
 const usersService = require('../service/users.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
+const { readBoolean, readBirthdate, readPagination } = require('../libs/validators');
+
+const { MIN_SEARCH_LENGTH, MAX_SEARCH_LENGTH, MAX_BIO } = usersService;
 
 // --- Validaciones ---
 
-function readBoolean(value, field) {
-  if (typeof value !== 'boolean') {
-    throw new HttpError(400, `${field} debe ser true o false`);
+function readSearchQuery(value) {
+  const q = typeof value === 'string' ? value.trim() : '';
+  if (q.length < MIN_SEARCH_LENGTH) {
+    throw new HttpError(400, `Escribe al menos ${MIN_SEARCH_LENGTH} caracteres para buscar`);
   }
-  return value;
+  if (q.length > MAX_SEARCH_LENGTH) {
+    throw new HttpError(400, `La búsqueda debe tener máximo ${MAX_SEARCH_LENGTH} caracteres`);
+  }
+  return q;
+}
+
+// Bio opcional: vacía o null → null (borrar la bio)
+function readBio(value) {
+  if (value === null) return null;
+  if (typeof value !== 'string') {
+    throw new HttpError(400, 'La bio debe ser texto');
+  }
+  const bio = value.trim();
+  if (bio.length > MAX_BIO) {
+    throw new HttpError(400, `La bio debe tener máximo ${MAX_BIO} caracteres`);
+  }
+  return bio || null;
 }
 
 // --- Handlers ---
+
+// GET /users/search?q=  → { users: [{ id, username, role, avatar_url }] }
+const search = asyncHandler(async (req, res) => {
+  const users = await usersService.searchUsers(readSearchQuery(req.query.q));
+  res.json({ users });
+});
+
+// GET /users/:username → { user } (perfil público)
+const getProfile = asyncHandler(async (req, res) => {
+  const user = await usersService.getProfile(req.user, req.params.username);
+  res.json({ user });
+});
+
+// GET /users/:username/posts?cursor=&limit= → { posts, nextCursor }
+const getUserPosts = asyncHandler(async (req, res) => {
+  const result = await usersService.getUserPosts(req.user, req.params.username, readPagination(req.query));
+  res.json(result);
+});
+
+// PATCH /users/me  { bio?, birthdate? } → { user }
+const updateMe = asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const changes = {};
+  if (body.bio !== undefined) changes.bio = readBio(body.bio);
+  if (body.birthdate !== undefined) changes.birthdate = readBirthdate(body.birthdate);
+  if (Object.keys(changes).length === 0) {
+    throw new HttpError(400, 'No hay cambios que guardar');
+  }
+  const user = await usersService.updateMe(req.user.id, changes);
+  res.json({ user });
+});
 
 // PATCH /users/me/privacy  { is_private: boolean } → { user }
 const updatePrivacy = asyncHandler(async (req, res) => {
@@ -19,4 +70,27 @@ const updatePrivacy = asyncHandler(async (req, res) => {
   res.json({ user });
 });
 
-module.exports = { updatePrivacy };
+// PUT /users/me/avatar  multipart con UNA imagen en el campo "avatar" → { user }
+const setAvatar = asyncHandler(async (req, res) => {
+  if (!req.files || req.files.length !== 1) {
+    throw new HttpError(400, 'Envía una imagen en el campo "avatar"');
+  }
+  const user = await usersService.setAvatar(req.user.id, req.files[0]);
+  res.json({ user });
+});
+
+// DELETE /users/me/avatar → { user }
+const removeAvatar = asyncHandler(async (req, res) => {
+  const user = await usersService.removeAvatar(req.user.id);
+  res.json({ user });
+});
+
+module.exports = {
+  search,
+  getProfile,
+  getUserPosts,
+  updateMe,
+  updatePrivacy,
+  setAvatar,
+  removeAvatar,
+};

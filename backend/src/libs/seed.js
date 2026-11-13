@@ -1,4 +1,4 @@
-// Datos iniciales. Se corre con: npm run seed
+// Datos iniciales. Se corre con: npm run seed  (también lo usa npm run db:reset)
 // Es idempotente: si se corre varias veces no duplica nada.
 const dotenv = require('dotenv');
 dotenv.config({ quiet: true });
@@ -59,15 +59,22 @@ async function seedAdmin(adminRole) {
   console.log(`  Administrador ${email} creado`);
 }
 
-async function seed() {
+// Siembra todo, en orden. No abre ni cierra la conexión: eso lo hace quien la llama.
+async function runSeed() {
+  console.log('Sembrando datos...');
+  const roles = await seedCatalog(Role, ROLE_ORDER, 'Rol');
+  await seedCatalog(Level, LEVEL_ORDER, 'Nivel');
+  await seedAdmin(roles[ROLES.ADMINISTRADOR]);
+  // TODO: categorías del marketplace y del calendario cuando existan esos módulos
+  console.log('Seed terminado.');
+}
+
+// npm run seed: crea las tablas que falten y siembra
+async function main() {
   try {
     await sequelize.authenticate();
     await sequelize.sync();
-    console.log('Sembrando datos...');
-    const roles = await seedCatalog(Role, ROLE_ORDER, 'Rol');
-    await seedCatalog(Level, LEVEL_ORDER, 'Nivel');
-    await seedAdmin(roles[ROLES.ADMINISTRADOR]);
-    console.log('Seed terminado.');
+    await runSeed();
   } catch (error) {
     console.error('Error en el seed:', error.message);
     process.exitCode = 1;
@@ -76,4 +83,7 @@ async function seed() {
   }
 }
 
-seed();
+// Solo se ejecuta solo si se corre directamente (node seed.js), no cuando otro archivo lo importa
+if (require.main === module) main();
+
+module.exports = { runSeed };

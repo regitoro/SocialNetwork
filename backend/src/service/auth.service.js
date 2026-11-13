@@ -5,13 +5,19 @@ const { Role, User, Profile } = require('../models');
 const { ROLES } = require('../libs/roles');
 const { HttpError } = require('../libs/errors');
 const { signToken } = require('../libs/jwt');
+const { avatarInclude, getAvatarUrl } = require('./media.service');
 
 const SALT_ROUNDS = 10;
 
 // Relaciones que siempre necesitamos para armar la respuesta del usuario
 const USER_INCLUDE = [
   { model: Role, as: 'role', attributes: ['name'] },
-  { model: Profile, as: 'profile', attributes: ['avatar_id', 'bio', 'birthdate', 'is_private'] },
+  {
+    model: Profile,
+    as: 'profile',
+    attributes: ['avatar_id', 'bio', 'birthdate', 'is_private'],
+    include: [avatarInclude()],
+  },
 ];
 
 // Formato único de respuesta de un usuario. Nunca incluye password_hash.
@@ -21,6 +27,7 @@ function formatUser(user) {
     username: user.username,
     email: user.email,
     role: user.role ? user.role.name : null,
+    avatar_url: getAvatarUrl(user.profile),
     profile: user.profile
       ? {
           avatar_id: user.profile.avatar_id,

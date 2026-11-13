@@ -23,6 +23,11 @@ export function timeAgo(date) {
   return longFormat.format(Math.round(seconds / YEAR), 'year')
 }
 
+// Mes y año: "noviembre de 2026" (ej. "Se unió en noviembre de 2026")
+export function formatMonthYear(date) {
+  return new Date(date).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' })
+}
+
 // Fecha completa para el tooltip: "12 de noviembre de 2026, 17:42"
 export function formatDateTime(date) {
   return new Date(date).toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' })

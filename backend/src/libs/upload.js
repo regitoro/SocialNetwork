@@ -28,9 +28,13 @@ function toHttpError(error, fieldName, maxCount) {
         return new HttpError(400, `Cada imagen debe pesar máximo ${MAX_IMAGE_SIZE_MB} MB`);
       case 'LIMIT_UNEXPECTED_FILE':
         // multer usa este código tanto si sobran archivos como si el campo tiene otro nombre
-        return error.field === fieldName
-          ? new HttpError(400, `Puedes subir máximo ${maxCount} imágenes`)
-          : new HttpError(400, `Las imágenes deben enviarse en el campo "${fieldName}"`);
+        if (error.field !== fieldName) {
+          return new HttpError(400, `Las imágenes deben enviarse en el campo "${fieldName}"`);
+        }
+        return new HttpError(
+          400,
+          maxCount === 1 ? 'Solo puedes subir una imagen' : `Puedes subir máximo ${maxCount} imágenes`
+        );
       default:
         return new HttpError(400, 'No se pudieron recibir los archivos');
     }
