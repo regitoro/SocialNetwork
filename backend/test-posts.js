@@ -3,12 +3,15 @@
 // y ADMIN_EMAIL / ADMIN_PASSWORD en el .env.
 // Uso: npm run test:posts
 // Crea dos alumnos temporales y al final los borra (sus posts, likes y comentarios caen en cascada).
+const fs = require('fs');
 const path = require('path');
+const sharp = require('sharp');
 require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 const { LEVELS } = require('./src/libs/levels');
 const { ROLES } = require('./src/libs/roles');
 const sequelize = require('./src/libs/sequelize');
-const { User, Role } = require('./src/models');
+const { User, Role, Image } = require('./src/models');
+const storage = require('./src/libs/storage');
 
 // Ids de los usuarios de prueba (se borran al final aunque la prueba falle)
 const createdUsers = [];
@@ -22,10 +25,10 @@ async function call(method, url, token, body) {
   const res = await fetch(API + url, {
     method,
     headers: {
-      'Content-Type': 'application/json',
+      ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
   return { status: res.status, data: text ? JSON.parse(text) : null };
@@ -56,6 +59,27 @@ async function createUser(name, role) {
 }
 
 const ids = (feed) => feed.data.posts.map((p) => p.id);
+
+// FormData para POST /posts. files: [{ name, type, buffer }]
+function postForm({ content, level_id, files = [] }, field = 'images') {
+  const form = new FormData();
+  if (content !== undefined) form.append('content', content);
+  if (level_id !== undefined) form.append('level_id', String(level_id));
+  files.forEach((file) => form.append(field, new Blob([file.buffer], { type: file.type }), file.name));
+  return form;
+}
+
+// Archivos que hay ahora en uploads/
+const uploadsCount = () =>
+  fs.existsSync(storage.UPLOADS_DIR) ? fs.readdirSync(storage.UPLOADS_DIR).length : 0;
+const fileExists = (url) => fs.existsSync(path.join(storage.UPLOADS_DIR, path.basename(url)));
+
+// Descarga una imagen publicada y devuelve sus metadatos (formato, tamaño, EXIF)
+async function fetchImageInfo(url) {
+  const res = await fetch(url);
+  const buffer = Buffer.from(await res.arrayBuffer());
+  return { status: res.status, type: res.headers.get('content-type'), meta: await sharp(buffer).metadata() };
+}
 
 async function main() {
   const ana = await createUser('ana');
@@ -281,6 +305,95 @@ async function main() {
   const anaBorraSuyo = await call('DELETE', `/posts/${privId}`, ana.token);
   check('el autor borra su propio post → 204', anaBorraSuyo.status === 204);
 
+
+  // --- Imágenes ---
+  // Foto "de celular": 2400x1200 guardada con orientación EXIF 6 (hay que girarla 90°) y datos EXIF
+  const fotoCelular = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: '#3366cc' } })
+    .jpeg()
+    .withMetadata({ orientation: 6 })
+    .toBuffer();
+  const pngChico = await sharp({ create: { width: 300, height: 300, channels: 4, background: '#ff000080' } })
+    .png()
+    .toBuffer();
+  const foto = { name: 'foto.jpg', type: 'image/jpeg', buffer: fotoCelular };
+  const png = { name: 'logo.png', type: 'image/png', buffer: pngChico };
+  const archivosAntes = uploadsCount();
+
+  const conImagenes = await call('POST', '/posts', ana.token, postForm({ content: 'Post con 2 fotos', files: [foto, png] }));
+  show('POST /posts multipart con 2 imágenes', conImagenes);
+  const imgs = conImagenes.data.post?.images || [];
+  check('post con 2 imágenes → 201 con images [{ id, url }]', conImagenes.status === 201 && imgs.length === 2);
+  check('se guardaron 2 archivos en uploads/', uploadsCount() === archivosAntes + 2);
+
+  const img1 = await fetchImageInfo(imgs[0].url);
+  const img2 = await fetchImageInfo(imgs[1].url);
+  check('la URL pública sirve la imagen como image/webp', img1.status === 200 && img1.type === 'image/webp', img1.type);
+  check(
+    'foto girada según el EXIF y reducida a 1600 px en su lado más largo',
+    img1.meta.format === 'webp' && img1.meta.width === 800 && img1.meta.height === 1600,
+    `${img1.meta.width}x${img1.meta.height}`
+  );
+  check('se eliminaron los metadatos EXIF', !img1.meta.exif && !img1.meta.orientation);
+  check(
+    'las imágenes se devuelven en el orden de subida y no se agrandan las chicas',
+    img2.meta.width === 300 && img2.meta.height === 300
+  );
+
+  const soloImagen = await call('POST', '/posts', ana.token, postForm({ files: [png] }));
+  show('POST /posts solo con imagen (sin texto)', soloImagen);
+  check(
+    'post solo con imagen → 201 con content null',
+    soloImagen.status === 201 && soloImagen.data.post.content === null && soloImagen.data.post.images.length === 1
+  );
+  const feedImgs = await call('GET', '/posts?limit=30', beto.token);
+  const enFeed = feedImgs.data.posts.find((p) => p.id === conImagenes.data.post.id);
+  check('el feed devuelve las imágenes de cada post', enFeed && enFeed.images.length === 2 && enFeed.images[0].id === imgs[0].id);
+
+  const vacioMultipart = await call('POST', '/posts', ana.token, postForm({ content: '   ' }));
+  show('POST /posts sin texto ni imágenes', vacioMultipart);
+  check('post vacío (ni texto ni imágenes) → 400', vacioMultipart.status === 400);
+
+  const cinco = await call('POST', '/posts', ana.token, postForm({ content: 'muchas', files: [png, png, png, png, png] }));
+  show('POST /posts con 5 imágenes', cinco);
+  check('5 imágenes → 400', cinco.status === 400);
+
+  const texto = { name: 'notas.txt', type: 'text/plain', buffer: Buffer.from('hola, no soy imagen') };
+  const noImagen = await call('POST', '/posts', ana.token, postForm({ content: 'archivo', files: [texto] }));
+  show('POST /posts con un archivo .txt', noImagen);
+  check('archivo que no es imagen → 400', noImagen.status === 400);
+
+  const disfrazado = { name: 'falso.png', type: 'image/png', buffer: Buffer.from('esto no es un PNG de verdad') };
+  const archivosAntesDisfrazado = uploadsCount();
+  const falso = await call('POST', '/posts', ana.token, postForm({ content: 'trampa', files: [png, disfrazado] }));
+  check('archivo que dice ser PNG pero no lo es → 400 (lo detecta sharp)', falso.status === 400, falso.data.message);
+  check('al fallar, no quedan archivos huérfanos en uploads/', uploadsCount() === archivosAntesDisfrazado);
+
+  const enorme = { name: 'enorme.jpg', type: 'image/jpeg', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) };
+  const grande = await call('POST', '/posts', ana.token, postForm({ content: 'pesada', files: [enorme] }));
+  show('POST /posts con un archivo de más de 5 MB', grande);
+  check('archivo de más de 5 MB → 400', grande.status === 400);
+
+  const campoMalo = await call('POST', '/posts', ana.token, postForm({ content: 'campo', files: [png] }, 'foto'));
+  check('imágenes en un campo con otro nombre → 400', campoMalo.status === 400, campoMalo.data.message);
+
+  // Editar: se puede quitar el texto solo si el post tiene imágenes
+  const quitarTexto = await call('PATCH', `/posts/${conImagenes.data.post.id}`, ana.token, { content: '' });
+  check(
+    'quitar el texto de un post con imágenes → 200 con content null',
+    quitarTexto.status === 200 && quitarTexto.data.post.content === null && quitarTexto.data.post.images.length === 2
+  );
+  const soloTexto = await call('POST', '/posts', ana.token, { content: 'solo texto' });
+  const quitarTodo = await call('PATCH', `/posts/${soloTexto.data.post.id}`, ana.token, { content: '' });
+  check('quitar el texto de un post SIN imágenes → 400', quitarTodo.status === 400, quitarTodo.data.message);
+
+  // Borrar: los archivos desaparecen de uploads/ y las filas de images
+  const urls = imgs.map((img) => img.url);
+  check('antes de borrar, los archivos existen', urls.every(fileExists));
+  const borrarConImagenes = await call('DELETE', `/posts/${conImagenes.data.post.id}`, ana.token);
+  check('borrar post con imágenes → 204', borrarConImagenes.status === 204);
+  check('sus archivos desaparecieron de uploads/', urls.every((url) => !fileExists(url)));
+  check('y sus filas de images también', (await Image.count({ where: { id: imgs.map((img) => img.id) } })) === 0);
+
   console.log(`\nResultado: ${passed} OK, ${failed} fallas`);
 
   process.exitCode = failed ? 1 : 0;
@@ -289,6 +402,8 @@ async function main() {
 // Limpieza: se borran los usuarios de prueba (sus posts, likes y comentarios caen en cascada)
 async function cleanup() {
   if (createdUsers.length) {
+    const images = await Image.findAll({ where: { user_id: createdUsers }, attributes: ['image_path'] });
+    await Promise.all(images.map((image) => storage.deleteImage(image.image_path)));
     const deleted = await User.destroy({ where: { id: createdUsers } });
     console.log(`Limpieza: ${deleted} usuarios de prueba borrados`);
   }

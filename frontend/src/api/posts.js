@@ -14,10 +14,18 @@ export async function getFeed({ cursor, limit } = {}) {
   return data
 }
 
-// data: { content, level_id? } → post
-export async function createPost(data) {
-  const { data: response } = await api.post('/posts', data)
-  return response.post
+// data: { content, level_id?, files? } → post
+// Se envía como multipart/form-data. No se pone el header Content-Type a mano: el navegador lo pone
+// con el "boundary" que separa cada campo.
+// onUploadProgress (opcional): recibe el progreso de la subida (para mostrar "Subiendo 45%").
+export async function createPost({ content, level_id, files = [] }, { onUploadProgress } = {}) {
+  const form = new FormData()
+  if (content) form.append('content', content)
+  if (level_id) form.append('level_id', String(level_id))
+  files.forEach((file) => form.append('images', file))
+
+  const { data } = await api.post('/posts', form, { onUploadProgress })
+  return data.post
 }
 
 // changes: { content?, level_id? } → post actualizado

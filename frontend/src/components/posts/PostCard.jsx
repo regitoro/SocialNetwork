@@ -9,6 +9,7 @@ import Avatar from '../Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import CommentSection from './CommentSection.jsx'
 import PostComposer from './PostComposer.jsx'
+import PostImages from './PostImages.jsx'
 
 const MENU_ITEM_CLASS =
   'flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100'
@@ -73,6 +74,7 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
   const [showComments, setShowComments] = useState(false)
   const [likeError, setLikeError] = useState('')
 
+  const images = post.images ?? []
   const canEdit = canEditPost(user, post)
   const canDelete = canDeletePost(user, post)
   // El nivel Amigos se muestra según la privacidad ACTUAL del autor (igual que la calcula el backend)
@@ -136,11 +138,13 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
         )}
       </header>
 
-      <div className="px-4 pt-3 pb-2">
+      {/* space-y-3 solo separa los elementos que existen: si no hay texto, las imágenes quedan pegadas al encabezado */}
+      <div className="space-y-3 px-4 pt-3 pb-3">
         {editing ? (
           <PostComposer
             initialContent={post.content ?? ''}
             initialLevel={post.level}
+            hasImages={images.length > 0}
             submitLabel="Guardar"
             submittingLabel="Guardando..."
             onSubmit={handleUpdate}
@@ -148,8 +152,9 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
           />
         ) : (
           // whitespace-pre-wrap respeta los saltos de línea; break-words evita que un link largo rompa el diseño
-          <p className="break-words whitespace-pre-wrap text-gray-800">{post.content}</p>
+          post.content && <p className="break-words whitespace-pre-wrap text-gray-800">{post.content}</p>
         )}
+        <PostImages images={images} />
       </div>
 
       <footer className="flex items-center gap-1 border-t border-gray-100 px-2 py-1">

@@ -1,34 +1,42 @@
 import { useId, useRef, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { getErrorMessage } from '../../api/axios.js'
 import { useAutoResize } from '../../hooks/useAutoResize.js'
+import { useImageSelection } from '../../hooks/useImageSelection.js'
 import { useLevels } from '../../hooks/useLevels.js'
-import { MAX_POST_CONTENT } from '../../constants/posts.js'
+import { MAX_POST_CONTENT, MAX_POST_IMAGES } from '../../constants/posts.js'
 import Avatar from '../Avatar.jsx'
 import LevelSelect from './LevelSelect.jsx'
+import { ImagePicker, ImagePreviews } from './ImagePicker.jsx'
 
 // Formulario de post. Sirve para crear (arriba del feed) y para editar (dentro de PostCard).
-// - Crear: <PostComposer onSubmit={createPost} />
-// - Editar: <PostComposer initialContent=".." initialLevel=".." onSubmit={..} onCancel={..} submitLabel="Guardar" />
-// onSubmit recibe { content, level_id? } y puede ser async; si falla, el error se muestra aquí.
+// - Crear: <PostComposer onSubmit={createPost} />  (con imágenes)
+// - Editar: <PostComposer initialContent=".." initialLevel=".." hasImages onSubmit={..} onCancel={..} />
+//   (las imágenes no se editan por ahora; hasImages permite dejar el texto vacío)
+// onSubmit(data, { onUploadProgress }) puede ser async; si falla, el error se muestra aquí.
+// data: { content, level_id?, files? }
 // Al crear, el nivel empieza en el nivel por defecto de tu rol (lo manda el backend en /posts/levels).
 function PostComposer({
   onSubmit,
   onCancel,
   initialContent = '',
   initialLevel = null,
+  hasImages = false,
   submitLabel = 'Publicar',
   submittingLabel = 'Publicando...',
 }) {
   const { user } = useAuth()
   const { levels, defaultLevel } = useLevels()
   const isEditing = Boolean(onCancel)
+  const selection = useImageSelection(MAX_POST_IMAGES) // solo se usa al crear
 
   const [content, setContent] = useState(initialContent)
   // null = "todavía no elegiste": se usa el nivel por defecto del rol
   const [chosenLevel, setChosenLevel] = useState(initialLevel)
   const levelName = chosenLevel ?? defaultLevel
   const [submitting, setSubmitting] = useState(false)
+  const [progress, setProgress] = useState(null) // % de subida de las imágenes
   const [error, setError] = useState('')
 
   const textareaRef = useRef(null)
@@ -36,8 +44,11 @@ function PostComposer({
   useAutoResize(textareaRef, content)
 
   const trimmed = content.trim()
+  // Igual que el backend: hace falta texto o al menos una imagen
+  const willHaveImages = isEditing ? hasImages : selection.images.length > 0
+  const hasSomething = trimmed.length > 0 || willHaveImages
   const unchanged = isEditing && trimmed === initialContent.trim() && levelName === initialLevel
-  const canSubmit = trimmed.length > 0 && !unchanged && !submitting
+  const canSubmit = hasSomething && !unchanged && !submitting
   const nearLimit = content.length > MAX_POST_CONTENT * 0.9
 
   const handleSubmit = async (event) => {
@@ -51,15 +62,27 @@ function PostComposer({
       // Al editar, el nivel solo se manda si cambió (así editar el texto de un post viejo no choca con
       // los permisos de nivel). Si los niveles no cargaron, el backend usa el nivel por defecto del rol.
       const sendLevel = level && (!isEditing || levelName !== initialLevel)
-      await onSubmit({ content: trimmed, ...(sendLevel && { level_id: level.id }) })
+      const data = {
+        content: trimmed,
+        ...(sendLevel && { level_id: level.id }),
+        ...(!isEditing && { files: selection.files }),
+      }
+      const hasFiles = !isEditing && selection.files.length > 0
+      await onSubmit(data, {
+        onUploadProgress: hasFiles
+          ? (event) => event.total && setProgress(Math.round((event.loaded / event.total) * 100))
+          : undefined,
+      })
       if (!isEditing) {
         setContent('')
         setChosenLevel(null) // vuelve al nivel por defecto del rol
+        selection.clear() // también libera las URLs de las miniaturas
       }
     } catch (err) {
-      setError(getErrorMessage(err))
+      setError(getErrorMessage(err)) // las imágenes se quedan para poder reintentar
     } finally {
       setSubmitting(false)
+      setProgress(null)
     }
   }
 
@@ -68,52 +91,67 @@ function PostComposer({
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) handleSubmit(event)
   }
 
+  // Mientras sube: "Subiendo 45%" si hay imágenes; si no, el texto normal
+  const busyLabel = progress !== null && progress < 100 ? `Subiendo ${progress}%` : submittingLabel
+
   const form = (
-    <form onSubmit={handleSubmit} className="min-w-0 flex-1">
-      <label htmlFor={textareaId} className="sr-only">
-        {isEditing ? 'Editar publicación' : 'Escribe una publicación'}
-      </label>
-      <textarea
-        id={textareaId}
-        ref={textareaRef}
-        rows={isEditing ? 3 : 2}
-        value={content}
-        onChange={(event) => setContent(event.target.value)}
-        onKeyDown={handleKeyDown}
-        maxLength={MAX_POST_CONTENT}
-        autoFocus={isEditing}
-        placeholder={isEditing ? '' : `¿Qué quieres compartir, ${user.username}?`}
-        className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20"
-      />
+    <form onSubmit={handleSubmit} className="min-w-0 flex-1" aria-busy={submitting}>
+      {/* fieldset disabled deshabilita TODO el composer mientras se publica */}
+      <fieldset disabled={submitting} className="min-w-0">
+        <label htmlFor={textareaId} className="sr-only">
+          {isEditing ? 'Editar publicación' : 'Escribe una publicación'}
+        </label>
+        <textarea
+          id={textareaId}
+          ref={textareaRef}
+          rows={isEditing ? 3 : 2}
+          value={content}
+          onChange={(event) => setContent(event.target.value)}
+          onKeyDown={handleKeyDown}
+          maxLength={MAX_POST_CONTENT}
+          autoFocus={isEditing}
+          placeholder={
+            isEditing
+              ? hasImages
+                ? 'Texto de la publicación (opcional)'
+                : ''
+              : `¿Qué quieres compartir, ${user.username}?`
+          }
+          className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50 disabled:text-gray-500"
+        />
 
-      {error && <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        {!isEditing && <ImagePreviews selection={selection} disabled={submitting} />}
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <LevelSelect value={levelName} onChange={setChosenLevel} disabled={submitting} />
-        <span
-          className={`ml-auto text-xs ${nearLimit ? 'font-semibold text-amber-600' : 'text-gray-400'}`}
-          aria-live="polite"
-        >
-          {content.length}/{MAX_POST_CONTENT}
-        </span>
-        {isEditing && (
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={submitting}
-            className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-60"
+        {error && <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {!isEditing && <ImagePicker selection={selection} max={MAX_POST_IMAGES} disabled={submitting} />}
+          <LevelSelect value={levelName} onChange={setChosenLevel} disabled={submitting} />
+          <span
+            className={`ml-auto text-xs ${nearLimit ? 'font-semibold text-amber-600' : 'text-gray-400'}`}
+            aria-live="polite"
           >
-            Cancelar
+            {content.length}/{MAX_POST_CONTENT}
+          </span>
+          {isEditing && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-60"
+            >
+              Cancelar
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            {submitting ? busyLabel : submitLabel}
           </button>
-        )}
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {submitting ? submittingLabel : submitLabel}
-        </button>
-      </div>
+        </div>
+      </fieldset>
     </form>
   )
 

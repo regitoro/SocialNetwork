@@ -1,13 +1,16 @@
 const { Op, UniqueConstraintError } = require('sequelize');
 const sequelize = require('../libs/sequelize');
-const { Level, Post, Like, Comment, User, Role, Profile } = require('../models');
+const { Level, Post, Like, Comment, User, Role, Profile, PostImage, Image } = require('../models');
 const { LEVELS, getAllowedLevels, getDefaultLevel, canUseLevel } = require('../libs/levels');
 const { ROLES } = require('../libs/roles');
 const { HttpError } = require('../libs/errors');
+const { getImageUrl } = require('../libs/storage');
+const mediaService = require('./media.service');
 
 // Límites que también usa el controller para validar
 const MAX_POST_CONTENT = 5000;
 const MAX_COMMENT_CONTENT = 500;
+const MAX_POST_IMAGES = 4;
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 30;
 
@@ -109,13 +112,28 @@ function pageSize(limit) {
 }
 
 // Se pide un registro de más para saber si hay otra página sin hacer un COUNT
-function paginate(rows, limit, format) {
+function paginate(rows, limit) {
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
-  return {
-    items: page.map(format),
-    nextCursor: hasMore ? page[page.length - 1].id : null,
-  };
+  return { page, nextCursor: hasMore ? page[page.length - 1].id : null };
+}
+
+// Imágenes de VARIOS posts con UNA sola consulta → Map(postId → [{ id, url }]) en orden de subida.
+// (Incluirlas en la consulta del feed duplicaría filas y rompería el LIMIT de la paginación.)
+async function loadImagesByPost(postIds) {
+  const byPost = new Map(postIds.map((id) => [id, []]));
+  if (postIds.length === 0) return byPost;
+
+  const rows = await PostImage.findAll({
+    where: { post_id: postIds },
+    attributes: ['post_id'],
+    include: [{ model: Image, as: 'image', attributes: ['id', 'image_path'] }],
+    order: [['id', 'ASC']], // id de post_images = orden en que se subieron
+  });
+  rows.forEach((row) => {
+    byPost.get(row.post_id).push({ id: row.image.id, url: getImageUrl(row.image.image_path) });
+  });
+  return byPost;
 }
 
 // --- Formatos de respuesta (únicos) ---
@@ -129,10 +147,12 @@ function formatAuthor(user) {
   };
 }
 
-function formatPost(post) {
+// images: [{ id, url }] ya cargadas con loadImagesByPost
+function formatPost(post, images = []) {
   return {
     id: post.id,
-    content: post.content,
+    content: post.content, // null si el post solo tiene imágenes
+    images,
     level: post.level.name,
     is_official: post.level.name === LEVELS.INSTITUCIONAL, // el frontend lo muestra como "Oficial"
     author: formatAuthor(post.author),
@@ -155,13 +175,14 @@ function formatComment(comment) {
   };
 }
 
-// Post completo (autor, nivel y contadores) visto por userId, ya formateado
+// Post completo (autor, nivel, contadores e imágenes) visto por userId, ya formateado
 async function findFormattedPost(userId, postId) {
   const post = await Post.findByPk(postId, {
     attributes: postAttributes(userId),
     include: [authorInclude(), levelInclude()],
   });
-  return formatPost(post);
+  const imagesByPost = await loadImagesByPost([post.id]);
+  return formatPost(post, imagesByPost.get(post.id));
 }
 
 // Post "ligero" (nivel y autor, sin contadores) para revisar permisos. Lanza 404 si no lo puede ver.
@@ -214,14 +235,20 @@ async function getFeed(userId, { cursor, limit } = {}) {
     subQuery: false,
   });
 
-  const { items, nextCursor } = paginate(rows, size, formatPost);
-  return { posts: items, nextCursor };
+  const { page, nextCursor } = paginate(rows, size);
+  // Las imágenes de toda la página en una sola consulta extra (no una por post)
+  const imagesByPost = await loadImagesByPost(page.map((post) => post.id));
+  return { posts: page.map((post) => formatPost(post, imagesByPost.get(post.id))), nextCursor };
 }
 
-// content ya viene validado por el controller (obligatorio por ahora, máximo MAX_POST_CONTENT).
-// Cuando existan imágenes, content podrá ser null si el post trae al menos una.
+// content ya viene validado por el controller (null o texto de máximo MAX_POST_CONTENT).
+// files: imágenes recibidas por multer (máximo MAX_POST_IMAGES). Debe haber texto o al menos una imagen.
 // Sin level_id se usa el nivel por defecto del rol.
-async function createPost(user, { content, level_id }) {
+async function createPost(user, { content, level_id, files = [] }) {
+  if (!content && files.length === 0) {
+    throw new HttpError(400, 'La publicación debe tener texto o al menos una imagen');
+  }
+
   let level;
   if (level_id) {
     level = await assertLevelExists(level_id);
@@ -234,8 +261,29 @@ async function createPost(user, { content, level_id }) {
   }
   assertCanUseLevel(user, level);
 
-  const post = await Post.create({ user_id: user.id, content, level_id: level.id });
-  return findFormattedPost(user.id, post.id);
+  // Post + imágenes + post_images en UNA transacción: o se crea todo o nada
+  let images = [];
+  let postId;
+  try {
+    postId = await sequelize.transaction(async (transaction) => {
+      const post = await Post.create(
+        { user_id: user.id, content, level_id: level.id },
+        { transaction }
+      );
+      images = await mediaService.createImages(user.id, files, transaction);
+      await PostImage.bulkCreate(
+        images.map((image) => ({ post_id: post.id, image_id: image.id })),
+        { transaction }
+      );
+      return post.id;
+    });
+  } catch (error) {
+    // La transacción deshizo las filas, pero los archivos ya estaban en disco: se borran
+    await mediaService.discardImageFiles(images);
+    throw error;
+  }
+
+  return findFormattedPost(user.id, postId);
 }
 
 async function updatePost(user, postId, { content, level_id }) {
@@ -245,7 +293,13 @@ async function updatePost(user, postId, { content, level_id }) {
   }
 
   const changes = {};
-  if (content !== undefined) changes.content = content;
+  if (content !== undefined) {
+    // content null = quitar el texto: solo se permite si el post tiene imágenes
+    if (!content && (await PostImage.count({ where: { post_id: post.id } })) === 0) {
+      throw new HttpError(400, 'La publicación debe tener texto o al menos una imagen');
+    }
+    changes.content = content;
+  }
   // El permiso del nivel solo se revisa si el nivel CAMBIA (editar solo el texto no lo exige)
   if (level_id !== undefined && level_id !== post.level_id) {
     const level = await assertLevelExists(level_id);
@@ -263,7 +317,17 @@ async function deletePost(user, postId) {
   if (post.user_id !== user.id && !isAdmin(user)) {
     throw new HttpError(403, 'No tienes permiso para eliminar esta publicación');
   }
-  await post.destroy(); // los likes y comentarios se borran en cascada
+  const imageIds = (await PostImage.findAll({ where: { post_id: post.id }, attributes: ['image_id'] })).map(
+    (row) => row.image_id
+  );
+  await post.destroy(); // likes, comentarios y post_images se borran en cascada
+
+  // Ya se borró el post: si limpiar las imágenes falla, se registra pero la respuesta sigue siendo éxito
+  try {
+    await mediaService.deleteImagesIfUnused(imageIds);
+  } catch (error) {
+    console.error(`No se pudieron limpiar las imágenes del post ${postId}:`, error);
+  }
 }
 
 // --- Likes ---
@@ -307,8 +371,8 @@ async function getComments(userId, postId, { cursor, limit } = {}) {
     limit: size + 1,
   });
 
-  const { items, nextCursor } = paginate(rows, size, formatComment);
-  return { comments: items, nextCursor };
+  const { page, nextCursor } = paginate(rows, size);
+  return { comments: page.map(formatComment), nextCursor };
 }
 
 // Total real de comentarios del post, para que el frontend actualice su contador
@@ -350,6 +414,7 @@ async function deleteComment(user, commentId) {
 
 module.exports = {
   MAX_POST_CONTENT,
+  MAX_POST_IMAGES,
   MAX_COMMENT_CONTENT,
   getLevels,
   getFeed,

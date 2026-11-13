@@ -4,11 +4,11 @@ export const TOKEN_KEY = 'token'
 
 // Instancia base: todas las peticiones a la API salen de aquí.
 // La URL viene de las variables de entorno (.env), así cambia entre local y producción.
+// No se fija 'Content-Type': axios pone 'application/json' solo cuando envías un objeto, y con FormData
+// deja que el navegador ponga 'multipart/form-data; boundary=...'. Si se fijara 'application/json' aquí,
+// axios convertiría el FormData en JSON y los archivos se perderían.
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
 })
 
 // Interceptor de petición: antes de enviar cada request,

@@ -7,6 +7,7 @@ const cors = require('cors');
 const sequelize = require('./src/libs/sequelize');
 const apiRouter = require('./src/router');
 const { errorHandler } = require('./src/libs/errors');
+const storage = require('./src/libs/storage');
 
 const app = express();
 
@@ -16,6 +17,9 @@ app.use(express.json()); // permite leer el JSON del body
 app.get('/', (req, res) => {
   res.send('esta es la api por defecto');
 });
+
+// Imágenes subidas (posts, avatar...): GET /uploads/<archivo>.webp
+app.use(storage.PUBLIC_PATH, storage.serveUploads());
 
 app.use('/api', apiRouter);
 

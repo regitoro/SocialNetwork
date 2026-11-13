@@ -1,6 +1,8 @@
 const express = require('express');
 const postsController = require('../controller/posts.controller');
 const { authenticate } = require('../libs/auth.middleware');
+const { uploadImages } = require('../libs/upload');
+const { MAX_POST_IMAGES } = require('../service/posts.service');
 
 // Montado en /api/posts. Todas las rutas necesitan sesión.
 const router = express.Router();
@@ -10,7 +12,8 @@ router.use(authenticate);
 router.get('/levels', postsController.getLevels);
 
 router.get('/', postsController.getFeed); // ?cursor=&limit=
-router.post('/', postsController.createPost);
+// multipart/form-data con hasta 4 imágenes en el campo "images" (authenticate va antes: sin sesión no se reciben archivos)
+router.post('/', uploadImages('images', MAX_POST_IMAGES), postsController.createPost);
 router.patch('/:id', postsController.updatePost);
 router.delete('/:id', postsController.deletePost);
 

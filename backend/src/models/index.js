@@ -6,6 +6,8 @@ const { Level, LevelSchema } = require('./level.model');
 const { Post, PostSchema } = require('./post.model');
 const { Like, LikeSchema } = require('./like.model');
 const { Comment, CommentSchema } = require('./comment.model');
+const { Image, ImageSchema } = require('./image.model');
+const { PostImage, PostImageSchema } = require('./post_image.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -18,6 +20,8 @@ function setupModels(sequelize) {
   Post.init(PostSchema, Post.config(sequelize));
   Like.init(LikeSchema, Like.config(sequelize));
   Comment.init(CommentSchema, Comment.config(sequelize));
+  Image.init(ImageSchema, Image.config(sequelize));
+  PostImage.init(PostImageSchema, PostImage.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -50,6 +54,24 @@ function setupModels(sequelize) {
   Comment.belongsTo(Post, { as: 'post', foreignKey: 'post_id', onDelete: 'CASCADE' });
   User.hasMany(Comment, { as: 'comments', foreignKey: 'user_id', onDelete: 'CASCADE' });
   Comment.belongsTo(User, { as: 'author', foreignKey: 'user_id', onDelete: 'CASCADE' });
+
+  // users 1 ─ N images (quien subió la imagen)
+  User.hasMany(Image, { as: 'images', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  Image.belongsTo(User, { as: 'owner', foreignKey: 'user_id', onDelete: 'CASCADE' });
+
+  // posts N ─ N images a través de post_images
+  Post.belongsToMany(Image, { through: PostImage, as: 'images', foreignKey: 'post_id', otherKey: 'image_id' });
+  Image.belongsToMany(Post, { through: PostImage, as: 'posts', foreignKey: 'image_id', otherKey: 'post_id' });
+  // Acceso directo a la tabla intermedia (para cargar las imágenes de varios posts en una sola consulta)
+  Post.hasMany(PostImage, { as: 'postImages', foreignKey: 'post_id', onDelete: 'CASCADE' });
+  PostImage.belongsTo(Post, { as: 'post', foreignKey: 'post_id', onDelete: 'CASCADE' });
+  PostImage.belongsTo(Image, { as: 'image', foreignKey: 'image_id', onDelete: 'CASCADE' });
+  Image.hasMany(PostImage, { as: 'postImages', foreignKey: 'image_id', onDelete: 'CASCADE' });
+
+  // profiles.avatar_id → images (si se borra la imagen, el perfil queda sin avatar)
+  // El cambio de avatar se implementa más adelante; por ahora solo existe la relación.
+  Profile.belongsTo(Image, { as: 'avatar', foreignKey: 'avatar_id', onDelete: 'SET NULL' });
+  Image.hasOne(Profile, { as: 'avatarOf', foreignKey: 'avatar_id', onDelete: 'SET NULL' });
 }
 
 module.exports = {
@@ -62,4 +84,6 @@ module.exports = {
   Post,
   Like,
   Comment,
+  Image,
+  PostImage,
 };

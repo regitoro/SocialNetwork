@@ -64,8 +64,9 @@ export function useFeed() {
 
   // --- Acciones (lanzan el error para que el componente lo muestre) ---
 
-  const createPost = useCallback(async (data) => {
-    const post = await postsApi.createPost(data)
+  // data: { content, level_id?, files? }; options: { onUploadProgress } (ver api/posts.js)
+  const createPost = useCallback(async (data, options) => {
+    const post = await postsApi.createPost(data, options)
     setPosts((prev) => [post, ...prev]) // el más nuevo va arriba
     return post
   }, [])

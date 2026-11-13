@@ -17,10 +17,13 @@ const ProfileSchema = {
     onDelete: 'CASCADE',
     onUpdate: 'CASCADE',
   },
-  // FK a images.id. La relación se agrega cuando exista el modelo Image (dominio media).
+  // Foto de perfil. Si se borra la imagen, el perfil se queda sin avatar (SET NULL).
   avatar_id: {
     type: DataTypes.INTEGER,
     allowNull: true,
+    references: { model: 'images', key: 'id' },
+    onDelete: 'SET NULL',
+    onUpdate: 'CASCADE',
   },
   bio: {
     type: DataTypes.TEXT,
