@@ -16,6 +16,7 @@ import Calendar from './pages/Calendar.jsx'
 import Teams from './pages/Teams.jsx'
 import Chat from './pages/Chat.jsx'
 import Profile from './pages/Profile.jsx'
+import Friends from './pages/Friends.jsx'
 import Admin from './pages/Admin.jsx'
 import NotFound from './pages/NotFound.jsx'
 
@@ -57,6 +58,7 @@ function App() {
             <Route path="/chat" element={<Chat />} />
             <Route path="/u/:username" element={<Profile />} />
             <Route path="/perfil" element={<MyProfileRedirect />} />
+            <Route path="/amigos" element={<Friends />} />
 
             {/* Solo Administrador */}
             <Route element={<ProtectedRoute roles={[ROLES.ADMINISTRADOR]} />}>

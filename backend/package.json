@@ -9,7 +9,8 @@
     "seed": "node src/libs/seed.js",
     "db:reset": "node src/libs/reset.js",
     "test:posts": "node test-posts.js",
-    "test:users": "node test-users.js"
+    "test:users": "node test-users.js",
+    "test:friends": "node test-friends.js"
   },
   "keywords": [],
   "author": "",

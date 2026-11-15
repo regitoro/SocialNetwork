@@ -8,6 +8,7 @@ const { Like, LikeSchema } = require('./like.model');
 const { Comment, CommentSchema } = require('./comment.model');
 const { Image, ImageSchema } = require('./image.model');
 const { PostImage, PostImageSchema } = require('./post_image.model');
+const { Friend, FriendSchema } = require('./friend.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -22,6 +23,7 @@ function setupModels(sequelize) {
   Comment.init(CommentSchema, Comment.config(sequelize));
   Image.init(ImageSchema, Image.config(sequelize));
   PostImage.init(PostImageSchema, PostImage.config(sequelize));
+  Friend.init(FriendSchema, Friend.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -72,6 +74,12 @@ function setupModels(sequelize) {
   // El cambio de avatar se implementa más adelante; por ahora solo existe la relación.
   Profile.belongsTo(Image, { as: 'avatar', foreignKey: 'avatar_id', onDelete: 'SET NULL' });
   Image.hasOne(Profile, { as: 'avatarOf', foreignKey: 'avatar_id', onDelete: 'SET NULL' });
+
+  // users 1 ─ N friends dos veces: solicitudes enviadas (sender) y recibidas (receptor)
+  User.hasMany(Friend, { as: 'sentFriendRequests', foreignKey: 'sender_id', onDelete: 'CASCADE' });
+  User.hasMany(Friend, { as: 'receivedFriendRequests', foreignKey: 'receptor_id', onDelete: 'CASCADE' });
+  Friend.belongsTo(User, { as: 'sender', foreignKey: 'sender_id', onDelete: 'CASCADE' });
+  Friend.belongsTo(User, { as: 'receptor', foreignKey: 'receptor_id', onDelete: 'CASCADE' });
 }
 
 module.exports = {
@@ -86,4 +94,5 @@ module.exports = {
   Comment,
   Image,
   PostImage,
+  Friend,
 };

@@ -5,6 +5,7 @@ import {
   Newspaper,
   ShieldCheck,
   ShoppingBag,
+  Handshake,
   UserRound,
   UsersRound,
 } from 'lucide-react'
@@ -14,6 +15,7 @@ import { profilePath } from './users.js'
 // Única fuente del menú lateral. Para agregar una opción, agrégala aquí.
 // roles (opcional): quién la ve. Si no se pone, la ven todos los roles.
 // path puede ser una función (user) => ruta, cuando depende del usuario (ver getNavPath).
+// badge (opcional): nombre de un contador que el Sidebar pinta junto a la opción (ver NAV_BADGES).
 export const NAV_ITEMS = [
   { label: 'Feed', path: '/feed', icon: House },
   { label: 'Noticias', path: '/noticias', icon: Newspaper },
@@ -21,6 +23,7 @@ export const NAV_ITEMS = [
   { label: 'Calendario', path: '/calendario', icon: CalendarDays },
   { label: 'Equipos', path: '/equipos', icon: UsersRound },
   { label: 'Mensajes', path: '/chat', icon: MessageCircle },
+  { label: 'Amigos', path: '/amigos', icon: Handshake, badge: NAV_BADGES.FRIEND_REQUESTS },
   // Directo a /u/<tu username> (no a /perfil) para que el menú lo marque como activo
   { label: 'Mi perfil', path: (user) => profilePath(user.username), icon: UserRound },
   {
@@ -30,6 +33,11 @@ export const NAV_ITEMS = [
     roles: [ROLES.ADMINISTRADOR],
   },
 ]
+
+// Contadores que puede llevar una opción del menú (el Sidebar sabe de dónde sale cada uno)
+export const NAV_BADGES = Object.freeze({
+  FRIEND_REQUESTS: 'friendRequests', // solicitudes de amistad recibidas sin leer
+})
 
 // Opciones que puede ver un rol
 export function getNavItems(role) {

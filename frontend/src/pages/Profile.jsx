@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FileText, Lock, RefreshCw, UserX } from 'lucide-react'
 import * as usersApi from '../api/users.js'
+import { FRIENDSHIP } from '../constants/friends.js'
 import { getErrorMessage } from '../api/axios.js'
 import { useFeed } from '../hooks/useFeed.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
@@ -57,6 +58,16 @@ function Profile({ username }) {
     setPostsVersion((version) => version + 1)
   }
 
+  // El botón de amistad cambió: se pinta el estado nuevo al momento y luego se recarga el perfil
+  // (friends_count y posts_count reales). Si se ganó o se perdió la amistad, cambian los posts visibles.
+  const handleFriendshipChange = (result) => {
+    const wasFriend = profile.friendship_status === FRIENDSHIP.FRIENDS
+    const isFriend = result.friendship_status === FRIENDSHIP.FRIENDS
+    setProfile((prev) => ({ ...prev, friendship_status: result.friendship_status, request_id: result.request_id }))
+    usersApi.getProfile(username).then(applyProfile, () => {})
+    if (wasFriend !== isFriend) setPostsVersion((version) => version + 1)
+  }
+
   // Al borrar uno de sus posts desde aquí, baja el contador sin recargar
   const handlePostDeleted = () => {
     setProfile((prev) => ({ ...prev, posts_count: Math.max(prev.posts_count - 1, 0) }))
@@ -108,7 +119,18 @@ function Profile({ username }) {
 
   return (
     <>
-      <ProfileHeader profile={profile} onEdit={() => setEditing(true)} />
+      <ProfileHeader
+        profile={profile}
+        onEdit={() => setEditing(true)}
+        onFriendshipChange={handleFriendshipChange}
+      />
+
+      {isLockedFor(profile) && (
+        <div className="mt-4 flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700 shadow-sm">
+          <Lock className="mt-0.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
+          <p>Esta cuenta es privada. Agrégala como amigo para ver sus publicaciones.</p>
+        </div>
+      )}
 
       <h2 className="mt-8 mb-4 text-lg font-semibold text-gray-900">Publicaciones</h2>
       <ProfilePosts
@@ -125,16 +147,21 @@ function Profile({ username }) {
   )
 }
 
+// Cuenta privada de alguien que no es tu amigo: solo ves sus publicaciones Institucionales
+function isLockedFor(profile) {
+  return !profile.is_me && profile.is_private && profile.friendship_status !== FRIENDSHIP.FRIENDS
+}
+
 // Mensaje cuando no hay publicaciones visibles
 function emptyStateFor(profile) {
   if (profile.is_me) {
     return { icon: FileText, title: 'Aún no has publicado nada', text: 'Tus publicaciones aparecerán aquí.' }
   }
-  if (profile.is_private) {
+  if (isLockedFor(profile)) {
     return {
       icon: Lock,
-      title: 'Esta cuenta es privada',
-      text: 'Solo sus amigos pueden ver sus publicaciones de nivel Amigos.',
+      title: 'No hay publicaciones visibles',
+      text: 'Cuando sean amigos podrás ver sus publicaciones de nivel Amigos.',
     }
   }
   return { icon: FileText, title: 'Aún no hay publicaciones', text: `${profile.username} todavía no ha publicado.` }

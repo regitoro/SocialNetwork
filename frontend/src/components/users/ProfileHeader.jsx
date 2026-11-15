@@ -1,13 +1,22 @@
-import { BadgeCheck, CalendarDays, FileText, Lock, Pencil } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { BadgeCheck, CalendarDays, FileText, Lock, Pencil, UsersRound } from 'lucide-react'
 import { STAFF_ROLES } from '../../constants/roles.js'
 import { formatMonthYear } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
+import FriendButton from './FriendButton.jsx'
 
 // Encabezado del perfil público: avatar, username, rol, bio, fecha de registro y publicaciones.
 // profile: lo que devuelve GET /users/:username. onEdit: abre el modal (solo en tu perfil).
-function ProfileHeader({ profile, onEdit }) {
+// onFriendshipChange(result): el botón de amistad avisa el nuevo estado que devolvió la API.
+function ProfileHeader({ profile, onEdit, onFriendshipChange }) {
   const isStaff = STAFF_ROLES.includes(profile.role)
   const postsLabel = profile.posts_count === 1 ? 'publicación' : 'publicaciones'
+  const friendsCount = (
+    <>
+      <strong className="font-semibold text-gray-900">{profile.friends_count}</strong>{' '}
+      {profile.friends_count === 1 ? 'amigo' : 'amigos'}
+    </>
+  )
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -48,8 +57,13 @@ function ProfileHeader({ profile, onEdit }) {
                 Editar perfil
               </button>
             ) : (
-              // TODO: botón de amistad (Agregar / Solicitud enviada / Amigos) en el paso Amistades
-              <div className="hidden h-9 w-36 shrink-0 sm:block" aria-hidden="true" />
+              <FriendButton
+                userId={profile.id}
+                username={profile.username}
+                status={profile.friendship_status}
+                requestId={profile.request_id}
+                onChange={onFriendshipChange}
+              />
             )}
           </div>
 
@@ -65,6 +79,17 @@ function ProfileHeader({ profile, onEdit }) {
               <span>
                 <strong className="font-semibold text-gray-900">{profile.posts_count}</strong> {postsLabel}
               </span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <UsersRound className="size-4" aria-hidden="true" />
+              {/* En tu perfil, el contador lleva a tu lista de amigos */}
+              {profile.is_me ? (
+                <Link to="/amigos" className="hover:underline">
+                  {friendsCount}
+                </Link>
+              ) : (
+                <span>{friendsCount}</span>
+              )}
             </span>
           </div>
         </div>

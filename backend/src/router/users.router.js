@@ -18,6 +18,15 @@ router.patch('/me/privacy', usersController.updatePrivacy);
 router.put('/me/avatar', uploadImages('avatar', 1), usersController.setAvatar);
 router.delete('/me/avatar', usersController.removeAvatar);
 
+// Amistades: primero las rutas fijas (/me/..., /friend-requests/...), después las que llevan :id
+router.get('/me/friends', usersController.getMyFriends); // ?cursor=&limit=
+router.get('/me/friend-requests/count', usersController.countFriendRequests);
+router.get('/me/friend-requests', usersController.getFriendRequests); // ?type=received|sent
+router.post('/friend-requests/:requestId/accept', usersController.acceptFriendRequest);
+router.delete('/friend-requests/:requestId', usersController.deleteFriendRequest); // rechazar o cancelar
+router.post('/:id/friend-request', usersController.sendFriendRequest);
+router.delete('/:id/friend', usersController.removeFriend);
+
 router.get('/:username', usersController.getProfile);
 router.get('/:username/posts', usersController.getUserPosts); // ?cursor=&limit=
 

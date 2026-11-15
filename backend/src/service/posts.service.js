@@ -3,6 +3,7 @@ const sequelize = require('../libs/sequelize');
 const { Level, Post, Like, Comment, User, Role, Profile, PostImage, Image } = require('../models');
 const { LEVELS, getAllowedLevels, getDefaultLevel, canUseLevel } = require('../libs/levels');
 const { ROLES } = require('../libs/roles');
+const { areFriendsSql } = require('../libs/friendship');
 const { HttpError } = require('../libs/errors');
 const { getImageUrl } = require('../libs/storage');
 const mediaService = require('./media.service');
@@ -17,31 +18,44 @@ const MAX_PAGE_SIZE = 30;
 // --- Visibilidad (las reglas viven solo aquí) ---
 // - Institucional: cualquier usuario con sesión.
 // - Amigos: si la cuenta del autor es pública, cualquier usuario con sesión;
-//           si es privada, solo sus amigos (por ahora solo el autor).
+//           si es privada, solo el autor y sus amigos (solicitud aceptada).
 // - Privado: solo el autor.
 // Se calcula al momento con la privacidad ACTUAL del autor (no se guarda en el post).
 
 // Filtro "where" para consultas de posts: lo que userId tiene permitido ver.
 // Requiere incluir el nivel (levelInclude) y el autor con su perfil (authorInclude).
+// "Post" es el alias de la tabla posts en el SQL que genera Sequelize.
 function buildVisibilityFilter(userId) {
   return {
     [Op.or]: [
       { '$level.name$': LEVELS.INSTITUCIONAL },
       { '$level.name$': LEVELS.AMIGOS, '$author.profile.is_private$': false },
-      // TODO: Amigos de una cuenta privada → incluir a los amigos del autor cuando exista el módulo friends
+      // Amigos de una cuenta privada: subconsulta EXISTS en la misma consulta (sin una consulta por post)
+      {
+        [Op.and]: [
+          { '$level.name$': LEVELS.AMIGOS },
+          sequelize.literal(areFriendsSql('"Post"."user_id"', userId)),
+        ],
+      },
       { user_id: userId }, // el autor siempre ve lo suyo
     ],
   };
 }
 
-// La misma regla que buildVisibilityFilter, pero para un post ya cargado (con nivel y autor con perfil).
+// Atributo calculado "author_is_friend" para cargar UN post y revisar su visibilidad con canView.
+// tableAlias: alias del post en el SQL ("Post" si es la consulta principal, "post" si va incluido).
+function authorIsFriendAttribute(userId, tableAlias = 'Post') {
+  return [sequelize.literal(areFriendsSql(`"${tableAlias}"."user_id"`, userId)), 'author_is_friend'];
+}
+
+// La misma regla que buildVisibilityFilter, pero para un post ya cargado
+// (con nivel, autor con perfil y el atributo author_is_friend).
 function canView(userId, post) {
   // TODO: posts de grupo (group_id) → permitir solo a los miembros cuando exista el módulo groups
   if (post.user_id === userId) return true;
   if (post.level.name === LEVELS.INSTITUCIONAL) return true;
   if (post.level.name === LEVELS.AMIGOS) {
-    // TODO: cuenta privada → permitir a los amigos del autor cuando exista el módulo friends
-    return post.author?.profile?.is_private === false;
+    return post.author?.profile?.is_private === false || post.get('author_is_friend') === true;
   }
   return false;
 }
@@ -189,7 +203,10 @@ async function findFormattedPost(userId, postId) {
 
 // Post "ligero" (nivel y autor, sin contadores) para revisar permisos. Lanza 404 si no lo puede ver.
 async function getViewablePost(userId, postId) {
-  const post = await Post.findByPk(postId, { include: [levelInclude(), authorInclude()] });
+  const post = await Post.findByPk(postId, {
+    attributes: { include: [authorIsFriendAttribute(userId)] },
+    include: [levelInclude(), authorInclude()],
+  });
   assertCanView(userId, post);
   return post;
 }
@@ -421,7 +438,14 @@ async function addComment(userId, postId, content) {
 // Devuelve { comments_count } del post después de borrar
 async function deleteComment(user, commentId) {
   const comment = await Comment.findByPk(commentId, {
-    include: [{ model: Post, as: 'post', include: [levelInclude(), authorInclude()] }],
+    include: [
+      {
+        model: Post,
+        as: 'post',
+        attributes: { include: [authorIsFriendAttribute(user.id, 'post')] },
+        include: [levelInclude(), authorInclude()],
+      },
+    ],
   });
   if (!comment) {
     throw new HttpError(404, 'Comentario no encontrado');

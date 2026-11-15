@@ -1,8 +1,8 @@
 const usersService = require('../service/users.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
-const { readBoolean, readBirthdate, readPagination } = require('../libs/validators');
+const { readBoolean, readBirthdate, readPagination, readPositiveInt } = require('../libs/validators');
 
-const { MIN_SEARCH_LENGTH, MAX_SEARCH_LENGTH, MAX_BIO } = usersService;
+const { MIN_SEARCH_LENGTH, MAX_SEARCH_LENGTH, MAX_BIO, REQUEST_TYPES } = usersService;
 
 // --- Validaciones ---
 
@@ -28,6 +28,15 @@ function readBio(value) {
     throw new HttpError(400, `La bio debe tener máximo ${MAX_BIO} caracteres`);
   }
   return bio || null;
+}
+
+// ?type=received|sent (por defecto: received)
+function readRequestType(value) {
+  if (value === undefined || value === '') return REQUEST_TYPES.RECEIVED;
+  if (!Object.values(REQUEST_TYPES).includes(value)) {
+    throw new HttpError(400, `El tipo debe ser ${Object.values(REQUEST_TYPES).join(' o ')}`);
+  }
+  return value;
 }
 
 // --- Handlers ---
@@ -85,6 +94,48 @@ const removeAvatar = asyncHandler(async (req, res) => {
   res.json({ user });
 });
 
+// --- Amistades (cada acción responde { user_id, friendship_status, request_id }) ---
+
+// GET /users/me/friends?cursor=&limit= → { friends, nextCursor }
+const getMyFriends = asyncHandler(async (req, res) => {
+  res.json(await usersService.getMyFriends(req.user.id, readPagination(req.query)));
+});
+
+// GET /users/me/friend-requests?type=received|sent&cursor=&limit= → { requests, nextCursor }
+const getFriendRequests = asyncHandler(async (req, res) => {
+  const type = readRequestType(req.query.type);
+  res.json(await usersService.getFriendRequests(req.user.id, type, readPagination(req.query)));
+});
+
+// GET /users/me/friend-requests/count → { count } (recibidas sin leer)
+const countFriendRequests = asyncHandler(async (req, res) => {
+  res.json({ count: await usersService.countUnreadFriendRequests(req.user.id) });
+});
+
+// POST /users/:id/friend-request
+const sendFriendRequest = asyncHandler(async (req, res) => {
+  const targetId = readPositiveInt(req.params.id, 'El id del usuario');
+  res.json(await usersService.sendFriendRequest(req.user.id, targetId));
+});
+
+// POST /users/friend-requests/:requestId/accept
+const acceptFriendRequest = asyncHandler(async (req, res) => {
+  const requestId = readPositiveInt(req.params.requestId, 'El id de la solicitud');
+  res.json(await usersService.acceptFriendRequest(req.user.id, requestId));
+});
+
+// DELETE /users/friend-requests/:requestId (rechazar si eres el receptor, cancelar si eres el emisor)
+const deleteFriendRequest = asyncHandler(async (req, res) => {
+  const requestId = readPositiveInt(req.params.requestId, 'El id de la solicitud');
+  res.json(await usersService.deleteFriendRequest(req.user.id, requestId));
+});
+
+// DELETE /users/:id/friend
+const removeFriend = asyncHandler(async (req, res) => {
+  const friendId = readPositiveInt(req.params.id, 'El id del usuario');
+  res.json(await usersService.removeFriend(req.user.id, friendId));
+});
+
 module.exports = {
   search,
   getProfile,
@@ -93,4 +144,11 @@ module.exports = {
   updatePrivacy,
   setAvatar,
   removeAvatar,
+  getMyFriends,
+  getFriendRequests,
+  countFriendRequests,
+  sendFriendRequest,
+  acceptFriendRequest,
+  deleteFriendRequest,
+  removeFriend,
 };

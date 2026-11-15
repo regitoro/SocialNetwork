@@ -115,7 +115,13 @@ Sincronización del esquema:
 
 - Nivel por defecto: **Institucional** para Administrador y Administrativo; **Amigos** para Docente y Alumno.
 - La visibilidad se calcula al momento con la privacidad **actual** del autor (`profiles.is_private`, por defecto `true`).
-- Mientras no exista `friends`, "Amigos" en una cuenta privada solo lo ve el autor (hay un TODO).
+- "Amigos" en una cuenta privada lo ven el autor y sus amigos (`status = accepted`). La regla "¿son amigos?" vive solo en `areFriendsSql` (`libs/friendship.js`), una subconsulta `EXISTS` dentro de la misma consulta.
+
+### Amistades
+- Una sola fila por pareja en `friends` (`pending` o `accepted`). Si B ya le había enviado solicitud a A y A le envía una, se acepta la de B.
+- Rechazar, cancelar y eliminar amigo **borran la fila** (`rejected` queda sin usar). Solo el receptor acepta o rechaza; solo el emisor cancela.
+- Cada acción responde `{ user_id, friendship_status, request_id }`; `friendship_status` ∈ `self | none | pending_sent | pending_received | friends` (constantes `FRIENDSHIP` en `libs/friendship.js` y `frontend/src/constants/friends.js`).
+- Ver las solicitudes recibidas las marca como leídas (`is_read`); el contador del menú cuenta las no leídas.
 - El feed general excluye los posts con `group_id`.
 - Si un usuario no puede ver un post, la respuesta es **404**, no 403, para no revelar que existe.
 
@@ -143,19 +149,21 @@ Sincronización del esquema:
 - Perfil público `/u/:username` (avatar, bio, rol, fecha de registro, publicaciones visibles con scroll infinito), edición del perfil en modal (avatar, bio, fecha de nacimiento, privacidad) y búsqueda de usuarios en el Navbar.
   - Backend: dominio `users` (`/users/search`, `/users/:username`, `/users/:username/posts`, `PATCH /users/me`, `PUT|DELETE /users/me/avatar`). `getPosts(viewer, { authorId })` sirve al feed y al perfil con las mismas reglas.
   - Frontend: `useFeed(fetchPage)` y `PostList` sirven al feed y al perfil; `Modal` es la base de los modales.
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` (con `test-helpers.js`).
+- Amistades: enviar, aceptar, rechazar, cancelar y eliminar; aceptación automática; visibilidad del nivel Amigos en cuentas privadas.
+  - Backend (dominio `users`): `GET /users/me/friends`, `GET /users/me/friend-requests?type=received|sent`, `GET /users/me/friend-requests/count`, `POST /users/:id/friend-request`, `POST /users/friend-requests/:requestId/accept`, `DELETE /users/friend-requests/:requestId`, `DELETE /users/:id/friend`. El perfil agrega `friends_count`, `friendship_status` y `request_id`.
+  - Frontend: `FriendButton` (perfil y listas), página `/amigos` con 3 pestañas y `UserListItem`, `useCursorList` para listas paginadas que no son posts, `FriendRequestsContext` (contador del menú, montado en `MainLayout`) y `ui/CountBadge`. Opción "Amigos" del menú con `badge` (`NAV_BADGES`).
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` (con `test-helpers.js`).
 
 ### Orden de los siguientes pasos
-1. **Amistades** ← siguiente (completa la visibilidad del nivel "Amigos"; el botón de amistad va en `ProfileHeader.jsx`, donde hay un TODO)
-2. Socket.IO: notificaciones y chat (comparten la misma conexión)
-3. Panel de administración
-4. Grupos, Noticias, Calendario y Marketplace
-5. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
+1. **Socket.IO: notificaciones y chat** ← siguiente (comparten la misma conexión; el contador de solicitudes pasa a tiempo real)
+2. Panel de administración
+3. Grupos, Noticias, Calendario y Marketplace
+4. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
 
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
-- TODOs en el código: notificar en `toggleLike` y `addComment`; amigos y grupos en la visibilidad; `marketplace_images` en `media.service.js`; botón de amistad en `ProfileHeader.jsx`.
+- TODOs en el código: notificar en `toggleLike`, `addComment`, `sendFriendRequest` (`friend_request` / `friend_accepted`) y `acceptFriendRequest` (`friend_accepted`); contador de solicitudes en tiempo real en `FriendRequestsContext.jsx`; grupos en la visibilidad; `marketplace_images` en `media.service.js`.
 - Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`).
 
 ## Cómo trabajar conmigo
@@ -167,3 +175,81 @@ Sincronización del esquema:
 - Si hay una decisión importante o algo no está claro, pregúntame antes de continuar.
 - Al terminar cada paso: corre `npm run lint` y los scripts de prueba (`npm run test:posts`, etc.), dime qué archivos cambiaste y haz commit con un mensaje descriptivo.
 - **Al terminar cada paso, actualiza la sección "Estado del proyecto" de este archivo.**
+
+
+### Requisitos del proyecto: Red Social Institucional
+
+Úsalos para ordenar los siguientes pasos. Las prioridades son: P1 = núcleo indispensable, P2 = importante, P3 = deseable si hay tiempo. Los marcados con ✅ ya están hechos.
+
+## 1. Usuarios y autenticación
+- ✅ [P1] Registro con username, email y contraseña (rol Alumno por defecto).
+- ✅ [P1] Inicio y cierre de sesión con JWT; la sesión se mantiene al recargar.
+- ✅ [P1] Cuatro roles: Alumno, Docente, Administrativo y Administrador.
+- ✅ [P1] Rutas protegidas por sesión y por rol.
+- ✅ [P1] Las cuentas suspendidas (`is_active = false`) no pueden iniciar sesión.
+- [P3] Recuperación de contraseña por correo con un token de un solo uso que expira (tabla `recovers`).
+
+## 2. Perfil
+- ✅ [P1] Cuenta pública o privada.
+- ✅[P1] Ver el perfil propio y el de otros usuarios (avatar, username, rol, bio y publicaciones visibles).
+- ✅[P1] Editar el perfil: avatar, bio y fecha de nacimiento.
+- ✅[P2] Buscar usuarios por username.
+
+## 3. Amistades
+- ✅ [P1] Enviar, aceptar y rechazar solicitudes de amistad.
+- ✅ [P1] Eliminar a un amigo y cancelar una solicitud enviada.
+- ✅ [P1] Lista de amigos y de solicitudes pendientes.
+- ✅ [P1] El nivel "Amigos" en cuentas privadas solo es visible para los amigos.
+
+## 4. Feed (publicaciones)
+- ✅ [P1] Crear, editar y eliminar publicaciones de texto con hasta 4 imágenes.
+- ✅ [P1] Niveles: Institucional (solo Administrador y Administrativo, con insignia "Oficial"), Amigos y Privado.
+- ✅ [P1] Likes y comentarios.
+- ✅ [P1] Scroll infinito.
+- ✅ [P1] El Administrador puede eliminar cualquier publicación o comentario.
+
+## 5. Notificaciones y mensajería en tiempo real (Socket.IO)
+- [P1] Notificaciones en tiempo real por likes, comentarios, solicitudes de amistad y solicitudes aceptadas.
+- [P1] Contador de notificaciones no leídas y opción para marcarlas como leídas.
+- [P1] Chat privado uno a uno en tiempo real, con historial y mensajes leídos o no leídos.
+- [P2] Bandeja de conversaciones ordenada por el último mensaje.
+
+## 6. Equipos (grupos)
+- [P2] Crear grupos de trabajo o de clase; el creador es el administrador del grupo.
+- [P2] Agregar y quitar miembros.
+- [P2] Publicaciones dentro del grupo, visibles solo para sus miembros.
+- [P2] Chat grupal en tiempo real, con conteo de mensajes no leídos.
+
+## 7. Noticias
+- [P2] Avisos oficiales con título, contenido y prioridad (baja, media o alta).
+- [P2] Solo Administrador y Administrativo pueden publicar, editar o eliminar noticias.
+- [P2] Todos los usuarios pueden leerlas; las de prioridad alta se destacan.
+
+## 8. Calendario
+- [P2] Eventos escolares globales con fecha, hora, lugar y categoría con color (los crean Administrador y Administrativo).
+- [P2] Tareas personales privadas de cada usuario, que se pueden marcar como completadas.
+- [P2] Agregar un evento escolar al calendario propio.
+- [P3] Vista mensual con FullCalendar.
+
+## 9. Marketplace
+- [P2] Publicar productos con título, descripción, precio, categoría y hasta 4 imágenes.
+- [P2] Marcar un producto como vendido o no disponible.
+- [P2] Filtrar por categoría.
+- [P3] Likes y comentarios en los productos.
+- [P3] Contactar al vendedor por el chat.
+
+## 10. Moderación y administración
+- [P1] Panel de administración: listar usuarios, cambiar roles y suspender o reactivar cuentas.
+- [P2] Reportar publicaciones, comentarios, productos, mensajes o usuarios.
+- [P2] El Administrador revisa los reportes y los marca como revisados o descartados.
+
+## 11. Requisitos no funcionales
+- ✅ [P1] Frontend SPA (React + Vite) desacoplado del backend (Node.js + Express + Sequelize + MySQL).
+- ✅ [P1] Arquitectura en capas: router → controller → service → models.
+- ✅ [P1] Contraseñas cifradas con bcrypt; los permisos se validan siempre en el backend.
+- ✅ [P1] Diseño responsive (celular, tablet y escritorio).
+- [P1] Desplegado en la nube: frontend en Vercel, backend en Railway o Render, imágenes en Cloudinary y base de datos MySQL en la nube.
+- [P2] Migraciones de base de datos en lugar de `sync()` antes de desplegar.
+
+## Instrucción
+Con esta lista, revisa qué falta y confirma o ajusta el orden de los siguientes pasos, priorizando todo lo P1 antes de lo P2. No cambies nada todavía; solo dame tu propuesta de orden.
