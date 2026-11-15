@@ -12,6 +12,11 @@ import {
 import { ROLES } from './roles.js'
 import { profilePath } from './users.js'
 
+// Contadores que puede llevar una opción del menú (va antes de NAV_ITEMS, que la usa; el Sidebar sabe de dónde sale cada uno)
+export const NAV_BADGES = Object.freeze({
+  FRIEND_REQUESTS: 'friendRequests', // solicitudes de amistad recibidas sin leer
+})
+
 // Única fuente del menú lateral. Para agregar una opción, agrégala aquí.
 // roles (opcional): quién la ve. Si no se pone, la ven todos los roles.
 // path puede ser una función (user) => ruta, cuando depende del usuario (ver getNavPath).
@@ -33,11 +38,6 @@ export const NAV_ITEMS = [
     roles: [ROLES.ADMINISTRADOR],
   },
 ]
-
-// Contadores que puede llevar una opción del menú (el Sidebar sabe de dónde sale cada uno)
-export const NAV_BADGES = Object.freeze({
-  FRIEND_REQUESTS: 'friendRequests', // solicitudes de amistad recibidas sin leer
-})
 
 // Opciones que puede ver un rol
 export function getNavItems(role) {
