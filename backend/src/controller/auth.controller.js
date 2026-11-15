@@ -6,6 +6,9 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Chocarían con las rutas /users/me y /users/search (el perfil sería /users/:username)
 const RESERVED_USERNAMES = ['me', 'search'];
 const MIN_PASSWORD = 8;
+// Mínimo 3: el buscador de usuarios exige al menos 2 caracteres (MIN_SEARCH_LENGTH), así que un username
+// más corto nunca se podría encontrar
+const MIN_USERNAME = 3;
 const MAX_USERNAME = 100;
 const MAX_EMAIL = 150;
 
@@ -33,6 +36,9 @@ function readUsername(value) {
   const username = typeof value === 'string' ? value.trim() : '';
   if (!username) {
     throw new HttpError(400, 'El nombre de usuario es obligatorio');
+  }
+  if (username.length < MIN_USERNAME) {
+    throw new HttpError(400, `El nombre de usuario debe tener al menos ${MIN_USERNAME} caracteres`);
   }
   if (username.length > MAX_USERNAME) {
     throw new HttpError(400, `El nombre de usuario debe tener máximo ${MAX_USERNAME} caracteres`);

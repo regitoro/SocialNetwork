@@ -36,6 +36,12 @@ async function main() {
     password: 'password123',
   });
   check('no se puede registrar el username "search" (chocaría con la ruta)', reservado.status === 400, reservado.data.message);
+  const corto = await call('POST', '/auth/register', null, {
+    username: 'ab',
+    email: `corto_${suffix}@prueba.test`,
+    password: 'password123',
+  });
+  check('username de 2 caracteres → 400 (mínimo 3, para que el buscador lo encuentre)', corto.status === 400, corto.data.message);
 
   // --- Búsqueda ---
   const corta = await call('GET', '/users/search?q=a', ana.token);

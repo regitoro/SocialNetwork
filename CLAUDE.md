@@ -104,6 +104,7 @@ Sincronización del esquema:
 
 ### Roles
 - Al registrarse, todos son `Alumno`; el usuario **no** elige su rol.
+- Usernames de 3 a 100 caracteres (el buscador exige mínimo 2, así que uno más corto nunca se encontraría). `me` y `search` están reservados.
 - Solo un `Administrador` cambia roles o suspende cuentas (`users.is_active`).
 
 ### Niveles de publicación
