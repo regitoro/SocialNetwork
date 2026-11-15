@@ -54,6 +54,26 @@ export function useCursorList(fetchPage, itemsKey) {
     fetchPage({ cursor: nextCursor ?? undefined }).then(applyPage, applyError)
   }, [fetchPage, nextCursor, hasMore, applyPage, applyError])
 
+  // Vuelve a pedir la primera página EN SILENCIO: no vacía la lista ni muestra "cargando";
+  // cuando llega la respuesta, reemplaza los elementos. Si falla, se queda lo que había.
+  // (Ej. al volver a una pestaña que ya estaba cargada, para traer los cambios sin parpadeos.)
+  const refresh = useCallback(() => {
+    if (loadingRef.current) return
+    loadingRef.current = true
+    fetchPage({}).then(
+      (data) => {
+        setItems(data[itemsKey])
+        setNextCursor(data.nextCursor)
+        setHasMore(data.nextCursor !== null)
+        setError('')
+        loadingRef.current = false
+      },
+      () => {
+        loadingRef.current = false
+      },
+    )
+  }, [fetchPage, itemsKey])
+
   // Quita un elemento sin recargar (ej. después de aceptar una solicitud)
   const removeItem = useCallback((id) => {
     setItems((prev) => prev.filter((item) => item.id !== id))
@@ -66,6 +86,7 @@ export function useCursorList(fetchPage, itemsKey) {
     hasMore,
     isEmpty: !loading && !error && !hasMore && items.length === 0,
     loadMore,
+    refresh,
     removeItem,
   }
 }
