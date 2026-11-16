@@ -143,7 +143,7 @@ Sincronización del esquema:
 - Borrar un post borra sus avisos de `like` y `comment` (`removeNotificationsByReference`; `reference_id` no es FK).
 - Eventos: `notification:new` `{ notification, unread_count }`, `notification:removed` `{ ids, unread_count }`, `notification:count` `{ unread_count }` (al marcar como leídas, para las otras pestañas).
 - Endpoints: `GET /notifications` (cursor), `GET /notifications/unread-count`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read` (responden `{ unread_count }`).
-- Frontend: el texto y el enlace de cada tipo viven **solo** en `utils/notificationText.js`.
+- Frontend: el texto y el enlace de cada tipo viven **solo** en `utils/notificationText.js` (devuelve también la frase partida alrededor del nombre). En `NotificationItem`, como en Instagram: la fila lleva al enlace de la notificación y el nombre o la foto del actor llevan a su perfil.
 
 ## Estado del proyecto
 

@@ -4,23 +4,39 @@ import { profilePath } from '../constants/users.js'
 
 // ÚNICO lugar que convierte una notificación en texto y enlace (campana, página, aviso flotante).
 // Para agregar un tipo nuevo (chat, grupos...), agrégalo aquí.
-// → { text, link }
+// → { text, link, parts, actorLink }
+//   - text: la frase completa ("A ana le gustó tu publicación"), para el aviso flotante y lectores de pantalla.
+//   - link: a dónde lleva la notificación.
+//   - parts: { before, name, after } la frase partida alrededor del nombre, para que el nombre sea un
+//     enlace aparte al perfil (como en Instagram). name es null si no hay actor (la generó el sistema).
+//   - actorLink: perfil de quien la provocó, o null.
 export function getNotificationInfo(notification) {
   const { type, reference_id: referenceId, actor } = notification
-  const name = actor?.username ?? 'Alguien'
+  const name = actor?.username ?? null
+  const actorLink = actor ? profilePath(actor.username) : null
+
+  // before + nombre + after. Sin actor se usa "Alguien" (sin enlace).
+  const build = (before, after, link) => ({
+    text: `${before}${name ?? 'Alguien'}${after}`,
+    link,
+    parts: { before, name: name ?? 'Alguien', after },
+    actorLink,
+  })
 
   switch (type) {
     case NOTIFICATION_TYPES.LIKE:
-      return { text: `A ${name} le gustó tu publicación`, link: postPath(referenceId) }
+      return build('A ', ' le gustó tu publicación', postPath(referenceId))
     case NOTIFICATION_TYPES.COMMENT:
-      return { text: `${name} comentó tu publicación`, link: postPath(referenceId) }
+      return build('', ' comentó tu publicación', postPath(referenceId))
     case NOTIFICATION_TYPES.FRIEND_REQUEST:
       // Directo a la pestaña de solicitudes recibidas
-      return { text: `${name} te envió una solicitud de amistad`, link: '/amigos?tab=recibidas' }
+      return build('', ' te envió una solicitud de amistad', '/amigos?tab=recibidas')
     case NOTIFICATION_TYPES.FRIEND_ACCEPTED:
-      return { text: `${name} aceptó tu solicitud de amistad`, link: actor ? profilePath(actor.username) : '/amigos' }
-    default:
+      return build('', ' aceptó tu solicitud de amistad', actorLink ?? '/amigos')
+    default: {
       // TODO: textos de los tipos que todavía no se usan (mensajes, grupos, marketplace, eventos, noticias)
-      return { text: 'Tienes una notificación nueva', link: NOTIFICATIONS_PATH }
+      const text = 'Tienes una notificación nueva'
+      return { text, link: NOTIFICATIONS_PATH, parts: { before: text, name: null, after: '' }, actorLink: null }
+    }
   }
 }
