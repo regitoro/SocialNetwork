@@ -1,12 +1,14 @@
-const { Op, UniqueConstraintError } = require('sequelize');
+const { Op } = require('sequelize');
 const sequelize = require('../libs/sequelize');
 const { Level, Post, Like, Comment, User, Role, Profile, PostImage, Image } = require('../models');
 const { LEVELS, getAllowedLevels, getDefaultLevel, canUseLevel } = require('../libs/levels');
 const { ROLES } = require('../libs/roles');
 const { areFriendsSql } = require('../libs/friendship');
+const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const { HttpError } = require('../libs/errors');
 const { getImageUrl } = require('../libs/storage');
 const mediaService = require('./media.service');
+const notificationsService = require('./notifications.service');
 
 // Límites que también usa el controller para validar
 const MAX_POST_CONTENT = 5000;
@@ -267,6 +269,18 @@ async function getPosts(viewer, { authorId, cursor, limit } = {}) {
   return { posts: page.map((post) => formatPost(post, imagesByPost.get(post.id))), nextCursor };
 }
 
+// Una publicación con contadores e imágenes, si userId la puede ver (si no, 404 para no revelar que existe).
+// Una sola consulta para el post: contadores + "¿el autor es mi amigo?" (para assertCanView).
+async function getPost(userId, postId) {
+  const post = await Post.findByPk(postId, {
+    attributes: { include: [...postAttributes(userId).include, authorIsFriendAttribute(userId)] },
+    include: [authorInclude(), levelInclude()],
+  });
+  assertCanView(userId, post);
+  const imagesByPost = await loadImagesByPost([post.id]);
+  return formatPost(post, imagesByPost.get(post.id));
+}
+
 // Cuántos posts de authorId puede ver viewer (para posts_count del perfil)
 function countVisiblePosts(viewer, authorId) {
   return Post.count({
@@ -362,7 +376,14 @@ async function deletePost(user, postId) {
   const imageIds = (await PostImage.findAll({ where: { post_id: post.id }, attributes: ['image_id'] })).map(
     (row) => row.image_id
   );
-  await post.destroy(); // likes, comentarios y post_images se borran en cascada
+  await sequelize.transaction(async (transaction) => {
+    await post.destroy({ transaction }); // likes, comentarios y post_images se borran en cascada
+    // reference_id no es FK (no hay cascada): se quitan a mano los avisos que apuntaban a este post
+    await notificationsService.removeNotificationsByReference(
+      { types: [NOTIFICATION_TYPES.LIKE, NOTIFICATION_TYPES.COMMENT], referenceId: post.id },
+      { transaction }
+    );
+  });
 
   // Ya se borró el post: si limpiar las imágenes falla, se registra pero la respuesta sigue siendo éxito
   try {
@@ -374,23 +395,27 @@ async function deletePost(user, postId) {
 
 // --- Likes ---
 
+// El like y su notificación se guardan (o se quitan) juntos en una transacción.
+// Dar y quitar like varias veces no acumula avisos: quitarlo borra el aviso que generó.
 async function toggleLike(userId, postId) {
-  await getViewablePost(userId, postId);
+  const post = await getViewablePost(userId, postId);
 
   const where = { user_id: userId, post_id: postId };
-  const removed = await Like.destroy({ where });
-  let liked = false;
+  // Aviso para el autor (notify ignora el caso en que el autor se da like a sí mismo)
+  const notification = { userId: post.user_id, actorId: userId, type: NOTIFICATION_TYPES.LIKE, referenceId: postId };
 
-  if (!removed) {
-    try {
-      await Like.create(where);
-    } catch (error) {
-      // Doble clic muy rápido: otra petición ya creó el like, así que el resultado es el mismo
-      if (!(error instanceof UniqueConstraintError)) throw error;
+  const liked = await sequelize.transaction(async (transaction) => {
+    const removed = await Like.destroy({ where, transaction });
+    if (removed) {
+      await notificationsService.removeNotification(notification, { transaction });
+      return false;
     }
-    liked = true;
-    // TODO: notificar al autor (si quien da like no es el autor)
-  }
+    // findOrCreate (y no create): con un doble clic muy rápido, la segunda petición encuentra el like de la
+    // primera en vez de fallar por el índice único, y solo la que lo creó notifica
+    const [, created] = await Like.findOrCreate({ where, transaction });
+    if (created) await notificationsService.notify(notification, { transaction });
+    return true;
+  });
 
   const likes_count = await Like.count({ where: { post_id: postId } });
   return { liked, likes_count };
@@ -425,10 +450,17 @@ function countComments(postId) {
 // content ya viene validado por el controller (máximo MAX_COMMENT_CONTENT)
 // Devuelve { comment, comments_count }
 async function addComment(userId, postId, content) {
-  await getViewablePost(userId, postId);
+  const post = await getViewablePost(userId, postId);
 
-  const { id } = await Comment.create({ user_id: userId, post_id: postId, content });
-  // TODO: notificar al autor (si quien comenta no es el autor)
+  // Comentario y aviso al autor del post, juntos (notify ignora si el autor comenta su propio post)
+  const id = await sequelize.transaction(async (transaction) => {
+    const created = await Comment.create({ user_id: userId, post_id: postId, content }, { transaction });
+    await notificationsService.notify(
+      { userId: post.user_id, actorId: userId, type: NOTIFICATION_TYPES.COMMENT, referenceId: postId },
+      { transaction }
+    );
+    return created.id;
+  });
 
   const comment = await Comment.findByPk(id, { include: [authorInclude()] });
   return { comment: formatComment(comment), comments_count: await countComments(postId) };
@@ -467,6 +499,7 @@ module.exports = {
   MAX_COMMENT_CONTENT,
   getLevels,
   getPosts,
+  getPost,
   countVisiblePosts,
   createPost,
   updatePost,

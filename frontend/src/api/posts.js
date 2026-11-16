@@ -61,3 +61,9 @@ export async function deleteComment(commentId) {
   const { data } = await api.delete(`/posts/comments/${commentId}`)
   return data
 }
+
+// Una publicación (404 si no existe o no tienes permiso para verla) → post
+export async function getPost(id) {
+  const { data } = await api.get(`/posts/${id}`)
+  return data.post
+}

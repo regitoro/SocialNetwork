@@ -15,7 +15,7 @@ Módulos: Feed, Perfil, Amistades, Notificaciones y Chat en tiempo real, Equipos
 | Backend (`backend/`) | Node.js + JavaScript (CommonJS) + Express + Sequelize + PostgreSQL (`pg`) |
 | Autenticación | JWT (`jsonwebtoken`) + `bcryptjs` |
 | Imágenes | `multer` (memoryStorage) + `sharp` → WEBP, máximo 1600 px, sin EXIF |
-| Tiempo real | Socket.IO (pendiente; `server.js` ya usa `http.createServer`) |
+| Tiempo real | Socket.IO (`libs/socket.js` en el backend, `socket.io-client` en el frontend; misma conexión y puerto que la API) |
 | Frontend (`frontend/`) | React + Vite + React Router + Axios + Tailwind CSS (`@tailwindcss/vite`) |
 | Iconos | `lucide-react` |
 | Linter | oxlint (`npm run lint` en `frontend/`, configuración en `.oxlintrc.json`) |
@@ -73,7 +73,7 @@ frontend/src/
 ├── api/          # axios.js (baseURL + interceptor JWT + 401 → logout) y un archivo por dominio
 ├── components/   # layout/, posts/, users/, ui/ (reutilizables: Modal, ConfirmDialog, ImageViewer, Avatar, Switch...)
 ├── constants/    # roles.js, levels.js, navigation.js
-├── context/      # AuthContext (y SocketContext más adelante)
+├── context/      # AuthContext, SocketContext, NotificationsContext, FriendRequestsContext
 ├── hooks/        # useFeed, useInfiniteScroll, usePageTitle, useDebounce...
 ├── pages/
 ├── routes/       # ProtectedRoute (sesión + roles opcionales)
@@ -135,9 +135,15 @@ Sincronización del esquema:
 - `toggleLike` devuelve `{ liked, likes_count }`. En el frontend, el like es optimista.
 - Paginación **por cursor** (`id < cursor`, `limit` 10 por defecto, máximo 30), devolviendo `{ posts, nextCursor }`.
 
-### Notificaciones (pendiente)
-- `libs/socket.js` con `initSocket(server)`, autenticación por JWT y una sala por usuario (`user:<id>`), más `getIO()`.
-- `notifications.service.notify(...)` guarda la notificación y la emite. Los demás services la llaman donde hay un `// TODO: notificar`.
+### Notificaciones
+- `libs/socket.js`: `initSocket(server)` autentica el JWT del handshake (`auth.token`, usuario existente y activo; si no, `"No autorizado"`) y mete cada socket en la sala `user:<id>` (todas las pestañas reciben los eventos). Los services solo usan `emitToUser(userId, event, payload)`, que nunca lanza.
+- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene los 10 tipos; por ahora se usan `like`, `comment`, `friend_request` y `friend_accepted`.
+- `reference_id` según el tipo: `like`/`comment` → id del post; `friend_request` → id de la solicitud; `friend_accepted` → id de quien aceptó.
+- `notify(data, { transaction })` crea la notificación y la emite **después del commit**; no notifica si `userId === actorId`. `removeNotification(data)` la borra cuando se deshace la acción (quitar like, cancelar o rechazar solicitud, aceptar → se borra el `friend_request`). Así dar y quitar like no acumula avisos.
+- Borrar un post borra sus avisos de `like` y `comment` (`removeNotificationsByReference`; `reference_id` no es FK).
+- Eventos: `notification:new` `{ notification, unread_count }`, `notification:removed` `{ ids, unread_count }`, `notification:count` `{ unread_count }` (al marcar como leídas, para las otras pestañas).
+- Endpoints: `GET /notifications` (cursor), `GET /notifications/unread-count`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read` (responden `{ unread_count }`).
+- Frontend: el texto y el enlace de cada tipo viven **solo** en `utils/notificationText.js`.
 
 ## Estado del proyecto
 
@@ -153,10 +159,13 @@ Sincronización del esquema:
 - Amistades: enviar, aceptar, rechazar, cancelar y eliminar; aceptación automática; visibilidad del nivel Amigos en cuentas privadas.
   - Backend (dominio `users`): `GET /users/me/friends`, `GET /users/me/friend-requests?type=received|sent`, `GET /users/me/friend-requests/count`, `POST /users/:id/friend-request`, `POST /users/friend-requests/:requestId/accept`, `DELETE /users/friend-requests/:requestId`, `DELETE /users/:id/friend`. El perfil agrega `friends_count`, `friendship_status` y `request_id`.
   - Frontend: `FriendButton` (perfil y listas), página `/amigos` con 3 pestañas y `UserListItem`, `useCursorList` para listas paginadas que no son posts, `FriendRequestsContext` (contador del menú, montado en `MainLayout`) y `ui/CountBadge`. Opción "Amigos" del menú con `badge` (`NAV_BADGES`).
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` (con `test-helpers.js`).
+- Notificaciones en tiempo real (Socket.IO) por likes, comentarios, solicitudes de amistad y solicitudes aceptadas; contador de no leídas; marcar una o todas como leídas.
+  - Backend: `libs/socket.js`, dominio `notifications` (modelo, service, controller, router) y `GET /posts/:id` (respeta `assertCanView`).
+  - Frontend: `SocketContext` (`useSocket()`, dentro de `AuthProvider`, solo con sesión), `NotificationsContext` (estado único de la campana, la página, el aviso y el título; reutiliza `useCursorList`), `NotificationBell` (menú con las últimas 10), página `/notificaciones` con scroll infinito, `notifications/NotificationItem` y `NotificationToast`, `ui/Toast`, página `/posts/:id` (`PostDetail`, reutiliza `useFeed` y `PostCard` con `initialShowComments`). El contador de solicitudes de "Amigos" se actualiza por socket y `usePageTitle` antepone las no leídas: "(3) Feed | ...".
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` (con `test-helpers.js`; el último usa `socket.io-client`).
 
 ### Orden de los siguientes pasos
-1. **Socket.IO: notificaciones y chat** ← siguiente (comparten la misma conexión; el contador de solicitudes pasa a tiempo real)
+1. **Chat privado uno a uno** ← siguiente (usa la conexión de `SocketContext`; tipo de notificación `message`)
 2. Panel de administración
 3. Grupos, Noticias, Calendario y Marketplace
 4. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
@@ -164,7 +173,10 @@ Sincronización del esquema:
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
-- TODOs en el código: notificar en `toggleLike`, `addComment`, `sendFriendRequest` (`friend_request` / `friend_accepted`) y `acceptFriendRequest` (`friend_accepted`); contador de solicitudes en tiempo real en `FriendRequestsContext.jsx`; grupos en la visibilidad; `marketplace_images` en `media.service.js`.
+- TODOs en el código: grupos en la visibilidad; `marketplace_images` en `media.service.js`; eventos del chat en `libs/socket.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`.
+- Borrar un comentario no borra su aviso `comment` (`reference_id` es el post, no el comentario).
+- Un usuario suspendido conserva su socket abierto hasta recargar: al suspenderlo (panel de administración) hay que desconectar sus sockets (`getIO().in('user:<id>').disconnectSockets()`).
+- `notification:removed` no trae el tipo: `FriendRequestsContext` vuelve a pedir su contador con cualquier aviso quitado.
 - Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`).
 
 ## Cómo trabajar conmigo
@@ -210,8 +222,8 @@ Sincronización del esquema:
 - ✅ [P1] El Administrador puede eliminar cualquier publicación o comentario.
 
 ## 5. Notificaciones y mensajería en tiempo real (Socket.IO)
-- [P1] Notificaciones en tiempo real por likes, comentarios, solicitudes de amistad y solicitudes aceptadas.
-- [P1] Contador de notificaciones no leídas y opción para marcarlas como leídas.
+- ✅ [P1] Notificaciones en tiempo real por likes, comentarios, solicitudes de amistad y solicitudes aceptadas.
+- ✅ [P1] Contador de notificaciones no leídas y opción para marcarlas como leídas.
 - [P1] Chat privado uno a uno en tiempo real, con historial y mensajes leídos o no leídos.
 - [P2] Bandeja de conversaciones ordenada por el último mensaje.
 

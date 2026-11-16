@@ -3,9 +3,11 @@ const sequelize = require('../libs/sequelize');
 const { User, Role, Profile, Friend } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { FRIEND_STATUS, FRIENDSHIP, areFriendsSql } = require('../libs/friendship');
+const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const authService = require('./auth.service');
 const mediaService = require('./media.service');
 const postsService = require('./posts.service');
+const notificationsService = require('./notifications.service');
 
 // Límites que también usa el controller para validar
 const MIN_SEARCH_LENGTH = 2;
@@ -299,6 +301,31 @@ function countUnreadFriendRequests(userId) {
   });
 }
 
+// Datos de los avisos de amistad (los mismos para crearlos con notify y quitarlos con removeNotification)
+// - friend_request: para quien RECIBE la solicitud; reference_id = id de la fila de friends.
+// - friend_accepted: para quien la ENVIÓ; reference_id = id de quien aceptó (también es el actor).
+const friendRequestNotification = (row) => ({
+  userId: row.receptor_id,
+  actorId: row.sender_id,
+  type: NOTIFICATION_TYPES.FRIEND_REQUEST,
+  referenceId: row.id,
+});
+const friendAcceptedNotification = (row) => ({
+  userId: row.sender_id,
+  actorId: row.receptor_id,
+  type: NOTIFICATION_TYPES.FRIEND_ACCEPTED,
+  referenceId: row.receptor_id,
+});
+
+// Acepta una solicitud pendiente dentro de transaction: avisa al emisor y quita el aviso de "te envió una
+// solicitud" que tenía el receptor (ya no hay nada que responder). La usan aceptar y la aceptación automática.
+async function acceptRow(row, transaction) {
+  await row.update({ status: FRIEND_STATUS.ACCEPTED, is_read: true }, { transaction });
+  await notificationsService.notify(friendAcceptedNotification(row), { transaction });
+  await notificationsService.removeNotification(friendRequestNotification(row), { transaction });
+  return row;
+}
+
 // Usuario activo por id o 404 (a un suspendido no se le pueden enviar solicitudes)
 async function findActiveById(id, transaction) {
   const user = await User.findOne({ where: { id, is_active: true }, attributes: ['id'], transaction });
@@ -326,8 +353,9 @@ async function sendFriendRequest(userId, targetId) {
 
     const existing = await findPairRow(userId, targetId, transaction);
     if (!existing) {
-      // TODO: notificar a targetId (tipo friend_request)
-      return Friend.create({ sender_id: userId, receptor_id: targetId }, { transaction });
+      const created = await Friend.create({ sender_id: userId, receptor_id: targetId }, { transaction });
+      await notificationsService.notify(friendRequestNotification(created), { transaction });
+      return created;
     }
     if (existing.status === FRIEND_STATUS.ACCEPTED) {
       throw new HttpError(409, 'Ya son amigos');
@@ -335,9 +363,8 @@ async function sendFriendRequest(userId, targetId) {
     if (existing.sender_id === userId) {
       throw new HttpError(409, 'Ya le enviaste una solicitud de amistad a este usuario');
     }
-    // La otra persona ya le había enviado una: se acepta la suya
-    // TODO: notificar a targetId (tipo friend_accepted)
-    return existing.update({ status: FRIEND_STATUS.ACCEPTED, is_read: true }, { transaction });
+    // La otra persona ya le había enviado una: se acepta la suya (y se le avisa con friend_accepted)
+    return acceptRow(existing, transaction);
   });
 
   return friendshipResult(userId, targetId, row);
@@ -372,8 +399,7 @@ async function acceptFriendRequest(userId, requestId) {
   if (row.receptor_id !== userId) {
     throw new HttpError(403, 'Solo quien recibió la solicitud puede aceptarla');
   }
-  await row.update({ status: FRIEND_STATUS.ACCEPTED, is_read: true });
-  // TODO: notificar a row.sender_id (tipo friend_accepted)
+  await sequelize.transaction((transaction) => acceptRow(row, transaction));
   return friendshipResult(userId, row.sender_id, row);
 }
 
@@ -381,7 +407,11 @@ async function acceptFriendRequest(userId, requestId) {
 async function deleteFriendRequest(userId, requestId) {
   const row = await findMyPendingRequest(userId, requestId);
   const otherId = row.sender_id === userId ? row.receptor_id : row.sender_id;
-  await row.destroy();
+  // Se borra la fila y el aviso que había recibido el receptor
+  await sequelize.transaction(async (transaction) => {
+    await row.destroy({ transaction });
+    await notificationsService.removeNotification(friendRequestNotification(row), { transaction });
+  });
   return friendshipResult(userId, otherId, null);
 }
 

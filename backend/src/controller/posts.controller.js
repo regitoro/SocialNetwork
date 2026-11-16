@@ -44,6 +44,12 @@ const getFeed = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+// Una publicación (404 si no existe o no se puede ver) → { post }
+const getPost = asyncHandler(async (req, res) => {
+  const post = await postsService.getPost(req.user.id, readPositiveInt(req.params.id, 'El id'));
+  res.json({ post });
+});
+
 // multipart/form-data: content, level_id e images (los archivos ya los validó uploadImages → req.files)
 const createPost = asyncHandler(async (req, res) => {
   const body = req.body || {};
@@ -110,6 +116,7 @@ const deleteComment = asyncHandler(async (req, res) => {
 module.exports = {
   getLevels,
   getFeed,
+  getPost,
   createPost,
   updatePost,
   deletePost,

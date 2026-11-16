@@ -8,6 +8,7 @@ const sequelize = require('./src/libs/sequelize');
 const apiRouter = require('./src/router');
 const { errorHandler } = require('./src/libs/errors');
 const storage = require('./src/libs/storage');
+const { initSocket } = require('./src/libs/socket');
 
 const app = express();
 
@@ -26,8 +27,9 @@ app.use('/api', apiRouter);
 // Siempre al final: atrapa todos los errores y responde { message }
 app.use(errorHandler);
 
-// Servidor HTTP explícito: más adelante Socket.IO se conectará a este mismo servidor
+// Servidor HTTP explícito: la API y Socket.IO comparten el mismo servidor (y el mismo puerto)
 const server = http.createServer(app);
+initSocket(server); // notificaciones en tiempo real (y el chat más adelante)
 
 const PORT = process.env.PORT || 3001;
 

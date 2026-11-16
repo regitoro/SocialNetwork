@@ -69,11 +69,12 @@ function PostMenu({ onEdit, onDelete }) {
 }
 
 // Una publicación del feed. Las acciones vienen de useFeed (ver Feed.jsx).
-function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange }) {
+// initialShowComments: empieza con los comentarios abiertos (página de una publicación, /posts/:id).
+function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, initialShowComments = false }) {
   const { user } = useAuth()
   const [editing, setEditing] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const [showComments, setShowComments] = useState(false)
+  const [showComments, setShowComments] = useState(initialShowComments)
   const [likeError, setLikeError] = useState('')
 
   const images = post.images ?? []

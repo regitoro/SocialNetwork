@@ -1,0 +1,28 @@
+// Mismos valores que el backend (libs/notificationTypes.js). Úsalos siempre desde aquí, nunca escritos a mano.
+export const NOTIFICATION_TYPES = Object.freeze({
+  LIKE: 'like', // reference_id = id del post
+  COMMENT: 'comment', // reference_id = id del post
+  FRIEND_REQUEST: 'friend_request', // reference_id = id de la solicitud
+  FRIEND_ACCEPTED: 'friend_accepted', // reference_id = id del usuario que aceptó
+  MESSAGE: 'message',
+  GROUP_INVITE: 'group_invite',
+  MARKETPLACE_LIKE: 'marketplace_like',
+  MARKETPLACE_COMMENT: 'marketplace_comment',
+  EVENT: 'event',
+  NOTICE: 'notice',
+})
+
+// Eventos de Socket.IO que manda el servidor
+export const NOTIFICATION_EVENTS = Object.freeze({
+  NEW: 'notification:new', // { notification, unread_count }
+  REMOVED: 'notification:removed', // { ids, unread_count }
+  COUNT: 'notification:count', // { unread_count }
+})
+
+// Cuántas notificaciones muestra la campana (las demás están en /notificaciones)
+export const BELL_PREVIEW_SIZE = 10
+
+// Cuánto tiempo se ve el aviso flotante de una notificación nueva
+export const TOAST_DURATION_MS = 5000
+
+export const NOTIFICATIONS_PATH = '/notificaciones'

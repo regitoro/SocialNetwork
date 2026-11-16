@@ -9,6 +9,7 @@ const { Comment, CommentSchema } = require('./comment.model');
 const { Image, ImageSchema } = require('./image.model');
 const { PostImage, PostImageSchema } = require('./post_image.model');
 const { Friend, FriendSchema } = require('./friend.model');
+const { Notification, NotificationSchema } = require('./notification.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -24,6 +25,7 @@ function setupModels(sequelize) {
   Image.init(ImageSchema, Image.config(sequelize));
   PostImage.init(PostImageSchema, PostImage.config(sequelize));
   Friend.init(FriendSchema, Friend.config(sequelize));
+  Notification.init(NotificationSchema, Notification.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -80,6 +82,11 @@ function setupModels(sequelize) {
   User.hasMany(Friend, { as: 'receivedFriendRequests', foreignKey: 'receptor_id', onDelete: 'CASCADE' });
   Friend.belongsTo(User, { as: 'sender', foreignKey: 'sender_id', onDelete: 'CASCADE' });
   Friend.belongsTo(User, { as: 'receptor', foreignKey: 'receptor_id', onDelete: 'CASCADE' });
+
+  // users 1 ─ N notifications dos veces: las que recibe (recipient) y las que provoca (actor)
+  User.hasMany(Notification, { as: 'notifications', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  Notification.belongsTo(User, { as: 'recipient', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  Notification.belongsTo(User, { as: 'actor', foreignKey: 'actor_id', onDelete: 'CASCADE' });
 }
 
 module.exports = {
@@ -95,4 +102,5 @@ module.exports = {
   Image,
   PostImage,
   Friend,
+  Notification,
 };

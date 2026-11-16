@@ -88,5 +88,6 @@ export function useCursorList(fetchPage, itemsKey) {
     loadMore,
     refresh,
     removeItem,
+    setItems, // para cambios que llegan de fuera (ej. una notificación nueva por Socket.IO)
   }
 }

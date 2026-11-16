@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext.jsx'
 import { ROLES } from './constants/roles.js'
 import { profilePath } from './constants/users.js'
+import { NOTIFICATIONS_PATH } from './constants/notifications.js'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
 import LoadingScreen from './components/LoadingScreen.jsx'
@@ -17,6 +18,8 @@ import Teams from './pages/Teams.jsx'
 import Chat from './pages/Chat.jsx'
 import Profile from './pages/Profile.jsx'
 import Friends from './pages/Friends.jsx'
+import Notifications from './pages/Notifications.jsx'
+import PostDetail from './pages/PostDetail.jsx'
 import Admin from './pages/Admin.jsx'
 import NotFound from './pages/NotFound.jsx'
 
@@ -59,6 +62,8 @@ function App() {
             <Route path="/u/:username" element={<Profile />} />
             <Route path="/perfil" element={<MyProfileRedirect />} />
             <Route path="/amigos" element={<Friends />} />
+            <Route path={NOTIFICATIONS_PATH} element={<Notifications />} />
+            <Route path="/posts/:id" element={<PostDetail />} />
 
             {/* Solo Administrador */}
             <Route element={<ProtectedRoute roles={[ROLES.ADMINISTRADOR]} />}>
