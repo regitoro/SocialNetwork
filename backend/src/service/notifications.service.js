@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const { Notification, User, Profile } = require('../models');
 const { HttpError } = require('../libs/errors');
-const { emitToUser } = require('../libs/socket');
+const { emitToUser, runAfterCommit } = require('../libs/socket');
 const { NOTIFICATION_EVENTS } = require('../libs/notificationTypes');
 const mediaService = require('./media.service');
 
@@ -36,14 +36,6 @@ function formatNotification(n) {
 
 function getUnreadCount(userId) {
   return Notification.count({ where: { user_id: userId, is_read: false } });
-}
-
-// Ejecuta fn cuando la transacción haga commit (o enseguida si no hay transacción).
-// Es "fire and forget": si algo falla al emitir solo se registra; la acción principal ya se guardó.
-function runAfterCommit(transaction, fn) {
-  const run = () => Promise.resolve().then(fn).catch((error) => console.error('Error al emitir una notificación:', error));
-  if (transaction) transaction.afterCommit(run);
-  else run();
 }
 
 // Emite a userId un evento con su contador actual de no leídas (+ datos extra)

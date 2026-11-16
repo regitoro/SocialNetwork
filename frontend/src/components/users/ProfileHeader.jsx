@@ -4,6 +4,7 @@ import { STAFF_ROLES } from '../../constants/roles.js'
 import { formatMonthYear } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
 import FriendButton from './FriendButton.jsx'
+import MessageButton from './MessageButton.jsx'
 
 // Encabezado del perfil público: avatar, username, rol, bio, fecha de registro y publicaciones.
 // profile: lo que devuelve GET /users/:username. onEdit: abre el modal (solo en tu perfil).
@@ -57,13 +58,17 @@ function ProfileHeader({ profile, onEdit, onFriendshipChange }) {
                 Editar perfil
               </button>
             ) : (
-              <FriendButton
-                userId={profile.id}
-                username={profile.username}
-                status={profile.friendship_status}
-                requestId={profile.request_id}
-                onChange={onFriendshipChange}
-              />
+              <div className="flex shrink-0 flex-wrap items-start justify-center gap-2">
+                <FriendButton
+                  userId={profile.id}
+                  username={profile.username}
+                  status={profile.friendship_status}
+                  requestId={profile.request_id}
+                  onChange={onFriendshipChange}
+                />
+                {/* Solo si puedes escribirle (amigos o cuenta pública); el backend vuelve a validar */}
+                {profile.can_message && <MessageButton userId={profile.id} />}
+              </div>
             )}
           </div>
 

@@ -11,7 +11,8 @@
     "test:posts": "node test-posts.js",
     "test:users": "node test-users.js",
     "test:friends": "node test-friends.js",
-    "test:notifications": "node test-notifications.js"
+    "test:notifications": "node test-notifications.js",
+    "test:chat": "node test-chat.js"
   },
   "keywords": [],
   "author": "",

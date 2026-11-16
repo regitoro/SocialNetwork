@@ -1,0 +1,241 @@
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowDown, ArrowLeft, Ban, Loader2, MessageCircleOff, RefreshCw } from 'lucide-react'
+import { CHAT_PATH, MESSAGE_STATUS } from '../../constants/chat.js'
+import { profilePath } from '../../constants/users.js'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { useChat } from '../../context/ChatContext.jsx'
+import { useChatMessages } from '../../hooks/useChatMessages.js'
+import { formatDayLabel, isSameDay } from '../../utils/chatDates.js'
+import Avatar from '../ui/Avatar.jsx'
+import MessageBubble from './MessageBubble.jsx'
+import MessageInput from './MessageInput.jsx'
+
+const NEAR_BOTTOM_PX = 80 // "estás al final" si faltan menos de 80 px
+const LOAD_OLDER_PX = 120 // se piden los anteriores al acercarse a menos de 120 px del inicio
+
+// Botón "regresar a la lista" (solo en celular: en escritorio la lista está siempre a la izquierda)
+function BackToList() {
+  return (
+    <Link to={CHAT_PATH} aria-label="Volver a las conversaciones" className="rounded-full p-2 text-gray-600 hover:bg-gray-100 lg:hidden">
+      <ArrowLeft className="size-5" aria-hidden="true" />
+    </Link>
+  )
+}
+
+// Conversación abierta: encabezado, mensajes con separadores por día, "escribiendo...", y la caja de texto.
+// Los datos viven en useChatMessages; aquí solo se maneja el scroll y se pinta.
+function ChatWindow({ conversationId }) {
+  const { user } = useAuth()
+  const { setActiveConversationId, rememberConversation } = useChat()
+  const scrollRef = useRef(null)
+  // Qué hacer con el scroll después del próximo cambio de la lista: { type: 'bottom' } | { type: 'keep', fromBottom }
+  const scrollActionRef = useRef(null)
+  const [showNewButton, setShowNewButton] = useState(false)
+
+  const isNearBottom = () => {
+    const el = scrollRef.current
+    return !el || el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX
+  }
+
+  // Se llama justo ANTES de que cambie la lista (ver useChatMessages)
+  const handleBeforeChange = (kind) => {
+    const el = scrollRef.current
+    if (kind === 'initial' || kind === 'mine') {
+      scrollActionRef.current = { type: 'bottom' }
+    } else if (kind === 'older' && el) {
+      // Se guarda la distancia al FINAL: al agregar arriba, esa distancia no cambia → la vista no salta
+      scrollActionRef.current = { type: 'keep', fromBottom: el.scrollHeight - el.scrollTop }
+    } else if (kind === 'incoming') {
+      if (isNearBottom()) scrollActionRef.current = { type: 'bottom' }
+      else setShowNewButton(true) // estabas leyendo arriba: no se te mueve la vista
+    }
+  }
+
+  const chat = useChatMessages(conversationId, { onBeforeChange: handleBeforeChange })
+  const { conversation, messages } = chat
+
+  // Aplica el scroll pendiente después de pintar la lista nueva (antes de que el navegador la muestre)
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    const action = scrollActionRef.current
+    if (!el || !action) return
+    el.scrollTop = action.type === 'bottom' ? el.scrollHeight : el.scrollHeight - action.fromBottom
+    scrollActionRef.current = null
+  }, [messages, chat.status])
+
+  // Si los mensajes no alcanzan a llenar la ventana no hay scroll para "subir": se piden los anteriores solos
+  const { status, hasOlder, loadingOlder, olderError, loadOlder } = chat
+  useEffect(() => {
+    const el = scrollRef.current
+    if (status === 'ready' && el && hasOlder && !loadingOlder && !olderError && el.scrollHeight <= el.clientHeight) {
+      loadOlder()
+    }
+  }, [status, messages, hasOlder, loadingOlder, olderError, loadOlder])
+
+  // ChatContext sabe qué conversación estás viendo (para no mostrar el aviso flotante de sus mensajes)
+  useEffect(() => {
+    setActiveConversationId(conversationId)
+    return () => setActiveConversationId(null)
+  }, [conversationId, setActiveConversationId])
+
+  useEffect(() => {
+    if (conversation) rememberConversation(conversation)
+  }, [conversation, rememberConversation])
+
+  const handleScroll = () => {
+    const el = scrollRef.current
+    if (el.scrollTop < LOAD_OLDER_PX && hasOlder && !loadingOlder && !olderError) loadOlder()
+    if (isNearBottom()) setShowNewButton(false)
+  }
+
+  const scrollToBottom = () => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+    setShowNewButton(false)
+  }
+
+  if (status === 'loading') {
+    return (
+      <div className="flex flex-1 items-center justify-center" aria-busy="true">
+        <Loader2 className="size-8 animate-spin text-gray-400" aria-hidden="true" />
+        <span className="sr-only">Cargando conversación...</span>
+      </div>
+    )
+  }
+
+  if (status === 'notfound' || status === 'error') {
+    const notFound = status === 'notfound'
+    return (
+      <div className="flex flex-1 flex-col">
+        <div className="flex h-14 items-center border-b border-gray-200 px-2 lg:hidden">
+          <BackToList />
+        </div>
+        <div role={notFound ? undefined : 'alert'} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <MessageCircleOff className="size-10 text-gray-400" aria-hidden="true" />
+          <p className="font-semibold text-gray-900">
+            {notFound ? 'Esta conversación no existe o no tienes acceso a ella' : 'No se pudo cargar la conversación'}
+          </p>
+          {!notFound && <p className="text-sm text-gray-500">{chat.error}</p>}
+          {!notFound && (
+            <button
+              type="button"
+              onClick={chat.retry}
+              className="flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Reintentar
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const other = conversation.other_user
+  // Mi último mensaje: debajo va "Enviando...", "Enviado" o "Visto"
+  const lastMine = messages.findLast((m) => m.sender_id === user.id)
+
+  const footerFor = (m) => {
+    if (m.status === MESSAGE_STATUS.SENDING) return <span className="text-gray-400">Enviando...</span>
+    if (m.status === MESSAGE_STATUS.FAILED) {
+      return (
+        <span className="text-red-600">
+          No se envió ·{' '}
+          <button type="button" onClick={() => chat.resend(m)} className="font-semibold underline hover:no-underline">
+            Reintentar
+          </button>
+        </span>
+      )
+    }
+    if (m === lastMine) return <span className="text-gray-500">{m.is_read ? 'Visto' : 'Enviado'}</span>
+    return null
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-gray-200 px-2 sm:px-4">
+        <BackToList />
+        <Link to={profilePath(other.username)} className="flex min-w-0 items-center gap-3 rounded-lg p-1 hover:bg-gray-50">
+          <Avatar name={other.username} src={other.avatar_url} />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-gray-900">{other.username}</p>
+            <p className="truncate text-xs text-gray-500">{other.role}</p>
+          </div>
+        </Link>
+      </header>
+
+      <div className="relative min-h-0 flex-1">
+        <div ref={scrollRef} onScroll={handleScroll} className="h-full overflow-y-auto px-3 py-4 sm:px-4">
+          {loadingOlder && (
+            <p className="flex items-center justify-center gap-2 pb-3 text-xs text-gray-500">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              Cargando mensajes anteriores...
+            </p>
+          )}
+          {olderError && (
+            <p className="pb-3 text-center text-xs text-red-600">
+              No se pudieron cargar los mensajes anteriores ·{' '}
+              <button type="button" onClick={loadOlder} className="font-semibold underline">
+                Reintentar
+              </button>
+            </p>
+          )}
+          {!hasOlder && messages.length > 0 && (
+            <p className="pb-3 text-center text-xs text-gray-400">Inicio de la conversación con {other.username}</p>
+          )}
+          {messages.length === 0 && (
+            <div className="flex h-full flex-col items-center justify-center text-center">
+              <Avatar name={other.username} src={other.avatar_url} size="lg" />
+              <p className="mt-3 font-semibold text-gray-900">{other.username}</p>
+              <p className="mt-1 text-sm text-gray-500">
+                {conversation.can_message ? `Envíale el primer mensaje a ${other.username}.` : 'Aún no hay mensajes.'}
+              </p>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {messages.map((m, index) => (
+              <Fragment key={m.client_id ?? m.id}>
+                {(index === 0 || !isSameDay(messages[index - 1].created_at, m.created_at)) && (
+                  <p className="py-2 text-center">
+                    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                      {formatDayLabel(m.created_at)}
+                    </span>
+                  </p>
+                )}
+                <MessageBubble message={m} isMine={m.sender_id === user.id} footer={footerFor(m)} />
+              </Fragment>
+            ))}
+          </div>
+        </div>
+
+        {showNewButton && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-primary-dark"
+          >
+            Nuevos mensajes
+            <ArrowDown className="size-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {/* Fuera del área con scroll para que aparecer/desaparecer no mueva los mensajes */}
+      <p aria-live="polite" className="h-5 shrink-0 px-4 text-xs text-gray-500 italic">
+        {chat.typing ? `${other.username} está escribiendo...` : ''}
+      </p>
+
+      {conversation.can_message ? (
+        <MessageInput onSend={chat.send} onTyping={chat.emitTyping} />
+      ) : (
+        <p className="flex items-center justify-center gap-2 border-t border-gray-200 bg-gray-50 p-4 text-center text-sm text-gray-600">
+          <Ban className="size-4 shrink-0" aria-hidden="true" />
+          Ya no puedes enviar mensajes a este usuario
+        </p>
+      )}
+    </div>
+  )
+}
+
+export default ChatWindow

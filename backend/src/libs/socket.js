@@ -31,9 +31,13 @@ function initSocket(server) {
   io = new Server(server, { cors: { origin: process.env.CORS_ORIGIN } });
   io.use(authenticateSocket);
 
+  // Se requiere aquí (y no arriba) para evitar una dependencia circular:
+  // chat.socket → chat.service → este archivo (emitToUser)
+  const { registerChatHandlers } = require('../controller/chat.socket');
+
   io.on('connection', (socket) => {
     socket.join(userRoom(socket.data.user.id));
-    // TODO: eventos del chat (enviar mensaje, escribiendo..., leído)
+    registerChatHandlers(socket); // "escribiendo..." (los mensajes se envían por la API)
   });
 
   return io;
@@ -57,4 +61,16 @@ function emitToUser(userId, event, payload) {
   }
 }
 
-module.exports = { initSocket, getIO, emitToUser };
+// Ejecuta fn cuando la transacción haga commit (o enseguida si no hay transacción). Para emitir eventos
+// SOLO de lo que de verdad se guardó. Es "fire and forget": si algo falla al emitir solo se registra;
+// la acción principal ya se guardó.
+function runAfterCommit(transaction, fn) {
+  const run = () =>
+    Promise.resolve()
+      .then(fn)
+      .catch((error) => console.error('Error al emitir un evento de Socket.IO:', error));
+  if (transaction) transaction.afterCommit(run);
+  else run();
+}
+
+module.exports = { initSocket, getIO, emitToUser, runAfterCommit };

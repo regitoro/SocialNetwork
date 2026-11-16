@@ -10,6 +10,8 @@ const { Image, ImageSchema } = require('./image.model');
 const { PostImage, PostImageSchema } = require('./post_image.model');
 const { Friend, FriendSchema } = require('./friend.model');
 const { Notification, NotificationSchema } = require('./notification.model');
+const { Conversation, ConversationSchema } = require('./conversation.model');
+const { Message, MessageSchema } = require('./message.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -26,6 +28,8 @@ function setupModels(sequelize) {
   PostImage.init(PostImageSchema, PostImage.config(sequelize));
   Friend.init(FriendSchema, Friend.config(sequelize));
   Notification.init(NotificationSchema, Notification.config(sequelize));
+  Conversation.init(ConversationSchema, Conversation.config(sequelize));
+  Message.init(MessageSchema, Message.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -87,6 +91,18 @@ function setupModels(sequelize) {
   User.hasMany(Notification, { as: 'notifications', foreignKey: 'user_id', onDelete: 'CASCADE' });
   Notification.belongsTo(User, { as: 'recipient', foreignKey: 'user_id', onDelete: 'CASCADE' });
   Notification.belongsTo(User, { as: 'actor', foreignKey: 'actor_id', onDelete: 'CASCADE' });
+
+  // users 1 ─ N conversations dos veces: las que inició (sender) y en las que es receptor
+  User.hasMany(Conversation, { as: 'startedConversations', foreignKey: 'sender_id', onDelete: 'CASCADE' });
+  User.hasMany(Conversation, { as: 'receivedConversations', foreignKey: 'receptor_id', onDelete: 'CASCADE' });
+  Conversation.belongsTo(User, { as: 'sender', foreignKey: 'sender_id', onDelete: 'CASCADE' });
+  Conversation.belongsTo(User, { as: 'receptor', foreignKey: 'receptor_id', onDelete: 'CASCADE' });
+
+  // conversations 1 ─ N messages / users 1 ─ N messages
+  Conversation.hasMany(Message, { as: 'messages', foreignKey: 'conversation_id', onDelete: 'CASCADE' });
+  Message.belongsTo(Conversation, { as: 'conversation', foreignKey: 'conversation_id', onDelete: 'CASCADE' });
+  User.hasMany(Message, { as: 'messages', foreignKey: 'sender_id', onDelete: 'CASCADE' });
+  Message.belongsTo(User, { as: 'sender', foreignKey: 'sender_id', onDelete: 'CASCADE' });
 }
 
 module.exports = {
@@ -103,4 +119,6 @@ module.exports = {
   PostImage,
   Friend,
   Notification,
+  Conversation,
+  Message,
 };

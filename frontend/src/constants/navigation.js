@@ -15,6 +15,7 @@ import { profilePath } from './users.js'
 // Contadores que puede llevar una opción del menú (va antes de NAV_ITEMS, que la usa; el Sidebar sabe de dónde sale cada uno)
 export const NAV_BADGES = Object.freeze({
   FRIEND_REQUESTS: 'friendRequests', // solicitudes de amistad recibidas sin leer
+  CHAT: 'chat', // conversaciones con mensajes sin leer
 })
 
 // Única fuente del menú lateral. Para agregar una opción, agrégala aquí.
@@ -27,7 +28,7 @@ export const NAV_ITEMS = [
   { label: 'Marketplace', path: '/marketplace', icon: ShoppingBag },
   { label: 'Calendario', path: '/calendario', icon: CalendarDays },
   { label: 'Equipos', path: '/equipos', icon: UsersRound },
-  { label: 'Mensajes', path: '/chat', icon: MessageCircle },
+  { label: 'Mensajes', path: '/chat', icon: MessageCircle, badge: NAV_BADGES.CHAT },
   { label: 'Amigos', path: '/amigos', icon: Handshake, badge: NAV_BADGES.FRIEND_REQUESTS },
   // Directo a /u/<tu username> (no a /perfil) para que el menú lo marque como activo
   { label: 'Mi perfil', path: (user) => profilePath(user.username), icon: UserRound },

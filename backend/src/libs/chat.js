@@ -1,0 +1,57 @@
+const { QueryTypes } = require('sequelize');
+const sequelize = require('./sequelize');
+const { areFriendsSql } = require('./friendship');
+
+// Constantes del chat y la ÚNICA regla de "¿puede escribirle?". Vive en libs (y no en chat.service) porque
+// también la usa users.service (can_message del perfil) y así no hay dependencias circulares entre services.
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+// Eventos de Socket.IO del chat. Úsalos siempre desde aquí, nunca escritos a mano.
+const CHAT_EVENTS = Object.freeze({
+  MESSAGE_NEW: 'message:new', // servidor → los dos usuarios: { message, conversation_id, client_id }
+  MESSAGE_READ: 'message:read', // servidor → el remitente: { conversation_id, reader_id }
+  UNREAD_COUNT: 'chat:unread-count', // servidor → usuario: { unread_count } (conversaciones con no leídos)
+  TYPING: 'chat:typing', // cliente → servidor: { conversation_id }; servidor → el otro: { conversation_id, user_id }
+});
+
+function toId(value, label) {
+  const id = Number(value);
+  if (!Number.isInteger(id)) throw new Error(`${label} inválido (${value})`);
+  return id;
+}
+
+// La regla, como condición SQL (para usarla dentro de otras consultas sin una consulta extra por fila):
+// ¿senderId puede escribirle al usuario de receptorColumn?
+// - Nunca a sí mismo ni a un usuario suspendido.
+// - Sí a sus amigos (solicitud aceptada) y a cuentas públicas.
+// - reply: true → dentro de una conversación que YA existe también puede contestar si SU PROPIA cuenta es
+//   pública (o sea, si el otro sí podría escribirle a él). Así una cuenta pública puede responderle a una
+//   privada que le escribió, pero nadie puede INICIAR un chat con una cuenta privada que no es su amiga.
+// receptorColumn: referencia SQL escrita en el código (ej. un id numérico o '"Conversation"."receptor_id"').
+// TODO: permitir contactar al vendedor desde el Marketplace (aunque su cuenta sea privada)
+function canMessageSql(senderId, receptorColumn, { reply = false } = {}) {
+  const me = toId(senderId, 'canMessageSql: senderId');
+  const replyClause = reply
+    ? `OR EXISTS (SELECT 1 FROM profiles AS sp WHERE sp.user_id = ${me} AND sp.is_private = false)`
+    : '';
+  return `(${receptorColumn} <> ${me} AND EXISTS (
+    SELECT 1 FROM users AS ru
+    LEFT JOIN profiles AS rp ON rp.user_id = ru.id
+    WHERE ru.id = ${receptorColumn} AND ru.is_active = true
+      AND (rp.is_private = false OR ${areFriendsSql('ru.id', me)} ${replyClause})
+  ))`;
+}
+
+// La misma regla para dos usuarios concretos → Promise<boolean>. Una sola consulta.
+// reply: ver canMessageSql (crear una conversación usa false; enviar dentro de una que ya existe, true).
+async function canMessage(userAId, userBId, { reply = false, transaction } = {}) {
+  const other = toId(userBId, 'canMessage: userBId');
+  const [row] = await sequelize.query(`SELECT ${canMessageSql(userAId, other, { reply })} AS allowed`, {
+    type: QueryTypes.SELECT,
+    transaction,
+  });
+  return row.allowed === true;
+}
+
+module.exports = { MAX_MESSAGE_LENGTH, CHAT_EVENTS, canMessageSql, canMessage };

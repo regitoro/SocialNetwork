@@ -71,13 +71,13 @@ Flujo: `router` → `controller` → `service` → `models`.
 ```
 frontend/src/
 ├── api/          # axios.js (baseURL + interceptor JWT + 401 → logout) y un archivo por dominio
-├── components/   # layout/, posts/, users/, ui/ (reutilizables: Modal, ConfirmDialog, ImageViewer, Avatar, Switch...)
-├── constants/    # roles.js, levels.js, navigation.js
-├── context/      # AuthContext, SocketContext, NotificationsContext, FriendRequestsContext
-├── hooks/        # useFeed, useInfiniteScroll, usePageTitle, useDebounce...
+├── components/   # layout/, posts/, users/, notifications/, chat/, ui/ (reutilizables: Modal, ConfirmDialog, ImageViewer, Avatar, Switch, Toast...)
+├── constants/    # roles.js, levels.js, navigation.js, notifications.js, chat.js...
+├── context/      # AuthContext, SocketContext, NotificationsContext, FriendRequestsContext, ChatContext
+├── hooks/        # useFeed, useCursorList, useChatMessages, useInfiniteScroll, usePageTitle, useDebounce...
 ├── pages/
 ├── routes/       # ProtectedRoute (sesión + roles opcionales)
-└── utils/        # timeAgo, etc.
+└── utils/        # timeAgo, chatDates, notificationText, etc.
 ```
 
 - El menú se genera desde `constants/navigation.js` con `getNavItems(role)`.
@@ -145,6 +145,17 @@ Sincronización del esquema:
 - Endpoints: `GET /notifications` (cursor), `GET /notifications/unread-count`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read` (responden `{ unread_count }`).
 - Frontend: el texto y el enlace de cada tipo viven **solo** en `utils/notificationText.js` (devuelve también la frase partida alrededor del nombre). En `NotificationItem`, como en Instagram: la fila lleva al enlace de la notificación y el nombre o la foto del actor llevan a su perfil.
 
+### Chat privado
+- **Quién puede escribir:** la regla vive solo en `canMessage` / `canMessageSql` (`libs/chat.js`, reutiliza `areFriendsSql`). Nunca a uno mismo ni a un suspendido.
+  - **Iniciar** una conversación: el otro es tu amigo o tiene cuenta pública.
+  - **Enviar** dentro de una que ya existe (`reply: true`): además puedes contestar si TU cuenta es pública. Así una cuenta pública le responde a una privada que le escribió, pero nadie inicia un chat con una cuenta privada que no es su amiga.
+  - Se valida al crear la conversación y en **cada** mensaje. Si ya no se cumple, el historial se lee pero enviar → 403 "Ya no puedes enviar mensajes a este usuario". `TODO`: contactar al vendedor desde el Marketplace.
+- Una sola conversación por pareja (índice único + búsqueda en ambos sentidos con bloqueo por pareja). Solo los dos participantes la ven; cualquier otro → 404.
+- Mensajes con `trim`, de 1 a 2000 caracteres (`MAX_MESSAGE_LENGTH`). **No crean filas en `notifications`.**
+- Los mensajes se **envían por la API** y llegan por socket. Eventos (`CHAT_EVENTS`): `message:new` `{ message, conversation_id, client_id }` a los dos usuarios; `message:read` `{ conversation_id, reader_id }` al remitente; `chat:unread-count` `{ unread_count }` (conversaciones con no leídos); `chat:typing` (cliente → `{ conversation_id }`; servidor → `{ conversation_id, user_id }`, manejado en `controller/chat.socket.js` con caché en memoria por socket).
+- Endpoints (`/chat`): `GET /conversations` (orden `updated_at` desc, cursor = id de la última, sin conversaciones vacías), `POST /conversations { user_id }` (201 si se crea, 200 si existía), `GET /conversations/:id`, `GET /conversations/:id/messages` (hacia atrás, `limit` 30), `POST /conversations/:id/messages { content, client_id }`, `PATCH /conversations/:id/read`, `GET /unread-count`. El perfil agrega `can_message`.
+- Frontend: envío optimista con `client_id` (`useChatMessages` reemplaza el optimista por el real sin duplicar); "Enviado"/"Visto" bajo tu último mensaje; "escribiendo..." emitido máximo cada 2 s y oculto a los 3 s.
+
 ## Estado del proyecto
 
 ### Hecho
@@ -162,20 +173,24 @@ Sincronización del esquema:
 - Notificaciones en tiempo real (Socket.IO) por likes, comentarios, solicitudes de amistad y solicitudes aceptadas; contador de no leídas; marcar una o todas como leídas.
   - Backend: `libs/socket.js`, dominio `notifications` (modelo, service, controller, router) y `GET /posts/:id` (respeta `assertCanView`).
   - Frontend: `SocketContext` (`useSocket()`, dentro de `AuthProvider`, solo con sesión), `NotificationsContext` (estado único de la campana, la página, el aviso y el título; reutiliza `useCursorList`), `NotificationBell` (menú con las últimas 10), página `/notificaciones` con scroll infinito, `notifications/NotificationItem` y `NotificationToast`, `ui/Toast`, página `/posts/:id` (`PostDetail`, reutiliza `useFeed` y `PostCard` con `initialShowComments`). El contador de solicitudes de "Amigos" se actualiza por socket y `usePageTitle` antepone las no leídas: "(3) Feed | ...".
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` (con `test-helpers.js`; el último usa `socket.io-client`).
+- Chat privado uno a uno en tiempo real: bandeja, historial, leídos/no leídos, "Visto", "escribiendo..." y contador en el menú.
+  - Backend: dominio `chat` (modelos `conversation` y `message`, service, controller, router), `controller/chat.socket.js` (registrado desde `libs/socket.js`), `libs/chat.js` (regla y constantes). `runAfterCommit` vive en `libs/socket.js` y lo comparten notificaciones y chat.
+  - Frontend: `ChatContext` (contador del menú con `NAV_BADGES.CHAT` y aviso `ChatToast` si no estás viendo esa conversación), página `/chat/:conversationId?` (dos paneles en escritorio, uno a la vez en celular; `MainLayout` le da todo el alto y más ancho), `chat/ConversationList`, `chat/ChatWindow` (scroll al final, carga de anteriores sin salto, botón "Nuevos mensajes"), `chat/MessageBubble`, `chat/MessageInput`, hook `useChatMessages`, `utils/chatDates.js` y botón `users/MessageButton` en el perfil.
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` (con `test-helpers.js`; los dos últimos usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
-1. **Chat privado uno a uno** ← siguiente (usa la conexión de `SocketContext`; tipo de notificación `message`)
-2. Panel de administración
-3. Grupos, Noticias, Calendario y Marketplace
-4. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
+1. **Panel de administración** ← siguiente (listar usuarios, cambiar roles, suspender/reactivar; al suspender, desconectar sus sockets)
+2. Grupos (con chat grupal), Noticias, Calendario y Marketplace
+3. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
 
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
-- TODOs en el código: grupos en la visibilidad; `marketplace_images` en `media.service.js`; eventos del chat en `libs/socket.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`.
+- TODOs en el código: grupos en la visibilidad; `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`.
 - Borrar un comentario no borra su aviso `comment` (`reference_id` es el post, no el comentario).
 - Un usuario suspendido conserva su socket abierto hasta recargar: al suspenderlo (panel de administración) hay que desconectar sus sockets (`getIO().in('user:<id>').disconnectSockets()`).
+- El aviso flotante de notificaciones y el del chat usan la misma esquina: si llegan los dos a la vez, uno tapa al otro.
+- `message:new` no trae el username del remitente: `ChatContext` lo toma de las conversaciones ya cargadas o lo pide una vez con `GET /chat/conversations/:id`.
 - `notification:removed` no trae el tipo: `FriendRequestsContext` vuelve a pedir su contador con cualquier aviso quitado.
 - Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`).
 
@@ -224,8 +239,8 @@ Sincronización del esquema:
 ## 5. Notificaciones y mensajería en tiempo real (Socket.IO)
 - ✅ [P1] Notificaciones en tiempo real por likes, comentarios, solicitudes de amistad y solicitudes aceptadas.
 - ✅ [P1] Contador de notificaciones no leídas y opción para marcarlas como leídas.
-- [P1] Chat privado uno a uno en tiempo real, con historial y mensajes leídos o no leídos.
-- [P2] Bandeja de conversaciones ordenada por el último mensaje.
+- ✅ [P1] Chat privado uno a uno en tiempo real, con historial y mensajes leídos o no leídos.
+- ✅ [P2] Bandeja de conversaciones ordenada por el último mensaje.
 
 ## 6. Equipos (grupos)
 - [P2] Crear grupos de trabajo o de clase; el creador es el administrador del grupo.

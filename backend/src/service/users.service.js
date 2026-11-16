@@ -4,6 +4,7 @@ const { User, Role, Profile, Friend } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { FRIEND_STATUS, FRIENDSHIP, areFriendsSql } = require('../libs/friendship');
 const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
+const { canMessage } = require('../libs/chat');
 const authService = require('./auth.service');
 const mediaService = require('./media.service');
 const postsService = require('./posts.service');
@@ -74,13 +75,15 @@ async function searchUsers(q) {
 
 // Perfil público. posts_count cuenta solo lo que viewer puede ver; birthdate solo en tu propio perfil.
 // friendship_status: relación de viewer con este usuario (+ request_id si hay una solicitud pendiente).
+// can_message: viewer puede iniciarle un chat (botón "Enviar mensaje"; la regla está en libs/chat.js).
 async function getProfile(viewer, username) {
   const user = await findActiveByUsername(username);
   const isMe = user.id === viewer.id;
-  const [posts_count, friends_count, friendship] = await Promise.all([
+  const [posts_count, friends_count, friendship, can_message] = await Promise.all([
     postsService.countVisiblePosts(viewer, user.id),
     countFriends(user.id),
     getFriendship(viewer.id, user.id),
+    canMessage(viewer.id, user.id),
   ]);
 
   return {
@@ -91,6 +94,7 @@ async function getProfile(viewer, username) {
     posts_count,
     friends_count,
     ...friendship,
+    can_message,
     is_me: isMe,
     ...(isMe && { birthdate: user.profile ? user.profile.birthdate : null }),
   };
@@ -426,6 +430,8 @@ async function removeFriend(userId, friendId) {
 }
 
 module.exports = {
+  userIncludes,
+  formatUserSummary,
   MIN_SEARCH_LENGTH,
   MAX_SEARCH_LENGTH,
   MAX_BIO,

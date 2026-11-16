@@ -3,6 +3,7 @@ import { useAuth } from './context/AuthContext.jsx'
 import { ROLES } from './constants/roles.js'
 import { profilePath } from './constants/users.js'
 import { NOTIFICATIONS_PATH } from './constants/notifications.js'
+import { CHAT_PATH } from './constants/chat.js'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
 import LoadingScreen from './components/LoadingScreen.jsx'
@@ -58,7 +59,8 @@ function App() {
             <Route path="/noticias" element={<News />} />
             <Route path="/calendario" element={<Calendar />} />
             <Route path="/equipos" element={<Teams />} />
-            <Route path="/chat" element={<Chat />} />
+            {/* Un solo Route con el id opcional: al cambiar de conversación la página (y la bandeja) no se vuelve a montar */}
+            <Route path={`${CHAT_PATH}/:conversationId?`} element={<Chat />} />
             <Route path="/u/:username" element={<Profile />} />
             <Route path="/perfil" element={<MyProfileRedirect />} />
             <Route path="/amigos" element={<Friends />} />
