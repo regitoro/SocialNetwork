@@ -20,6 +20,8 @@ function MainLayout() {
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
   // El chat ocupa todo el alto disponible y es más ancho (dos paneles); las demás páginas, una columna centrada
   const isChat = Boolean(useMatch(`${CHAT_PATH}/*`))
+  // El panel de administración necesita más ancho para la tabla de usuarios
+  const isWide = Boolean(useMatch('/admin'))
 
   return (
     <NotificationsProvider>
@@ -37,7 +39,7 @@ function MainLayout() {
                   <Outlet />
                 </div>
               ) : (
-                <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
+                <div className={`mx-auto w-full px-4 py-6 sm:px-6 ${isWide ? 'max-w-6xl' : 'max-w-2xl'}`}>
                   <Outlet />
                 </div>
               )}

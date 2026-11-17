@@ -1,18 +1,25 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { io } from 'socket.io-client'
+import { ShieldCheck } from 'lucide-react'
 import { useAuth } from './AuthContext.jsx'
+import { ACCOUNT_EVENTS, LOGOUT_REASONS } from '../constants/admin.js'
+import Toast from '../components/ui/Toast.jsx'
 
 const SocketContext = createContext(null)
 
-// Una sola conexión de Socket.IO para toda la app (notificaciones y, más adelante, el chat).
+// Una sola conexión de Socket.IO para toda la app (notificaciones, chat y avisos de la cuenta).
 // - Solo se conecta cuando hay sesión (token + usuario ya validado con /auth/me).
 // - Al cerrar sesión se desconecta; si cambia el token (otro inicio de sesión), se reconecta con el nuevo.
 // - El servidor revisa el token (auth.token) antes de aceptar la conexión.
+// - Avisos de la cuenta (los manda el panel de administración):
+//   · account:suspended → se cierra la sesión y /login muestra "Tu cuenta fue suspendida...".
+//   · account:role-changed → se recarga el usuario (menú, niveles y rutas se actualizan solos) y sale un aviso.
 // Va dentro de AuthProvider (main.jsx) porque necesita la sesión.
 export function SocketProvider({ children }) {
-  const { token, user } = useAuth()
-  const userId = user?.id // solo el id: editar el perfil no debe reconectar
+  const { token, user, logout, refreshUser } = useAuth()
+  const userId = user?.id // solo el id: editar el perfil (o cambiar de rol) no debe reconectar
   const [socket, setSocket] = useState(null)
+  const [newRole, setNewRole] = useState(null) // rol nuevo para el aviso, o null si no hay aviso
 
   useEffect(() => {
     if (!token || !userId) return
@@ -25,13 +32,40 @@ export function SocketProvider({ children }) {
       console.warn('Socket.IO no se pudo conectar:', error.message)
     })
 
+    // Justo después el servidor corta todas las conexiones del usuario; logout desmonta este efecto
+    connection.on(ACCOUNT_EVENTS.SUSPENDED, () => logout(LOGOUT_REASONS.SUSPENDED))
+    connection.on(ACCOUNT_EVENTS.ROLE_CHANGED, async ({ role }) => {
+      try {
+        await refreshUser()
+        setNewRole(role)
+      } catch {
+        // Si /auth/me falla con 401 el interceptor ya cierra la sesión; si no, el rol se verá al recargar
+      }
+    })
+
     return () => {
       connection.disconnect()
       setSocket(null)
+      setNewRole(null)
     }
-  }, [token, userId])
+  }, [token, userId, logout, refreshUser])
 
-  return <SocketContext.Provider value={socket}>{children}</SocketContext.Provider>
+  const closeRoleToast = useCallback(() => setNewRole(null), [])
+
+  return (
+    <SocketContext.Provider value={socket}>
+      {children}
+      {newRole && (
+        // key: si cambia otra vez mientras se ve, el aviso se reinicia
+        <Toast key={newRole} onClose={closeRoleToast}>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary">
+            <ShieldCheck className="size-5" aria-hidden="true" />
+          </span>
+          <span className="text-sm font-medium text-gray-900">Tu rol ahora es {newRole}</span>
+        </Toast>
+      )}
+    </SocketContext.Provider>
+  )
 }
 
 // El socket conectado, o null si no hay sesión (o todavía no se conecta). Siempre revisa que no sea null antes de usarlo:

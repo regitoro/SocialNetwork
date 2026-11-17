@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
 const sequelize = require('../libs/sequelize');
 const { Level, Post, Like, Comment, User, Role, Profile, PostImage, Image } = require('../models');
 const { LEVELS, getAllowedLevels, getDefaultLevel, canUseLevel } = require('../libs/levels');
@@ -17,18 +17,25 @@ const MAX_POST_IMAGES = 4;
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 30;
 
+// Conteo de comentarios visibles (autor activo). Se completa con "AND c.post_id = ...".
+const ACTIVE_COMMENTS_COUNT_SQL =
+  'SELECT COUNT(*)::int FROM comments AS c JOIN users AS cu ON cu.id = c.user_id WHERE cu.is_active = true';
+
 // --- Visibilidad (las reglas viven solo aquí) ---
 // - Institucional: cualquier usuario con sesión.
 // - Amigos: si la cuenta del autor es pública, cualquier usuario con sesión;
 //           si es privada, solo el autor y sus amigos (solicitud aceptada).
 // - Privado: solo el autor.
 // Se calcula al momento con la privacidad ACTUAL del autor (no se guarda en el post).
+// En TODOS los casos el autor debe estar activo: lo de una cuenta suspendida no lo ve nadie (ni un Administrador);
+// se conserva en la BD y vuelve a verse si se reactiva la cuenta.
 
 // Filtro "where" para consultas de posts: lo que userId tiene permitido ver.
 // Requiere incluir el nivel (levelInclude) y el autor con su perfil (authorInclude).
 // "Post" es el alias de la tabla posts en el SQL que genera Sequelize.
 function buildVisibilityFilter(userId) {
   return {
+    '$author.is_active$': true,
     [Op.or]: [
       { '$level.name$': LEVELS.INSTITUCIONAL },
       { '$level.name$': LEVELS.AMIGOS, '$author.profile.is_private$': false },
@@ -54,6 +61,7 @@ function authorIsFriendAttribute(userId, tableAlias = 'Post') {
 // (con nivel, autor con perfil y el atributo author_is_friend).
 function canView(userId, post) {
   // TODO: posts de grupo (group_id) → permitir solo a los miembros cuando exista el módulo groups
+  if (!post.author?.is_active) return false;
   if (post.user_id === userId) return true;
   if (post.level.name === LEVELS.INSTITUCIONAL) return true;
   if (post.level.name === LEVELS.AMIGOS) {
@@ -91,7 +99,7 @@ const levelInclude = () => ({ model: Level, as: 'level', attributes: ['name'] })
 const authorInclude = () => ({
   model: User,
   as: 'author',
-  attributes: ['id', 'username'],
+  attributes: ['id', 'username', 'is_active'], // is_active: visibilidad (no se devuelve en author)
   include: [
     { model: Role, as: 'role', attributes: ['name'] },
     // is_private se usa para la visibilidad del nivel Amigos (y se devuelve en author)
@@ -102,6 +110,7 @@ const authorInclude = () => ({
 
 // Contadores calculados en la MISMA consulta del post (subconsultas), sin una consulta extra por post (N+1).
 // "Post" es el alias que Sequelize le da a la tabla posts en el SQL generado.
+// comments_count solo cuenta comentarios de autores activos (los de cuentas suspendidas no se ven).
 function postAttributes(userId) {
   const me = sequelize.escape(userId);
   return {
@@ -111,7 +120,7 @@ function postAttributes(userId) {
         'likes_count',
       ],
       [
-        sequelize.literal('(SELECT COUNT(*)::int FROM comments WHERE comments.post_id = "Post"."id")'),
+        sequelize.literal(`(${ACTIVE_COMMENTS_COUNT_SQL} AND c.post_id = "Post"."id")`),
         'comments_count',
       ],
       [
@@ -428,7 +437,7 @@ async function getComments(userId, postId, { cursor, limit } = {}) {
   await getViewablePost(userId, postId);
 
   const size = pageSize(limit);
-  const where = { post_id: postId };
+  const where = { post_id: postId, '$author.is_active$': true }; // sin comentarios de cuentas suspendidas
   if (cursor) where.id = { [Op.gt]: cursor };
 
   const rows = await Comment.findAll({
@@ -442,9 +451,14 @@ async function getComments(userId, postId, { cursor, limit } = {}) {
   return { comments: page.map(formatComment), nextCursor };
 }
 
-// Total real de comentarios del post, para que el frontend actualice su contador
-function countComments(postId) {
-  return Comment.count({ where: { post_id: postId } });
+// Total de comentarios visibles del post (mismo criterio que comments_count), para que el frontend
+// actualice su contador
+async function countComments(postId) {
+  const [row] = await sequelize.query(`${ACTIVE_COMMENTS_COUNT_SQL} AND c.post_id = :postId`, {
+    replacements: { postId },
+    type: QueryTypes.SELECT,
+  });
+  return row.count;
 }
 
 // content ya viene validado por el controller (máximo MAX_COMMENT_CONTENT)

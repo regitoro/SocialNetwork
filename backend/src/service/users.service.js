@@ -432,6 +432,7 @@ async function removeFriend(userId, friendId) {
 module.exports = {
   userIncludes,
   formatUserSummary,
+  escapeLike,
   MIN_SEARCH_LENGTH,
   MAX_SEARCH_LENGTH,
   MAX_BIO,

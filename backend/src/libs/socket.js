@@ -61,6 +61,20 @@ function emitToUser(userId, event, payload) {
   }
 }
 
+// Cierra todas las conexiones de un usuario (todas sus pestañas). Se usa al suspender una cuenta: el socket ya
+// autenticado seguiría recibiendo eventos aunque la cuenta esté suspendida. Igual que emitToUser, nunca lanza.
+// disconnectSockets(true) cierra la conexión de verdad; engine.io termina de enviar lo que estaba en cola antes.
+function disconnectUser(userId) {
+  if (!io) return false;
+  try {
+    io.in(userRoom(userId)).disconnectSockets(true);
+    return true;
+  } catch (error) {
+    console.error(`No se pudieron desconectar los sockets del usuario ${userId}:`, error);
+    return false;
+  }
+}
+
 // Ejecuta fn cuando la transacción haga commit (o enseguida si no hay transacción). Para emitir eventos
 // SOLO de lo que de verdad se guardó. Es "fire and forget": si algo falla al emitir solo se registra;
 // la acción principal ya se guardó.
@@ -73,4 +87,4 @@ function runAfterCommit(transaction, fn) {
   else run();
 }
 
-module.exports = { initSocket, getIO, emitToUser, runAfterCommit };
+module.exports = { initSocket, getIO, emitToUser, disconnectUser, runAfterCommit };

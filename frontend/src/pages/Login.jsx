@@ -2,14 +2,16 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getErrorMessage } from '../api/axios.js'
+import { LOGOUT_MESSAGES } from '../constants/admin.js'
 import { compactErrors, validateEmail, validatePassword } from '../utils/validators.js'
 import AuthCard from '../components/AuthCard.jsx'
 import FormField from '../components/FormField.jsx'
 import SubmitButton from '../components/SubmitButton.jsx'
 
 function Login() {
-  const { login } = useAuth()
+  const { login, logoutReason } = useAuth()
   const navigate = useNavigate()
+  const logoutMessage = logoutReason ? LOGOUT_MESSAGES[logoutReason] : null
 
   const [form, setForm] = useState({ email: '', password: '' })
   const [errors, setErrors] = useState({})
@@ -48,6 +50,12 @@ function Login() {
   return (
     <AuthCard title="Iniciar sesión">
       <form onSubmit={handleSubmit} noValidate>
+        {/* Aviso de por qué se cerró la sesión (ej. cuenta suspendida por un administrador) */}
+        {logoutMessage && !serverError && (
+          <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            {logoutMessage}
+          </p>
+        )}
         {serverError && (
           <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{serverError}</p>
         )}

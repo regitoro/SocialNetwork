@@ -10,6 +10,7 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.js'
 import { timeAgo } from '../utils/timeAgo.js'
 import PageHeader from '../components/PageHeader.jsx'
 import CountBadge from '../components/ui/CountBadge.jsx'
+import Tabs from '../components/ui/Tabs.jsx'
 import FriendButton from '../components/users/FriendButton.jsx'
 import UserListItem from '../components/users/UserListItem.jsx'
 
@@ -36,31 +37,14 @@ function Friends() {
     <>
       <PageHeader title="Amigos" />
 
-      {/* La línea gris de abajo es una sombra interior (no un borde) para que la línea de la pestaña activa
-          quede encima sin márgenes negativos: así la fila no se desborda ni hace aparecer una barra de scroll. */}
-      <div
-        role="tablist"
-        aria-label="Secciones de amigos"
-        className="mb-4 flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-gray-200)] [scrollbar-width:none]"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setSearchParams(t.id === 'amigos' ? {} : { tab: t.id }, { replace: true })}
-            className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap ${
-              tab === t.id
-                ? 'border-primary text-primary'
-                : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
-            }`}
-          >
-            {t.label}
-            {t.id === 'recibidas' && <CountBadge count={unreadCount} label={`${unreadCount} sin leer`} />}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Secciones de amigos"
+        tabs={TABS.map((t) =>
+          t.id === 'recibidas' ? { ...t, badge: <CountBadge count={unreadCount} label={`${unreadCount} sin leer`} /> } : t,
+        )}
+        active={tab}
+        onChange={(id) => setSearchParams(id === 'amigos' ? {} : { tab: id }, { replace: true })}
+      />
 
       {visited.has('amigos') && <FriendsTab active={tab === 'amigos'} />}
       {visited.has('recibidas') && <RequestsTab active={tab === 'recibidas'} type={REQUEST_TYPES.RECEIVED} />}

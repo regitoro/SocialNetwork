@@ -56,6 +56,7 @@ Flujo: `router` → `controller` → `service` → `models`.
 | chat | conversations, messages |
 | notifications | notifications |
 | reports | reports |
+| admin | users, roles (más conteos de otras tablas para estadísticas) |
 
 - Errores: los services lanzan `HttpError(status, message)`, los controllers van envueltos en `asyncHandler` y un único `errorHandler` responde `{ message }`.
 - Nunca escribir a mano nombres ni ids de roles o niveles: usar las constantes `ROLES` y `LEVELS` (en `libs/` y en `frontend/src/constants/`).
@@ -176,10 +177,13 @@ Sincronización del esquema:
 - Chat privado uno a uno en tiempo real: bandeja, historial, leídos/no leídos, "Visto", "escribiendo..." y contador en el menú.
   - Backend: dominio `chat` (modelos `conversation` y `message`, service, controller, router), `controller/chat.socket.js` (registrado desde `libs/socket.js`), `libs/chat.js` (regla y constantes). `runAfterCommit` vive en `libs/socket.js` y lo comparten notificaciones y chat.
   - Frontend: `ChatContext` (contador del menú con `NAV_BADGES.CHAT` y aviso `ChatToast` si no estás viendo esa conversación), página `/chat/:conversationId?` (dos paneles en escritorio, uno a la vez en celular; `MainLayout` le da todo el alto y más ancho), `chat/ConversationList`, `chat/ChatWindow` (scroll al final, carga de anteriores sin salto, botón "Nuevos mensajes"), `chat/MessageBubble`, `chat/MessageInput`, hook `useChatMessages`, `utils/chatDates.js` y botón `users/MessageButton` en el perfil.
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` (con `test-helpers.js`; los dos últimos usan `socket.io-client`).
+- Panel de administración (`/admin`, solo `Administrador`): estadísticas, lista de usuarios con búsqueda, filtros y paginación por página, cambio de rol y suspender/reactivar en tiempo real.
+  - Backend: dominio `admin` (`GET /admin/stats`, `GET /admin/users`, `PATCH /admin/users/:id/role`, `PATCH /admin/users/:id/status`; `authenticate` + `authorize` una sola vez en el router). Reglas en `assertCanManageUser` (a uno mismo → 400; último administrador activo → 409). `authenticate` y el socket leen el rol de la BD (el token viejo ya usa el rol nuevo). Al suspender: `account:suspended` y `disconnectUser` (`libs/socket.js`); al cambiar el rol: `account:role-changed`. Los posts, comentarios y `comments_count` de cuentas suspendidas no se ven (`buildVisibilityFilter`, `canView`, `getComments`). Constantes en `libs/admin.js`.
+  - Frontend: `api/admin.js`, `constants/admin.js`, página `AdminPanel` (pestañas en `?tab=`), `admin/StatsTab` (tarjetas y desglose por rol), `admin/UsersTab` (tabla en escritorio, tarjetas en celular; `ConfirmDialog` antes de cada acción, errores y éxitos en `Toast`, solo se actualiza la fila), `admin/AdminUserActions` (`RoleSelect`, `StatusButton` con "Eres tú", `UserStatusBadge`), y reutilizables `ui/Tabs` (también en `/amigos`), `ui/Pagination` y `ui/StatCard`. `SocketContext` maneja los eventos de cuenta: suspendido → `logout(LOGOUT_REASONS.SUSPENDED)` y `/login` muestra el aviso; rol cambiado → `refreshUser()` (AuthContext) y aviso "Tu rol ahora es ...". `MainLayout` da más ancho a `/admin`.
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` (con `test-helpers.js`; los tres últimos usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
-1. **Panel de administración** ← siguiente (listar usuarios, cambiar roles, suspender/reactivar; al suspender, desconectar sus sockets)
+1. **Reportes** ← siguiente (reportar contenido o usuarios; el Administrador los revisa en la pestaña "Reportes" del panel, ya marcada con un TODO en `AdminPanel.jsx`)
 2. Grupos (con chat grupal), Noticias, Calendario y Marketplace
 3. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
 
@@ -188,7 +192,8 @@ Sincronización del esquema:
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
 - TODOs en el código: grupos en la visibilidad; `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`.
 - Borrar un comentario no borra su aviso `comment` (`reference_id` es el post, no el comentario).
-- Un usuario suspendido conserva su socket abierto hasta recargar: al suspenderlo (panel de administración) hay que desconectar sus sockets (`getIO().in('user:<id>').disconnectSockets()`).
+- Si un usuario suspendido no recibió `account:suspended` (sin conexión en ese momento), su pestaña sigue abierta y la API le responde 403 "Cuenta suspendida" hasta que recargue (el interceptor de axios solo cierra la sesión con 401).
+- El aviso de cambio de rol también usa la misma esquina que los otros avisos flotantes.
 - El aviso flotante de notificaciones y el del chat usan la misma esquina: si llegan los dos a la vez, uno tapa al otro.
 - `message:new` no trae el username del remitente: `ChatContext` lo toma de las conversaciones ya cargadas o lo pide una vez con `GET /chat/conversations/:id`.
 - `notification:removed` no trae el tipo: `FriendRequestsContext` vuelve a pedir su contador con cualquier aviso quitado.
@@ -267,7 +272,7 @@ Sincronización del esquema:
 - [P3] Contactar al vendedor por el chat.
 
 ## 10. Moderación y administración
-- [P1] Panel de administración: listar usuarios, cambiar roles y suspender o reactivar cuentas.
+- ✅ [P1] Panel de administración: listar usuarios, cambiar roles y suspender o reactivar cuentas.
 - [P2] Reportar publicaciones, comentarios, productos, mensajes o usuarios.
 - [P2] El Administrador revisa los reportes y los marca como revisados o descartados.
 
@@ -280,4 +285,4 @@ Sincronización del esquema:
 - [P2] Migraciones de base de datos en lugar de `sync()` antes de desplegar.
 
 ## Instrucción
-Con esta lista, revisa qué falta y confirma o ajusta el orden de los siguientes pasos, priorizando todo lo P1 antes de lo P2. No cambies nada todavía; solo dame tu propuesta de orden.
+Con esta lista, revisa qué falta y confirma o ajusta el orden de los siguientes pasos, priorizando todo lo P1 antes de lo P2. 

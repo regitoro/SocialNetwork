@@ -11,10 +11,15 @@ export function AuthProvider({ children }) {
   // Si al abrir la app ya hay token, empezamos "cargando" hasta saber quién es el usuario
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY)))
 
-  const logout = useCallback(() => {
+  // Motivo del último cierre de sesión forzado (ej. LOGOUT_REASONS.SUSPENDED): /login muestra el aviso
+  const [logoutReason, setLogoutReason] = useState(null)
+
+  // reason (opcional): por qué se cierra la sesión. Solo se acepta un texto (así onClick={logout} no guarda el evento).
+  const logout = useCallback((reason) => {
     localStorage.removeItem(TOKEN_KEY)
     setToken(null)
     setUser(null)
+    setLogoutReason(typeof reason === 'string' ? reason : null)
   }, [])
 
   // Al iniciar (o recargar la página): si hay token, pedimos el usuario a /auth/me.
@@ -45,6 +50,7 @@ export function AuthProvider({ children }) {
     localStorage.setItem(TOKEN_KEY, data.token)
     setToken(data.token)
     setUser(data.user)
+    setLogoutReason(null)
     return data.user
   }, [])
 
@@ -61,9 +67,17 @@ export function AuthProvider({ children }) {
   // (por ejemplo, después de cambiar la privacidad de la cuenta)
   const updateUser = useCallback((updated) => setUser(updated), [])
 
+  // Vuelve a pedir el usuario a /auth/me (ej. un administrador te cambió el rol). El menú, los niveles de
+  // publicación y ProtectedRoute dependen de user.role, así que se actualizan solos.
+  const refreshUser = useCallback(async () => {
+    const { user: fresh } = await authApi.getMe()
+    setUser(fresh)
+    return fresh
+  }, [])
+
   const value = useMemo(
-    () => ({ user, token, loading, login, register, logout, updateUser }),
-    [user, token, loading, login, register, logout, updateUser],
+    () => ({ user, token, loading, logoutReason, login, register, logout, updateUser, refreshUser }),
+    [user, token, loading, logoutReason, login, register, logout, updateUser, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

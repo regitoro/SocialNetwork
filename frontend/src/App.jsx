@@ -21,7 +21,7 @@ import Profile from './pages/Profile.jsx'
 import Friends from './pages/Friends.jsx'
 import Notifications from './pages/Notifications.jsx'
 import PostDetail from './pages/PostDetail.jsx'
-import Admin from './pages/Admin.jsx'
+import AdminPanel from './pages/AdminPanel.jsx'
 import NotFound from './pages/NotFound.jsx'
 
 // "/" manda a /feed o a /login según haya sesión
@@ -69,7 +69,7 @@ function App() {
 
             {/* Solo Administrador */}
             <Route element={<ProtectedRoute roles={[ROLES.ADMINISTRADOR]} />}>
-              <Route path="/admin" element={<Admin />} />
+              <Route path="/admin" element={<AdminPanel />} />
             </Route>
 
             {/* Cualquier otra ruta (con sesión) */}
