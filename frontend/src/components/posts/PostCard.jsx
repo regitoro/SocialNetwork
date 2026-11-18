@@ -1,72 +1,19 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BadgeCheck, Heart, MessageCircle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { BadgeCheck, Flag, Heart, MessageCircle, Pencil, Trash2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { useClickOutside } from '../../hooks/useClickOutside.js'
 import { getLevelDisplay } from '../../constants/levels.js'
+import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
-import { canDeletePost, canEditPost } from '../../utils/permissions.js'
+import { canDeletePost, canEditPost, canReport } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
+import DropdownMenu from '../ui/DropdownMenu.jsx'
+import ReportDialog from '../ui/ReportDialog.jsx'
 import CommentSection from './CommentSection.jsx'
 import PostComposer from './PostComposer.jsx'
 import PostImages from './PostImages.jsx'
-
-const MENU_ITEM_CLASS =
-  'flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100'
-
-// Menú "⋯" con las acciones permitidas (solo se pinta si hay al menos una)
-function PostMenu({ onEdit, onDelete }) {
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef(null)
-  const close = useCallback(() => setOpen(false), [])
-  useClickOutside(containerRef, close, open)
-
-  const choose = (action) => () => {
-    close()
-    action()
-  }
-
-  return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Opciones de la publicación"
-        className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
-      >
-        <MoreHorizontal className="size-5" aria-hidden="true" />
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 z-20 mt-1 w-40 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
-        >
-          {onEdit && (
-            <button type="button" role="menuitem" onClick={choose(onEdit)} className={MENU_ITEM_CLASS}>
-              <Pencil className="size-4" aria-hidden="true" />
-              Editar
-            </button>
-          )}
-          {onDelete && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={choose(onDelete)}
-              className={`${MENU_ITEM_CLASS} text-red-600 hover:bg-red-50`}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-              Eliminar
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
 
 // Una publicación del feed. Las acciones vienen de useFeed (ver Feed.jsx).
 // initialShowComments: empieza con los comentarios abiertos (página de una publicación, /posts/:id).
@@ -74,6 +21,7 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
   const { user } = useAuth()
   const [editing, setEditing] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const [showComments, setShowComments] = useState(initialShowComments)
   const [likeError, setLikeError] = useState('')
 
@@ -139,10 +87,15 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
             {post.is_edited && <span className="italic">(editado)</span>}
           </p>
         </div>
-        {(canEdit || canDelete) && !editing && (
-          <PostMenu
-            onEdit={canEdit ? () => setEditing(true) : null}
-            onDelete={canDelete ? () => setConfirmingDelete(true) : null}
+        {/* Menú "⋯" con las acciones permitidas (DropdownMenu no se pinta si no hay ninguna) */}
+        {!editing && (
+          <DropdownMenu
+            label="Opciones de la publicación"
+            items={[
+              canEdit && { label: 'Editar', icon: Pencil, onClick: () => setEditing(true) },
+              canDelete && { label: 'Eliminar', icon: Trash2, onClick: () => setConfirmingDelete(true), danger: true },
+              canReport(user, post) && { label: 'Reportar', icon: Flag, onClick: () => setReporting(true) },
+            ]}
           />
         )}
       </header>
@@ -205,6 +158,12 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
         message="También se borrarán sus likes y comentarios. Esta acción no se puede deshacer."
         onConfirm={() => onDelete(post.id)}
         onClose={() => setConfirmingDelete(false)}
+      />
+      <ReportDialog
+        open={reporting}
+        targetType={REPORT_TARGETS.POST}
+        targetId={post.id}
+        onClose={() => setReporting(false)}
       />
     </article>
   )

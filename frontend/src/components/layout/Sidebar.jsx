@@ -4,7 +4,8 @@ import { X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useFriendRequests } from '../../context/FriendRequestsContext.jsx'
 import { useChat } from '../../context/ChatContext.jsx'
-import { NAV_BADGES, getNavItems, getNavPath } from '../../constants/navigation.js'
+import { useReports } from '../../context/ReportsContext.jsx'
+import { NAV_BADGES, NAV_BADGE_LABELS, getNavItems, getNavPath } from '../../constants/navigation.js'
 import { useLockBodyScroll } from '../../hooks/useLockBodyScroll.js'
 import CountBadge from '../ui/CountBadge.jsx'
 import Logo from './Logo.jsx'
@@ -17,8 +18,13 @@ function Sidebar({ open, onClose }) {
   const items = getNavItems(user.role)
   const { unreadCount: friendRequestsCount } = useFriendRequests()
   const { unreadCount: chatUnreadCount } = useChat()
+  const { pendingCount: pendingReportsCount } = useReports()
   // Valor de cada contador del menú (item.badge)
-  const badges = { [NAV_BADGES.FRIEND_REQUESTS]: friendRequestsCount, [NAV_BADGES.CHAT]: chatUnreadCount }
+  const badges = {
+    [NAV_BADGES.FRIEND_REQUESTS]: friendRequestsCount,
+    [NAV_BADGES.CHAT]: chatUnreadCount,
+    [NAV_BADGES.REPORTS]: pendingReportsCount,
+  }
 
   // Con el panel abierto la página de atrás no hace scroll
   useLockBodyScroll(open)
@@ -80,7 +86,12 @@ function Sidebar({ open, onClose }) {
                 >
                   <item.icon className="size-5 shrink-0" aria-hidden="true" />
                   <span className="flex-1">{item.label}</span>
-                  {item.badge && <CountBadge count={badges[item.badge]} label={`${badges[item.badge]} sin leer`} />}
+                  {item.badge && (
+                    <CountBadge
+                      count={badges[item.badge]}
+                      label={`${badges[item.badge]} ${NAV_BADGE_LABELS[item.badge] ?? 'sin leer'}`}
+                    />
+                  )}
                 </NavLink>
               </li>
             ))}

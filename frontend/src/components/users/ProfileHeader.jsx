@@ -1,8 +1,12 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BadgeCheck, CalendarDays, FileText, Lock, Pencil, UsersRound } from 'lucide-react'
+import { BadgeCheck, CalendarDays, FileText, Flag, Lock, Pencil, UsersRound } from 'lucide-react'
 import { STAFF_ROLES } from '../../constants/roles.js'
+import { REPORT_TARGETS } from '../../constants/reports.js'
 import { formatMonthYear } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
+import DropdownMenu from '../ui/DropdownMenu.jsx'
+import ReportDialog from '../ui/ReportDialog.jsx'
 import FriendButton from './FriendButton.jsx'
 import MessageButton from './MessageButton.jsx'
 
@@ -10,6 +14,7 @@ import MessageButton from './MessageButton.jsx'
 // profile: lo que devuelve GET /users/:username. onEdit: abre el modal (solo en tu perfil).
 // onFriendshipChange(result): el botón de amistad avisa el nuevo estado que devolvió la API.
 function ProfileHeader({ profile, onEdit, onFriendshipChange }) {
+  const [reporting, setReporting] = useState(false)
   const isStaff = STAFF_ROLES.includes(profile.role)
   const postsLabel = profile.posts_count === 1 ? 'publicación' : 'publicaciones'
   const friendsCount = (
@@ -68,6 +73,11 @@ function ProfileHeader({ profile, onEdit, onFriendshipChange }) {
                 />
                 {/* Solo si puedes escribirle (amigos o cuenta pública); el backend vuelve a validar */}
                 {profile.can_message && <MessageButton userId={profile.id} />}
+                <DropdownMenu
+                  label="Más opciones"
+                  buttonClassName="border border-gray-300 rounded-lg! p-1.5"
+                  items={[{ label: 'Reportar usuario', icon: Flag, onClick: () => setReporting(true) }]}
+                />
               </div>
             )}
           </div>
@@ -99,6 +109,14 @@ function ProfileHeader({ profile, onEdit, onFriendshipChange }) {
           </div>
         </div>
       </div>
+      {!profile.is_me && (
+        <ReportDialog
+          open={reporting}
+          targetType={REPORT_TARGETS.USER}
+          targetId={profile.id}
+          onClose={() => setReporting(false)}
+        />
+      )}
     </section>
   )
 }

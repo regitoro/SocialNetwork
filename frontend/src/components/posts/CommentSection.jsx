@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { SendHorizontal, Trash2 } from 'lucide-react'
+import { Flag, SendHorizontal, Trash2 } from 'lucide-react'
 import * as postsApi from '../../api/posts.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useAutoResize } from '../../hooks/useAutoResize.js'
 import { MAX_COMMENT_CONTENT } from '../../constants/posts.js'
+import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
-import { canDeleteComment } from '../../utils/permissions.js'
+import { canDeleteComment, canReport } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
+import ReportDialog from '../ui/ReportDialog.jsx'
 
 // Junta comentarios sin repetir y en orden (del más antiguo al más nuevo).
 // Hace falta porque un comentario recién creado puede llegar otra vez al cargar la siguiente página.
@@ -33,6 +35,7 @@ function CommentSection({ post, onCountChange }) {
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
   const [toDelete, setToDelete] = useState(null) // comentario que se va a borrar (abre el modal)
+  const [toReport, setToReport] = useState(null) // id del comentario que se va a reportar
 
   const textareaRef = useRef(null)
   const textareaId = useId()
@@ -142,6 +145,16 @@ function CommentSection({ post, onCountChange }) {
                       Eliminar
                     </button>
                   )}
+                  {canReport(user, comment) && (
+                    <button
+                      type="button"
+                      onClick={() => setToReport(comment.id)}
+                      className="flex items-center gap-1 hover:text-red-600"
+                    >
+                      <Flag className="size-3.5" aria-hidden="true" />
+                      Reportar
+                    </button>
+                  )}
                 </div>
               </div>
             </li>
@@ -220,6 +233,13 @@ function CommentSection({ post, onCountChange }) {
         message="Esta acción no se puede deshacer."
         onConfirm={confirmDelete}
         onClose={() => setToDelete(null)}
+      />
+      {/* targetId se conserva al cerrar (solo cambia open) para que el aviso de "Gracias" no pierda su contexto */}
+      <ReportDialog
+        open={toReport !== null}
+        targetType={REPORT_TARGETS.COMMENT}
+        targetId={toReport}
+        onClose={() => setToReport(null)}
       />
     </div>
   )

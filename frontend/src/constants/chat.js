@@ -9,6 +9,7 @@ export const CHAT_EVENTS = Object.freeze({
   MESSAGE_READ: 'message:read', // { conversation_id, reader_id }
   UNREAD_COUNT: 'chat:unread-count', // { unread_count }
   TYPING: 'chat:typing', // yo → servidor: { conversation_id }; servidor → yo: { conversation_id, user_id }
+  MESSAGE_DELETED: 'message:deleted', // { conversation_id, message_id } (un administrador lo borró desde un reporte)
 })
 
 // "escribiendo...": se emite como máximo cada TYPING_THROTTLE_MS y se oculta tras TYPING_TIMEOUT_MS sin eventos

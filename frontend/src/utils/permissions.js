@@ -16,6 +16,11 @@ export function canDeletePost(user, post) {
   return isAuthor(user, post) || isAdmin(user)
 }
 
+// Reportar un post, comentario o mensaje: cualquiera, menos su autor (el backend responde 400)
+export function canReport(user, item) {
+  return !isAuthor(user, item)
+}
+
 // Eliminar un comentario: su autor, el autor del post o un Administrador
 export function canDeleteComment(user, comment, post) {
   return isAuthor(user, comment) || isAuthor(user, post) || isAdmin(user)

@@ -131,6 +131,7 @@ Sincronización del esquema:
 - Debe haber contenido **o** al menos una imagen (máximo 4 imágenes, JPEG/PNG/WEBP, 5 MB cada una). El contenido se guarda con `trim`.
 - Solo el autor edita (contenido y nivel; las imágenes no se editan). El autor o un `Administrador` pueden borrar.
 - Un comentario lo pueden borrar su autor, el autor del post o un `Administrador`.
+- El `Administrador` borra **cualquier** post o comentario aunque ya no lo vea (`findPostToDelete` / `findCommentToDelete`): p. ej. uno reportado que después pasó a Privado o cuyo autor fue suspendido. Los demás solo borran lo que pueden ver.
 - `is_edited` se calcula comparando `updated_at` con `created_at`.
 - `DELETE /posts/:id` responde `204`. Comentar devuelve `{ comment, comments_count }` y borrar un comentario devuelve `200 { comments_count }`.
 - `toggleLike` devuelve `{ liked, likes_count }`. En el frontend, el like es optimista.
@@ -156,6 +157,47 @@ Sincronización del esquema:
 - Los mensajes se **envían por la API** y llegan por socket. Eventos (`CHAT_EVENTS`): `message:new` `{ message, conversation_id, client_id }` a los dos usuarios; `message:read` `{ conversation_id, reader_id }` al remitente; `chat:unread-count` `{ unread_count }` (conversaciones con no leídos); `chat:typing` (cliente → `{ conversation_id }`; servidor → `{ conversation_id, user_id }`, manejado en `controller/chat.socket.js` con caché en memoria por socket).
 - Endpoints (`/chat`): `GET /conversations` (orden `updated_at` desc, cursor = id de la última, sin conversaciones vacías), `POST /conversations { user_id }` (201 si se crea, 200 si existía), `GET /conversations/:id`, `GET /conversations/:id/messages` (hacia atrás, `limit` 30), `POST /conversations/:id/messages { content, client_id }`, `PATCH /conversations/:id/read`, `GET /unread-count`. El perfil agrega `can_message`.
 - Frontend: envío optimista con `client_id` (`useChatMessages` reemplaza el optimista por el real sin duplicar); "Enviado"/"Visto" bajo tu último mensaje; "escribiendo..." emitido máximo cada 2 s y oculto a los 3 s.
+- Moderación: `deleteMessage(user, id)` (solo `Administrador`, desde los reportes) emite `message:deleted` `{ conversation_id, message_id }` a los dos participantes. `useChatMessages` quita el mensaje y `ConversationList` vuelve a pedir la conversación (vista previa con el mensaje anterior o "Mensaje eliminado").
+
+### Reportes y moderación
+Tabla (sintaxis dbdiagram.io), tal como está en `models/report.model.js`:
+```
+Enum report_target { post  comment  user  message  marketplace_post  marketplace_comment  group_message }
+Enum report_category { spam  harassment  inappropriate  false_info  other }
+Enum report_status { pending  reviewed  dismissed }
+
+Table reports {
+  id int [pk, increment]
+  reporter_id int [not null]
+  reported_user_id int [null]       // autor del contenido reportado; lo llena el backend
+  target_type report_target [not null]
+  target_id int [not null]          // no es FK: post → posts, comment → comments, user → users, message → messages
+  category report_category [not null]
+  details varchar(500) [null]       // con trim; vacío → null
+  target_snapshot text [null]       // copia del contenido al reportar (lo llena el backend)
+  status report_status [not null, default: 'pending']
+  reviewed_by int [null]
+  reviewed_at timestamp [null]
+  created_at timestamp
+  updated_at timestamp
+  indexes {
+    (reporter_id, target_type, target_id) [unique]   // no reportar lo mismo dos veces
+    (target_type, target_id)
+    status
+  }
+}
+
+Ref: reports.reporter_id > users.id [delete: cascade]
+Ref: reports.reported_user_id > users.id [delete: set null]
+Ref: reports.reviewed_by > users.id [delete: set null]
+```
+- Constantes (`libs/reports.js` y `frontend/src/constants/reports.js`): `REPORT_TARGETS`, `REPORT_CATEGORIES` (en la interfaz: Spam, Acoso, Contenido inapropiado, Información falsa y Otro, cada una con su color), `REPORT_STATUS`, `REPORT_ACTIONS`, `REPORT_EVENTS`, `MAX_REPORT_DETAILS` (500).
+- Por ahora solo `post`, `comment`, `user` y `message`; los demás → 400 "Este tipo de reporte aún no está disponible" (`TODO` en `resolveReportTarget`).
+- `resolveReportTarget(user, type, id)` (`reports.service.js`) es la **única** que busca el objetivo, valida que se puede ver y devuelve `{ reportedUserId, snapshot }`: posts con `getViewablePost`, comentarios con `getViewableComment` (según su post y con autor activo), mensajes con `findParticipantMessage` (solo participantes), usuarios activos. Si no → 404. Lo propio → 400. Duplicado → 409 "Ya reportaste este contenido". `reported_user_id` y `target_snapshot` nunca vienen del cliente. Snapshot: texto del post + `[N imágenes]`, el comentario, el mensaje, o `Usuario: <username>` + `Bio: <bio>`.
+- Endpoints: `POST /reports { target_type, target_id, category, details? }` (201). Administrador (montados en `admin.router`, heredan `authorize`): `GET /admin/reports?status=&type=&category=&page=&limit=` (por página, `pending` por defecto, más reciente primero; `same_target_count`, `target_exists` y el post del comentario en la misma consulta; `target_link`: `/posts/:id` para posts y comentarios, `/u/:username` para usuarios, `null` para mensajes o si ya no existe), `GET /admin/reports/pending-count`, `PATCH /admin/reports/:id { action }` → `{ report, resolved_count, pending_count }` (si ya no está pendiente → 409). `GET /admin/stats` agrega `pending_reports`.
+- Acciones: `dismiss` → descartado; `review` → revisado; `delete_content` → reutiliza `deletePost` / `deleteComment` / `deleteMessage` como Administrador (si ya no existe, solo lo marca revisado; sobre un usuario → 400); `suspend_user` → reutiliza `adminService.setStatus` (respeta `assertCanManageUser`). **Cada acción resuelve todos los pendientes del mismo contenido** con `reviewed_by` y `reviewed_at`.
+- Eventos a los administradores activos: `report:new` `{ pending_count }` al crear y `report:count` `{ pending_count }` al resolver.
+- Frontend: `ui/ReportDialog` (siempre montado: el aviso "Gracias. Revisaremos tu reporte." o "Ya reportaste este contenido" sigue tras cerrar), opción "Reportar" con `canReport` (`utils/permissions.js`) en el menú "⋯" del post, en cada comentario, en el menú "⋯" del perfil ("Reportar usuario") y en los mensajes ajenos del chat (al pasar el cursor o con pulsación larga). `ReportsContext` (contador de pendientes, solo Administrador) alimenta la insignia del menú (`NAV_BADGES.REPORTS`), la de la pestaña "Reportes" y la tarjeta del "Resumen".
 
 ## Estado del proyecto
 
@@ -180,17 +222,22 @@ Sincronización del esquema:
 - Panel de administración (`/admin`, solo `Administrador`): estadísticas, lista de usuarios con búsqueda, filtros y paginación por página, cambio de rol y suspender/reactivar en tiempo real.
   - Backend: dominio `admin` (`GET /admin/stats`, `GET /admin/users`, `PATCH /admin/users/:id/role`, `PATCH /admin/users/:id/status`; `authenticate` + `authorize` una sola vez en el router). Reglas en `assertCanManageUser` (a uno mismo → 400; último administrador activo → 409). `authenticate` y el socket leen el rol de la BD (el token viejo ya usa el rol nuevo). Al suspender: `account:suspended` y `disconnectUser` (`libs/socket.js`); al cambiar el rol: `account:role-changed`. Los posts, comentarios y `comments_count` de cuentas suspendidas no se ven (`buildVisibilityFilter`, `canView`, `getComments`). Constantes en `libs/admin.js`.
   - Frontend: `api/admin.js`, `constants/admin.js`, página `AdminPanel` (pestañas en `?tab=`), `admin/StatsTab` (tarjetas y desglose por rol), `admin/UsersTab` (tabla en escritorio, tarjetas en celular; `ConfirmDialog` antes de cada acción, errores y éxitos en `Toast`, solo se actualiza la fila), `admin/AdminUserActions` (`RoleSelect`, `StatusButton` con "Eres tú", `UserStatusBadge`), y reutilizables `ui/Tabs` (también en `/amigos`), `ui/Pagination` y `ui/StatCard`. `SocketContext` maneja los eventos de cuenta: suspendido → `logout(LOGOUT_REASONS.SUSPENDED)` y `/login` muestra el aviso; rol cambiado → `refreshUser()` (AuthContext) y aviso "Tu rol ahora es ...". `MainLayout` da más ancho a `/admin`.
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` (con `test-helpers.js`; los tres últimos usan `socket.io-client`).
+- Reportes y moderación: reportar posts, comentarios, usuarios y mensajes; el Administrador los revisa en la pestaña "Reportes" del panel (descartar, revisar, eliminar contenido, suspender) y el contador de pendientes se actualiza en tiempo real.
+  - Backend: dominio `reports` (`models/report.model.js`, `libs/reports.js`, service, controller y `reports.router.js` en `/reports`; las rutas del administrador se montan en `admin.router.js`). Se agregaron `getViewableComment` y `findPostToDelete` / `findCommentToDelete` (`posts.service`), `findParticipantMessage` y `deleteMessage` (`chat.service`) y `pending_reports` en `getStats`.
+  - Frontend: `api/reports.js` y funciones de reportes en `api/admin.js`, `constants/reports.js`, `ui/ReportDialog`, `ReportsContext` (montado en `MainLayout`), `admin/ReportsTab` (filtros, tarjetas y paginación; tras una acción quita de la lista todos los reportes del mismo contenido y rellena la página), `admin/ReportDetail` (snapshot completo, "Ver contenido", acciones con `ConfirmDialog`; en los resueltos, quién y cuándo) y `admin/ReportBadges`. Reutilizables nuevos: `ui/DropdownMenu` (menú "⋯" del post y del perfil), `ui/FeedbackToast` (aviso con icono de éxito, error o info; también en `UsersTab`), `hooks/usePageQuery` (listas paginadas por página del panel: usuarios y reportes) y `Avatar` con tamaño `xs`.
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` (con `test-helpers.js`; los cuatro últimos usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
-1. **Reportes** ← siguiente (reportar contenido o usuarios; el Administrador los revisa en la pestaña "Reportes" del panel, ya marcada con un TODO en `AdminPanel.jsx`)
-2. Grupos (con chat grupal), Noticias, Calendario y Marketplace
-3. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
+1. **Grupos** (con chat grupal) ← siguiente; después Noticias, Calendario y Marketplace
+2. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
 
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
-- TODOs en el código: grupos en la visibilidad; `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`.
+- TODOs en el código: grupos en la visibilidad; `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`; reportes de `marketplace_post`, `marketplace_comment` y `group_message` en `resolveReportTarget` (y en `constants/reports.js`).
+- El índice único de `reports` impide volver a reportar lo mismo aunque el reporte anterior ya se haya resuelto (por ejemplo, a un usuario que reincide).
+- Borrar un mensaje desde un reporte no cambia `updated_at` de la conversación (la bandeja no se reordena).
+- La lista de reportes no se recarga sola con `report:new`: el botón "Actualizar" cambia a "Hay reportes nuevos · Mostrar" (solo con el filtro de pendientes y sin otros filtros).
 - Borrar un comentario no borra su aviso `comment` (`reference_id` es el post, no el comentario).
 - Si un usuario suspendido no recibió `account:suspended` (sin conexión en ese momento), su pestaña sigue abierta y la API le responde 403 "Cuenta suspendida" hasta que recargue (el interceptor de axios solo cierra la sesión con 401).
 - El aviso de cambio de rol también usa la misma esquina que los otros avisos flotantes.
@@ -273,8 +320,8 @@ Sincronización del esquema:
 
 ## 10. Moderación y administración
 - ✅ [P1] Panel de administración: listar usuarios, cambiar roles y suspender o reactivar cuentas.
-- [P2] Reportar publicaciones, comentarios, productos, mensajes o usuarios.
-- [P2] El Administrador revisa los reportes y los marca como revisados o descartados.
+- ✅ [P2] Reportar publicaciones, comentarios, mensajes o usuarios (productos: cuando exista el Marketplace).
+- ✅ [P2] El Administrador revisa los reportes y los marca como revisados o descartados.
 
 ## 11. Requisitos no funcionales
 - ✅ [P1] Frontend SPA (React + Vite) desacoplado del backend (Node.js + Express + Sequelize + MySQL).

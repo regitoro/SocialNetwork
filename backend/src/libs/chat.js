@@ -13,6 +13,7 @@ const CHAT_EVENTS = Object.freeze({
   MESSAGE_READ: 'message:read', // servidor → el remitente: { conversation_id, reader_id }
   UNREAD_COUNT: 'chat:unread-count', // servidor → usuario: { unread_count } (conversaciones con no leídos)
   TYPING: 'chat:typing', // cliente → servidor: { conversation_id }; servidor → el otro: { conversation_id, user_id }
+  MESSAGE_DELETED: 'message:deleted', // servidor → los dos usuarios: { conversation_id, message_id } (moderación)
 });
 
 function toId(value, label) {

@@ -5,6 +5,7 @@ const { ROLES } = require('../libs/roles');
 const { HttpError } = require('../libs/errors');
 const { ACCOUNT_EVENTS, ADMIN_ACTIONS, USER_STATUS } = require('../libs/admin');
 const { emitToUser, disconnectUser, runAfterCommit } = require('../libs/socket');
+const { REPORT_STATUS } = require('../libs/reports');
 const mediaService = require('./media.service');
 const { escapeLike } = require('./users.service');
 
@@ -99,7 +100,7 @@ async function findTarget(userId, transaction) {
 
 // --- Estadísticas ---
 
-// Dos consultas en total: una agrupada por rol (usuarios) y otra con los totales de posts y mensajes.
+// Dos consultas en total: una agrupada por rol (usuarios) y otra con los totales de posts, mensajes y reportes.
 async function getStats() {
   const since = `NOW() - INTERVAL '${NEW_DAYS} days'`;
   const [roleRows, [counts]] = await Promise.all([
@@ -117,8 +118,9 @@ async function getStats() {
     sequelize.query(
       `SELECT (SELECT COUNT(*)::int FROM posts) AS posts_total,
               (SELECT COUNT(*)::int FROM posts WHERE created_at >= ${since}) AS posts_recent,
-              (SELECT COUNT(*)::int FROM messages) AS messages_total`,
-      { type: QueryTypes.SELECT }
+              (SELECT COUNT(*)::int FROM messages) AS messages_total,
+              (SELECT COUNT(*)::int FROM reports WHERE status = :pending) AS pending_reports`,
+      { replacements: { pending: REPORT_STATUS.PENDING }, type: QueryTypes.SELECT }
     ),
   ]);
 
@@ -135,6 +137,7 @@ async function getStats() {
     },
     posts: { total: counts.posts_total, last_7_days: counts.posts_recent },
     messages: { total: counts.messages_total },
+    pending_reports: counts.pending_reports,
   };
 }
 

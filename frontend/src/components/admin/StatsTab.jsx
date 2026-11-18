@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { FileText, MessageCircle, RefreshCw, UserCheck, UserX, Users } from 'lucide-react'
+import { FileText, Flag, MessageCircle, RefreshCw, UserCheck, UserX, Users } from 'lucide-react'
 import * as adminApi from '../../api/admin.js'
 import { getErrorMessage } from '../../api/axios.js'
+import { useReports } from '../../context/ReportsContext.jsx'
 import StatCard from '../ui/StatCard.jsx'
 
 // Pestaña "Resumen" del panel: tarjetas con los totales y el desglose de usuarios por rol.
 // Se piden las estadísticas al montarla (el panel la monta la primera vez que se abre).
 function StatsTab() {
   const [stats, setStats] = useState(null)
+  // Reportes pendientes: del contexto (en tiempo real), no de la foto de las estadísticas
+  const { pendingCount } = useReports()
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
@@ -58,6 +61,13 @@ function StatsTab() {
         <StatCard icon={UserX} label="Cuentas suspendidas" value={users.suspended} tone="red" />
         <StatCard icon={FileText} label="Publicaciones" value={posts.total} detail={`+${posts.last_7_days} en los últimos 7 días`} />
         <StatCard icon={MessageCircle} label="Mensajes de chat" value={messages.total} tone="amber" />
+        <StatCard
+          icon={Flag}
+          label="Reportes pendientes"
+          value={pendingCount}
+          tone={pendingCount > 0 ? 'red' : 'green'}
+          detail={pendingCount > 0 ? 'Revísalos en la pestaña Reportes' : 'Todo al día'}
+        />
       </div>
 
       <RoleBreakdown byRole={users.by_role} total={users.total} />
@@ -99,7 +109,7 @@ function StatsSkeleton() {
   return (
     <div aria-hidden="true" className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 5 }, (_, index) => (
+        {Array.from({ length: 6 }, (_, index) => (
           <div key={index} className="flex animate-pulse gap-3 rounded-xl border border-gray-200 bg-white p-4">
             <div className="size-10 rounded-lg bg-gray-200" />
             <div className="flex-1 space-y-2">

@@ -137,13 +137,21 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
       typingTimerRef.current = setTimeout(() => setTyping(false), TYPING_TIMEOUT_MS)
     }
 
+    // Un administrador borró un mensaje (desde un reporte): desaparece de la conversación
+    const handleDeleted = ({ conversation_id: id, message_id: messageId }) => {
+      if (id !== conversationId) return
+      setMessages((prev) => prev.filter((m) => m.id !== messageId))
+    }
+
     socket.on(CHAT_EVENTS.MESSAGE_NEW, handleMessage)
     socket.on(CHAT_EVENTS.MESSAGE_READ, handleRead)
     socket.on(CHAT_EVENTS.TYPING, handleTyping)
+    socket.on(CHAT_EVENTS.MESSAGE_DELETED, handleDeleted)
     return () => {
       socket.off(CHAT_EVENTS.MESSAGE_NEW, handleMessage)
       socket.off(CHAT_EVENTS.MESSAGE_READ, handleRead)
       socket.off(CHAT_EVENTS.TYPING, handleTyping)
+      socket.off(CHAT_EVENTS.MESSAGE_DELETED, handleDeleted)
     }
   }, [socket, conversationId, user.id])
 

@@ -40,7 +40,7 @@ const readUserId = (req) => readPositiveInt(req.params.id, 'El id del usuario');
 
 // --- Handlers ---
 
-// GET /admin/stats → { users: { total, active, suspended, new_last_7_days, by_role }, posts, messages }
+// GET /admin/stats → { users: { total, active, suspended, new_last_7_days, by_role }, posts, messages, pending_reports }
 const getStats = asyncHandler(async (req, res) => {
   res.json(await adminService.getStats());
 });

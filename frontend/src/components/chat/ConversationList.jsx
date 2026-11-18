@@ -82,11 +82,27 @@ function ConversationList({ activeId }) {
       )
     }
 
+    // Un administrador borró un mensaje. El evento no dice si era el último, así que se vuelve a pedir la
+    // conversación (trae el último mensaje real y los no leídos). Si ya no le quedan mensajes, se muestra
+    // "Mensaje eliminado" en lugar de quitarla de la bandeja.
+    const handleDeleted = ({ conversation_id: conversationId }) => {
+      if (!itemsRef.current.some((c) => c.id === conversationId)) return
+      chatApi.getConversation(conversationId).then(
+        (fresh) =>
+          setItems((prev) =>
+            prev.map((c) => (c.id === conversationId ? { ...fresh, last_message_deleted: !fresh.last_message } : c)),
+          ),
+        () => {},
+      )
+    }
+
     socket.on(CHAT_EVENTS.MESSAGE_NEW, handleMessage)
     socket.on(CHAT_EVENTS.UNREAD_COUNT, handleCount)
+    socket.on(CHAT_EVENTS.MESSAGE_DELETED, handleDeleted)
     return () => {
       socket.off(CHAT_EVENTS.MESSAGE_NEW, handleMessage)
       socket.off(CHAT_EVENTS.UNREAD_COUNT, handleCount)
+      socket.off(CHAT_EVENTS.MESSAGE_DELETED, handleDeleted)
     }
   }, [socket, user.id, setItems])
 
@@ -166,7 +182,11 @@ function ConversationItem({ conversation, isMine, unreadCount }) {
           </div>
           <div className="flex items-center justify-between gap-2">
             <p className={`truncate text-sm ${unread ? 'font-medium text-gray-900' : 'text-gray-500'}`}>
-              {last ? `${isMine ? 'Tú: ' : ''}${last.content}` : 'Sin mensajes'}
+              {last
+                ? `${isMine ? 'Tú: ' : ''}${last.content}`
+                : conversation.last_message_deleted
+                  ? <span className="italic">Mensaje eliminado</span>
+                  : 'Sin mensajes'}
             </p>
             <CountBadge count={unreadCount} label={`${unreadCount} sin leer`} />
           </div>

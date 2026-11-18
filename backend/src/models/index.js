@@ -12,6 +12,7 @@ const { Friend, FriendSchema } = require('./friend.model');
 const { Notification, NotificationSchema } = require('./notification.model');
 const { Conversation, ConversationSchema } = require('./conversation.model');
 const { Message, MessageSchema } = require('./message.model');
+const { Report, ReportSchema } = require('./report.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -30,6 +31,7 @@ function setupModels(sequelize) {
   Notification.init(NotificationSchema, Notification.config(sequelize));
   Conversation.init(ConversationSchema, Conversation.config(sequelize));
   Message.init(MessageSchema, Message.config(sequelize));
+  Report.init(ReportSchema, Report.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -103,6 +105,14 @@ function setupModels(sequelize) {
   Message.belongsTo(Conversation, { as: 'conversation', foreignKey: 'conversation_id', onDelete: 'CASCADE' });
   User.hasMany(Message, { as: 'messages', foreignKey: 'sender_id', onDelete: 'CASCADE' });
   Message.belongsTo(User, { as: 'sender', foreignKey: 'sender_id', onDelete: 'CASCADE' });
+
+  // users 1 ─ N reports tres veces: quien reporta, el autor del contenido reportado y quien lo revisó.
+  // Si se borra quien reporta se borran sus reportes; si se borra el reportado o el revisor, el reporte se conserva.
+  User.hasMany(Report, { as: 'sentReports', foreignKey: 'reporter_id', onDelete: 'CASCADE' });
+  User.hasMany(Report, { as: 'receivedReports', foreignKey: 'reported_user_id', onDelete: 'SET NULL' });
+  Report.belongsTo(User, { as: 'reporter', foreignKey: 'reporter_id', onDelete: 'CASCADE' });
+  Report.belongsTo(User, { as: 'reportedUser', foreignKey: 'reported_user_id', onDelete: 'SET NULL' });
+  Report.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewed_by', onDelete: 'SET NULL' });
 }
 
 module.exports = {
@@ -121,4 +131,5 @@ module.exports = {
   Notification,
   Conversation,
   Message,
+  Report,
 };

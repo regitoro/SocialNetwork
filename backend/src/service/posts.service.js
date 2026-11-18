@@ -222,6 +222,43 @@ async function getViewablePost(userId, postId) {
   return post;
 }
 
+// Comentario con su post (nivel y autor) y su autor, si userId lo puede ver: el post debe ser visible y el
+// autor del comentario debe estar activo (los de cuentas suspendidas no se muestran). Si no, 404.
+async function getViewableComment(userId, commentId) {
+  const comment = await Comment.findByPk(commentId, {
+    include: [
+      {
+        model: Post,
+        as: 'post',
+        attributes: { include: [authorIsFriendAttribute(userId, 'post')] },
+        include: [levelInclude(), authorInclude()],
+      },
+      { model: User, as: 'author', attributes: ['id', 'username', 'is_active'] },
+    ],
+  });
+  if (!comment || !comment.author.is_active) {
+    throw new HttpError(404, 'Comentario no encontrado');
+  }
+  assertCanView(userId, comment.post);
+  return comment;
+}
+
+// Un Administrador puede borrar CUALQUIER post o comentario, aunque ya no lo vea (p. ej. un post reportado que
+// después se cambió a Privado o cuyo autor fue suspendido). Los demás solo lo que pueden ver.
+async function findPostToDelete(user, postId) {
+  if (!isAdmin(user)) return getViewablePost(user.id, postId);
+  const post = await Post.findByPk(postId);
+  if (!post) throw new HttpError(404, 'Publicación no encontrada');
+  return post;
+}
+
+async function findCommentToDelete(user, commentId) {
+  if (!isAdmin(user)) return getViewableComment(user.id, commentId);
+  const comment = await Comment.findByPk(commentId, { include: [{ model: Post, as: 'post', attributes: ['id', 'user_id'] }] });
+  if (!comment) throw new HttpError(404, 'Comentario no encontrado');
+  return comment;
+}
+
 async function assertLevelExists(levelId) {
   const level = await Level.findByPk(levelId);
   if (!level) {
@@ -378,7 +415,7 @@ async function updatePost(user, postId, { content, level_id }) {
 }
 
 async function deletePost(user, postId) {
-  const post = await getViewablePost(user.id, postId);
+  const post = await findPostToDelete(user, postId);
   if (post.user_id !== user.id && !isAdmin(user)) {
     throw new HttpError(403, 'No tienes permiso para eliminar esta publicación');
   }
@@ -483,20 +520,7 @@ async function addComment(userId, postId, content) {
 // Puede borrar: el autor del comentario, el autor del post o un Administrador
 // Devuelve { comments_count } del post después de borrar
 async function deleteComment(user, commentId) {
-  const comment = await Comment.findByPk(commentId, {
-    include: [
-      {
-        model: Post,
-        as: 'post',
-        attributes: { include: [authorIsFriendAttribute(user.id, 'post')] },
-        include: [levelInclude(), authorInclude()],
-      },
-    ],
-  });
-  if (!comment) {
-    throw new HttpError(404, 'Comentario no encontrado');
-  }
-  assertCanView(user.id, comment.post);
+  const comment = await findCommentToDelete(user, commentId);
 
   const allowed =
     comment.user_id === user.id || comment.post.user_id === user.id || isAdmin(user);
@@ -514,6 +538,8 @@ module.exports = {
   getLevels,
   getPosts,
   getPost,
+  getViewablePost,
+  getViewableComment,
   countVisiblePosts,
   createPost,
   updatePost,

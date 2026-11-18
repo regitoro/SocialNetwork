@@ -13,7 +13,8 @@
     "test:friends": "node test-friends.js",
     "test:notifications": "node test-notifications.js",
     "test:chat": "node test-chat.js",
-    "test:admin": "node test-admin.js"
+    "test:admin": "node test-admin.js",
+    "test:reports": "node test-reports.js"
   },
   "keywords": [],
   "author": "",

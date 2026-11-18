@@ -2,12 +2,14 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, Ban, Loader2, MessageCircleOff, RefreshCw } from 'lucide-react'
 import { CHAT_PATH, MESSAGE_STATUS } from '../../constants/chat.js'
+import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useChat } from '../../context/ChatContext.jsx'
 import { useChatMessages } from '../../hooks/useChatMessages.js'
 import { formatDayLabel, isSameDay } from '../../utils/chatDates.js'
 import Avatar from '../ui/Avatar.jsx'
+import ReportDialog from '../ui/ReportDialog.jsx'
 import MessageBubble from './MessageBubble.jsx'
 import MessageInput from './MessageInput.jsx'
 
@@ -32,6 +34,7 @@ function ChatWindow({ conversationId }) {
   // Qué hacer con el scroll después del próximo cambio de la lista: { type: 'bottom' } | { type: 'keep', fromBottom }
   const scrollActionRef = useRef(null)
   const [showNewButton, setShowNewButton] = useState(false)
+  const [reportingId, setReportingId] = useState(null) // id del mensaje que se va a reportar
 
   const isNearBottom = () => {
     const el = scrollRef.current
@@ -203,7 +206,13 @@ function ChatWindow({ conversationId }) {
                     </span>
                   </p>
                 )}
-                <MessageBubble message={m} isMine={m.sender_id === user.id} footer={footerFor(m)} />
+                <MessageBubble
+                  message={m}
+                  isMine={m.sender_id === user.id}
+                  footer={footerFor(m)}
+                  // Solo los mensajes del otro ya guardados (con id) se pueden reportar
+                  onReport={m.sender_id !== user.id && m.id ? () => setReportingId(m.id) : undefined}
+                />
               </Fragment>
             ))}
           </div>
@@ -234,6 +243,13 @@ function ChatWindow({ conversationId }) {
           Ya no puedes enviar mensajes a este usuario
         </p>
       )}
+
+      <ReportDialog
+        open={reportingId !== null}
+        targetType={REPORT_TARGETS.MESSAGE}
+        targetId={reportingId}
+        onClose={() => setReportingId(null)}
+      />
     </div>
   )
 }

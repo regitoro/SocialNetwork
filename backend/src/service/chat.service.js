@@ -2,6 +2,7 @@ const { Op, QueryTypes } = require('sequelize');
 const sequelize = require('../libs/sequelize');
 const { Conversation, Message, User } = require('../models');
 const { HttpError } = require('../libs/errors');
+const { ROLES } = require('../libs/roles');
 const { emitToUser, runAfterCommit } = require('../libs/socket');
 const { CHAT_EVENTS, canMessage, canMessageSql } = require('../libs/chat');
 const usersService = require('./users.service');
@@ -276,6 +277,39 @@ async function markConversationAsRead(userId, conversationId) {
   return { unread_count: await emitUnreadCount(userId) };
 }
 
+// Un mensaje si userId participa en su conversación; si no (o no existe), 404. Incluye la conversación.
+// La usa reports.service: solo se puede reportar un mensaje de una conversación propia.
+async function findParticipantMessage(userId, messageId) {
+  const message = await Message.findByPk(messageId, {
+    include: [{ model: Conversation, as: 'conversation', where: participantWhere(userId), required: true }],
+  });
+  if (!message) throw new HttpError(404, 'Mensaje no encontrado');
+  return message;
+}
+
+// Borra un mensaje (moderación: solo un Administrador, desde los reportes). Avisa a los dos participantes
+// (message:deleted) y, si el receptor no lo había leído, le manda su nuevo contador de no leídos.
+async function deleteMessage(user, messageId) {
+  if (user.role !== ROLES.ADMINISTRADOR) {
+    throw new HttpError(403, 'No tienes permiso para eliminar este mensaje');
+  }
+  const message = await Message.findByPk(messageId, {
+    include: [{ model: Conversation, as: 'conversation', attributes: ['sender_id', 'receptor_id'] }],
+  });
+  if (!message) throw new HttpError(404, 'Mensaje no encontrado');
+
+  const { conversation_id, sender_id, is_read } = message;
+  const receptorId = otherIdOf(message.conversation, sender_id);
+  await message.destroy();
+
+  const payload = { conversation_id, message_id: message.id };
+  emitToUser(sender_id, CHAT_EVENTS.MESSAGE_DELETED, payload);
+  emitToUser(receptorId, CHAT_EVENTS.MESSAGE_DELETED, payload);
+  if (!is_read) {
+    emitUnreadCount(receptorId).catch((error) => console.error('No se pudo emitir el contador del chat:', error));
+  }
+}
+
 // Para "escribiendo...": id del otro participante si userId participa en la conversación; si no, null.
 // (La usa controller/chat.socket.js una sola vez por conversación y socket.)
 async function getOtherParticipantId(userId, conversationId) {
@@ -296,4 +330,6 @@ module.exports = {
   markConversationAsRead,
   getUnreadCount,
   getOtherParticipantId,
+  findParticipantMessage,
+  deleteMessage,
 };

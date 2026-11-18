@@ -1,59 +1,22 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CircleAlert, CircleCheck, RefreshCw, Search, UsersRound } from 'lucide-react'
+import { RefreshCw, Search, UsersRound } from 'lucide-react'
 import * as adminApi from '../../api/admin.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useDebounce } from '../../hooks/useDebounce.js'
+import { usePageQuery } from '../../hooks/usePageQuery.js'
 import { ROLES } from '../../constants/roles.js'
 import { ADMIN_PAGE_SIZE, STATUS_FILTERS } from '../../constants/admin.js'
 import { profilePath } from '../../constants/users.js'
 import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import Pagination from '../ui/Pagination.jsx'
-import Toast from '../ui/Toast.jsx'
+import FeedbackToast from '../ui/FeedbackToast.jsx'
 import { RoleSelect, StatusButton, UserStatusBadge } from './AdminUserActions.jsx'
 
 const dateFormat = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
 const formatDate = (date) => dateFormat.format(new Date(date))
-
-// Pide una página de usuarios cada vez que cambian los filtros o la página.
-// Mientras llega la nueva se sigue mostrando la anterior (la tabla no "salta"); loading indica que se espera.
-// updateUser reemplaza UNA fila con la versión que devolvió el backend (sin volver a pedir la tabla).
-function useAdminUsers({ q, role, status, page }) {
-  const [reloadKey, setReloadKey] = useState(0)
-  const requestKey = JSON.stringify({ q, role, status, page, reloadKey })
-  // key: de qué petición es lo guardado. Si no coincide con requestKey, la petición actual sigue en curso.
-  const [loaded, setLoaded] = useState({ key: null, data: null, error: '' })
-
-  useEffect(() => {
-    const controller = new AbortController() // si los filtros cambian antes de que responda, se cancela
-    adminApi.getUsers({ q, role, status, page, limit: ADMIN_PAGE_SIZE }, { signal: controller.signal }).then(
-      (data) => setLoaded({ key: requestKey, data, error: '' }),
-      (err) => {
-        if (controller.signal.aborted) return // la canceló una petición más nueva
-        setLoaded((prev) => ({ ...prev, key: requestKey, error: getErrorMessage(err) }))
-      },
-    )
-    return () => controller.abort()
-  }, [q, role, status, page, requestKey])
-
-  const updateUser = useCallback((updated) => {
-    setLoaded((prev) => ({
-      ...prev,
-      data: prev.data && { ...prev.data, users: prev.data.users.map((u) => (u.id === updated.id ? updated : u)) },
-    }))
-  }, [])
-
-  const isCurrent = loaded.key === requestKey
-  return {
-    data: loaded.data,
-    loading: !isCurrent,
-    error: isCurrent ? loaded.error : '',
-    retry: () => setReloadKey((key) => key + 1),
-    updateUser,
-  }
-}
 
 // Texto del diálogo de confirmación para cada acción pendiente
 function getConfirmProps(pending) {
@@ -102,7 +65,17 @@ function UsersTab() {
     setPage(1)
   }
 
-  const { data, loading, error, retry, updateUser } = useAdminUsers({ q, role, status, page })
+  // Mientras llega la página nueva se sigue mostrando la anterior (la tabla no "salta")
+  const { data, loading, error, retry, updateData } = usePageQuery(adminApi.getUsers, {
+    q,
+    role,
+    status,
+    page,
+    limit: ADMIN_PAGE_SIZE,
+  })
+  // Reemplaza UNA fila con la versión que devolvió el backend (sin volver a pedir la tabla)
+  const updateUser = (updated) =>
+    updateData((prev) => ({ ...prev, users: prev.users.map((u) => (u.id === updated.id ? updated : u)) }))
 
   // Acción esperando confirmación: { type: 'role', user, role } | { type: 'status', user }
   const [pending, setPending] = useState(null)
@@ -270,14 +243,7 @@ function UsersTab() {
       />
 
       {toast && (
-        <Toast key={toast.id} onClose={closeToast}>
-          {toast.ok ? (
-            <CircleCheck className="size-5 shrink-0 text-green-600" aria-hidden="true" />
-          ) : (
-            <CircleAlert className="size-5 shrink-0 text-red-600" aria-hidden="true" />
-          )}
-          <span className="text-sm font-medium break-words text-gray-900">{toast.text}</span>
-        </Toast>
+        <FeedbackToast key={toast.id} tone={toast.ok ? 'success' : 'error'} text={toast.text} onClose={closeToast} />
       )}
     </div>
   )
