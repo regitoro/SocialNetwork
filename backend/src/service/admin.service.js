@@ -5,7 +5,7 @@ const { ROLES } = require('../libs/roles');
 const { HttpError } = require('../libs/errors');
 const { ACCOUNT_EVENTS, ADMIN_ACTIONS, USER_STATUS } = require('../libs/admin');
 const { emitToUser, disconnectUser, runAfterCommit } = require('../libs/socket');
-const { REPORT_STATUS } = require('../libs/reports');
+const { REPORT_STATUS, excludeOwnReportsSql } = require('../libs/reports');
 const mediaService = require('./media.service');
 const { escapeLike } = require('./users.service');
 
@@ -101,7 +101,8 @@ async function findTarget(userId, transaction) {
 // --- Estadísticas ---
 
 // Dos consultas en total: una agrupada por rol (usuarios) y otra con los totales de posts, mensajes y reportes.
-async function getStats() {
+// pending_reports: los pendientes que admin puede revisar (sin los reportes sobre él; misma regla que excludeOwnReports).
+async function getStats(admin) {
   const since = `NOW() - INTERVAL '${NEW_DAYS} days'`;
   const [roleRows, [counts]] = await Promise.all([
     sequelize.query(
@@ -119,7 +120,8 @@ async function getStats() {
       `SELECT (SELECT COUNT(*)::int FROM posts) AS posts_total,
               (SELECT COUNT(*)::int FROM posts WHERE created_at >= ${since}) AS posts_recent,
               (SELECT COUNT(*)::int FROM messages) AS messages_total,
-              (SELECT COUNT(*)::int FROM reports WHERE status = :pending) AS pending_reports`,
+              (SELECT COUNT(*)::int FROM reports AS r
+               WHERE r.status = :pending AND ${excludeOwnReportsSql(admin.id, 'r')}) AS pending_reports`,
       { replacements: { pending: REPORT_STATUS.PENDING }, type: QueryTypes.SELECT }
     ),
   ]);

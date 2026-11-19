@@ -99,6 +99,7 @@ Sincronización del esquema:
 1. **roles:** `Alumno` (id 1), `Docente`, `Administrativo`, `Administrador`. Los nombres son exactos, con mayúscula inicial.
 2. **levels:** `Institucional`, `Amigos`, `Privado`.
 3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`).
+   - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores.
 4. Categorías del marketplace y del calendario (cuando existan esos módulos).
 
 ## Reglas de negocio acordadas
@@ -130,7 +131,7 @@ Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección 
 | Borrar un mensaje ajeno | ❌ | ❌ | ❌ | ✅ (desde los reportes) |
 | **Reportes y administración** | | | | |
 | Reportar post, comentario, usuario, mensaje o mensaje de grupo (no lo propio) | ✅ | ✅ | ✅ | ✅ |
-| Revisar reportes y aplicar acciones | ❌ | ❌ | ❌ | ✅ |
+| Revisar reportes y aplicar acciones | ❌ | ❌ | ❌ | ✅ (menos los reportes sobre sí mismo: los revisan los demás administradores) |
 | Panel `/admin`: estadísticas, cambiar roles, suspender o reactivar | ❌ | ❌ | ❌ | ✅ (no a sí mismo ni al último administrador activo) |
 | **Grupos** | | | | |
 | Crear grupo de **Trabajo** (`type = work`) | ✅ | ✅ | ✅ | ✅ |
@@ -316,7 +317,8 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - `resolveReportTarget(user, type, id)` (`reports.service.js`) es la **única** que busca el objetivo, valida que se puede ver y devuelve `{ reportedUserId, snapshot }`: posts con `getViewablePost`, comentarios con `getViewableComment` (según su post y con autor activo), mensajes con `findParticipantMessage` (solo participantes), usuarios activos. Si no → 404. Lo propio → 400. Duplicado → 409 "Ya reportaste este contenido". `reported_user_id` y `target_snapshot` nunca vienen del cliente. Snapshot: texto del post + `[N imágenes]`, el comentario, el mensaje, o `Usuario: <username>` + `Bio: <bio>`.
 - Endpoints: `POST /reports { target_type, target_id, category, details? }` (201). Administrador (montados en `admin.router`, heredan `authorize`): `GET /admin/reports?status=&type=&category=&page=&limit=` (por página, `pending` por defecto, más reciente primero; `same_target_count`, `target_exists` y el post del comentario en la misma consulta; `target_link`: `/posts/:id` para posts y comentarios, `/u/:username` para usuarios, `null` para mensajes o si ya no existe), `GET /admin/reports/pending-count`, `PATCH /admin/reports/:id { action }` → `{ report, resolved_count, pending_count }` (si ya no está pendiente → 409). `GET /admin/stats` agrega `pending_reports`.
 - Acciones: `dismiss` → descartado; `review` → revisado; `delete_content` → reutiliza `deletePost` / `deleteComment` / `deleteMessage` como Administrador (si ya no existe, solo lo marca revisado; sobre un usuario → 400); `suspend_user` → reutiliza `adminService.setStatus` (respeta `assertCanManageUser`). **Cada acción resuelve todos los pendientes del mismo contenido** con `reviewed_by` y `reviewed_at`.
-- Eventos a los administradores activos: `report:new` `{ pending_count }` al crear y `report:count` `{ pending_count }` al resolver.
+- **Reportes sobre el propio administrador:** se le ocultan por completo (podría descartarlos y vería quién lo reportó); los revisan los demás administradores. La regla vive en `excludeOwnReportsSql` (`libs/reports.js`) y se usa con `excludeOwnReports(admin)` (`reports.service`) en la lista, `pending-count`, `same_target_count`, `pending_reports` de `/admin/stats` y `PATCH /admin/reports/:id` (sobre él → 404). Si el reporte es sobre el **único** administrador activo, se queda pendiente y el servidor muestra un aviso en la consola al crearlo.
+- Eventos a los administradores activos: `report:new` `{ pending_count }` al crear (no se le envía al administrador reportado) y `report:count` `{ pending_count }` al resolver. El `pending_count` se calcula **por administrador** (cada uno ve un número distinto).
 - Frontend: `ui/ReportDialog` (siempre montado: el aviso "Gracias. Revisaremos tu reporte." o "Ya reportaste este contenido" sigue tras cerrar), opción "Reportar" con `canReport` (`utils/permissions.js`) en el menú "⋯" del post, en cada comentario, en el menú "⋯" del perfil ("Reportar usuario") y en los mensajes ajenos del chat (al pasar el cursor o con pulsación larga). `ReportsContext` (contador de pendientes, solo Administrador) alimenta la insignia del menú (`NAV_BADGES.REPORTS`), la de la pestaña "Reportes" y la tarjeta del "Resumen".
 
 ## Estado del proyecto
@@ -361,7 +363,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 3. **Calendario** (eventos globales, eventos de grupo y tareas personales) ← siguiente
 4. Marketplace (solo lo esencial)
 5. **28 de noviembre:** migraciones y despliegue (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
-6. Margen, datos de demostración y presentación (recuperar contraseña, P3, solo si sobra tiempo)
+6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña, P3, solo si sobra tiempo)
 
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.

@@ -42,7 +42,7 @@ const readUserId = (req) => readPositiveInt(req.params.id, 'El id del usuario');
 
 // GET /admin/stats → { users: { total, active, suspended, new_last_7_days, by_role }, posts, messages, pending_reports }
 const getStats = asyncHandler(async (req, res) => {
-  res.json(await adminService.getStats());
+  res.json(await adminService.getStats(req.user));
 });
 
 // GET /admin/users?q=&role=&status=active|suspended&page=&limit= → { users, total, page, total_pages }

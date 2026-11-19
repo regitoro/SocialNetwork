@@ -1,4 +1,4 @@
-const { UniqueConstraintError } = require('sequelize');
+const { Op, UniqueConstraintError } = require('sequelize');
 const sequelize = require('../libs/sequelize');
 const { Report, User, Role, PostImage } = require('../models');
 const { HttpError } = require('../libs/errors');
@@ -9,6 +9,7 @@ const {
   REPORT_STATUS,
   REPORT_ACTIONS,
   REPORT_EVENTS,
+  excludeOwnReportsSql,
 } = require('../libs/reports');
 const postsService = require('./posts.service');
 const chatService = require('./chat.service');
@@ -78,26 +79,58 @@ async function resolveReportTarget(user, type, id) {
   return target;
 }
 
-// --- Contador de pendientes ---
+// --- Reportes sobre el propio administrador (ÚNICA regla) ---
 
-function countPending() {
-  return Report.count({ where: { status: REPORT_STATUS.PENDING } });
+// Condición para el where de una consulta de reportes: oculta POR COMPLETO los reportes sobre admin (los revisan
+// los demás administradores). Se combina con [Op.and]. "Report" es el alias de la tabla en el SQL de Sequelize.
+function excludeOwnReports(admin) {
+  return sequelize.literal(excludeOwnReportsSql(admin.id, '"Report"'));
 }
 
-// Manda el número de pendientes a todos los administradores activos (todas sus pestañas). Nunca lanza.
-async function emitPendingCount(event) {
+// --- Contador de pendientes ---
+
+// Pendientes que admin puede ver (sin los reportes sobre él)
+function countPending(admin) {
+  return Report.count({ where: { status: REPORT_STATUS.PENDING, [Op.and]: [excludeOwnReports(admin)] } });
+}
+
+function findActiveAdmins() {
+  return User.findAll({
+    where: { is_active: true, '$role.name$': ROLES.ADMINISTRADOR },
+    attributes: ['id'],
+    include: [{ model: Role, as: 'role', attributes: [] }],
+  });
+}
+
+// Manda a cada administrador activo SU número de pendientes (cada uno ve un número distinto: no cuenta los reportes
+// sobre él). Son pocos administradores: una consulta por cada uno. exceptId: a ese administrador no se le envía
+// (ej. report:new de un reporte sobre él). Nunca lanza.
+async function emitPendingCount(event, { admins, exceptId = null } = {}) {
   try {
-    const [pending_count, admins] = await Promise.all([
-      countPending(),
-      User.findAll({
-        where: { is_active: true, '$role.name$': ROLES.ADMINISTRADOR },
-        attributes: ['id'],
-        include: [{ model: Role, as: 'role', attributes: [] }],
-      }),
-    ]);
-    admins.forEach((admin) => emitToUser(admin.id, event, { pending_count }));
+    const recipients = (admins ?? (await findActiveAdmins())).filter((admin) => admin.id !== exceptId);
+    await Promise.all(
+      recipients.map(async (admin) => emitToUser(admin.id, event, { pending_count: await countPending(admin) }))
+    );
   } catch (error) {
     console.error(`No se pudo emitir "${event}" a los administradores:`, error);
+  }
+}
+
+// report:new a los administradores, menos al reportado. Si el reporte es sobre el ÚNICO administrador activo, nadie
+// puede revisarlo: se queda pendiente y se avisa en la consola del servidor (el proyecto debe tener al menos dos).
+async function notifyNewReport(report) {
+  try {
+    const admins = await findActiveAdmins();
+    const reviewers = admins.filter((admin) => admin.id !== report.reported_user_id);
+    if (reviewers.length === 0) {
+      console.warn(
+        `Aviso: el reporte ${report.id} es sobre el único administrador activo (usuario ${report.reported_user_id}) ` +
+          'y nadie puede revisarlo. Se queda pendiente hasta que haya otro administrador.'
+      );
+    }
+    await emitPendingCount(REPORT_EVENTS.NEW, { admins, exceptId: report.reported_user_id });
+  } catch (error) {
+    console.error('No se pudo avisar del reporte nuevo:', error);
   }
 }
 
@@ -125,7 +158,7 @@ async function createReport(user, { target_type, target_id, category, details })
     throw error;
   }
 
-  emitPendingCount(REPORT_EVENTS.NEW); // sin await: la respuesta no espera a los avisos
+  notifyNewReport(report); // sin await: la respuesta no espera a los avisos
   return { id: report.id, target_type, target_id, category, details: report.details, status: report.status, created_at: report.createdAt };
 }
 
@@ -145,11 +178,12 @@ const TARGET_EXISTS_SQL = `CASE "Report"."target_type"
   ELSE false
 END`;
 
-const reportAttributes = () => ({
+// same_target_count tampoco cuenta los reportes sobre admin
+const reportAttributes = (admin) => ({
   include: [
     [
       sequelize.literal(
-        '(SELECT COUNT(*)::int FROM reports AS r WHERE r.target_type = "Report"."target_type" AND r.target_id = "Report"."target_id")'
+        `(SELECT COUNT(*)::int FROM reports AS r WHERE r.target_type = "Report"."target_type" AND r.target_id = "Report"."target_id" AND ${excludeOwnReportsSql(admin.id, 'r')})`
       ),
       'same_target_count',
     ],
@@ -205,9 +239,10 @@ function formatReport(report) {
 
 // Paginación por PÁGINA, del más reciente al más antiguo. status (por defecto pending), type y category ya
 // vienen validados por el controller. Dos consultas: COUNT + página (los include son 1 a 1: no duplican filas).
-async function listReports({ status = REPORT_STATUS.PENDING, type, category, page = 1, limit } = {}) {
+// admin no ve los reportes sobre sí mismo.
+async function listReports(admin, { status = REPORT_STATUS.PENDING, type, category, page = 1, limit } = {}) {
   const size = Math.min(limit || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
-  const where = { status };
+  const where = { status, [Op.and]: [excludeOwnReports(admin)] };
   if (type) where.target_type = type;
   if (category) where.category = category;
 
@@ -215,7 +250,7 @@ async function listReports({ status = REPORT_STATUS.PENDING, type, category, pag
     Report.count({ where }),
     Report.findAll({
       where,
-      attributes: reportAttributes(),
+      attributes: reportAttributes(admin),
       include: reportIncludes(),
       order: [['createdAt', 'DESC'], ['id', 'DESC']],
       limit: size,
@@ -226,8 +261,8 @@ async function listReports({ status = REPORT_STATUS.PENDING, type, category, pag
   return { reports: rows.map(formatReport), total, page, total_pages: Math.ceil(total / size) };
 }
 
-async function getFormattedReport(reportId) {
-  const report = await Report.findByPk(reportId, { attributes: reportAttributes(), include: reportIncludes() });
+async function getFormattedReport(admin, reportId) {
+  const report = await Report.findByPk(reportId, { attributes: reportAttributes(admin), include: reportIncludes() });
   return formatReport(report);
 }
 
@@ -268,8 +303,9 @@ async function suspendTarget(admin, report) {
 // Aplica action al reporte y marca como resueltos TODOS los pendientes del mismo contenido
 // (mismo target_type y target_id), con reviewed_by y reviewed_at.
 // → { report (actualizado), resolved_count (cuántos se resolvieron), pending_count }
+// Un reporte sobre el propio admin → 404 (para él no existe).
 async function resolveReport(admin, reportId, action) {
-  const report = await Report.findByPk(reportId);
+  const report = await Report.findOne({ where: { id: reportId, [Op.and]: [excludeOwnReports(admin)] } });
   if (!report) throw new HttpError(404, 'Reporte no encontrado');
   if (report.status !== REPORT_STATUS.PENDING) {
     throw new HttpError(409, 'Este reporte ya fue resuelto');
@@ -291,11 +327,12 @@ async function resolveReport(admin, reportId, action) {
   );
 
   emitPendingCount(REPORT_EVENTS.COUNT);
-  const [formatted, pending_count] = await Promise.all([getFormattedReport(report.id), countPending()]);
+  const [formatted, pending_count] = await Promise.all([getFormattedReport(admin, report.id), countPending(admin)]);
   return { report: formatted, resolved_count, pending_count };
 }
 
 module.exports = {
+  excludeOwnReports,
   resolveReportTarget,
   countPending,
   createReport,

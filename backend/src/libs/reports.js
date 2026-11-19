@@ -54,7 +54,19 @@ const REPORT_EVENTS = Object.freeze({
 
 const MAX_REPORT_DETAILS = 500;
 
+// Un administrador NO ve ni resuelve los reportes sobre sí mismo (podría descartarlos y vería quién lo reportó):
+// los revisan los demás administradores. Condición SQL "este reporte NO es sobre adminId" para usarla dentro de
+// otras consultas (lista, contadores, same_target_count y pending_reports de las estadísticas).
+// alias: referencia SQL de la tabla reports escrita en el código (ej. '"Report"' o 'r').
+// En los services se usa a través de excludeOwnReports (reports.service.js).
+function excludeOwnReportsSql(adminId, alias) {
+  const id = Number(adminId);
+  if (!Number.isInteger(id)) throw new Error(`excludeOwnReportsSql: adminId inválido (${adminId})`);
+  return `(${alias}.reported_user_id IS NULL OR ${alias}.reported_user_id <> ${id})`;
+}
+
 module.exports = {
+  excludeOwnReportsSql,
   REPORT_TARGETS,
   AVAILABLE_REPORT_TARGETS,
   REPORT_CATEGORIES,

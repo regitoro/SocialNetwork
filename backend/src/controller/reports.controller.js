@@ -58,7 +58,7 @@ const createReport = asyncHandler(async (req, res) => {
 const listReports = asyncHandler(async (req, res) => {
   const { query } = req;
   res.json(
-    await reportsService.listReports({
+    await reportsService.listReports(req.user, {
       status: readEnum(query.status, STATUS_VALUES, 'El estado', { optional: true }),
       type: readEnum(query.type, TARGET_VALUES, 'El tipo', { optional: true }),
       category: readEnum(query.category, CATEGORY_VALUES, 'La categoría', { optional: true }),
@@ -70,7 +70,7 @@ const listReports = asyncHandler(async (req, res) => {
 
 // GET /admin/reports/pending-count → { pending_count }
 const getPendingCount = asyncHandler(async (req, res) => {
-  res.json({ pending_count: await reportsService.countPending() });
+  res.json({ pending_count: await reportsService.countPending(req.user) });
 });
 
 // PATCH /admin/reports/:id { action } → { report, resolved_count, pending_count }

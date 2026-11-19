@@ -218,10 +218,36 @@ async function tests() {
   check('el mensaje se borró', (await Message.findByPk(messageId)) === null);
   check('socket: message:deleted al participante', (await msgDeleted)?.message_id === messageId);
 
-  // Suspender: un administrador no puede suspenderse a sí mismo desde un reporte
+  // --- Reportes sobre un administrador: él no los ve ni los resuelve; los revisan los demás ---
+  // X = admin2 (el reportado), Y = admin (otro administrador)
+  const xPost = await call('POST', '/posts', admin2.token, { content: 'Post del administrador X' });
+  const xSocket = await connect(admin2);
+  const ySocket = await connect(admin);
+  const [xBefore, yBefore] = await Promise.all([pendingCount(admin2), pendingCount(admin)]);
+  const xNew = nextEvent(xSocket, REPORT_EVENTS.NEW, 800);
+  const yNew = nextEvent(ySocket, REPORT_EVENTS.NEW);
+  const aboutX = await report(beto, REPORT_TARGETS.POST, xPost.data.post.id);
+  const aboutXId = aboutX.data.report.id
+  check('reportar un post del administrador X → 201', aboutX.status === 201);
+  check(`X no recibe ${REPORT_EVENTS.NEW}`, (await xNew) === null);
+  check(`Y recibe ${REPORT_EVENTS.NEW} con su contador`, (await yNew)?.pending_count === yBefore + 1);
+  check('X no lo cuenta en pending-count', (await pendingCount(admin2)) === xBefore);
+  check('X no lo cuenta en pending_reports de /admin/stats', (await call('GET', '/admin/stats', admin2.token)).data.pending_reports === xBefore);
+  check('X no lo ve en la lista', !(await findInList(admin2, aboutXId)));
+  check('Y lo ve en la lista', Boolean(await findInList(admin, aboutXId)));
+  check('Y lo cuenta en pending-count', (await pendingCount(admin)) === yBefore + 1);
+  const xResolve = await resolve(admin2, aboutXId, REPORT_ACTIONS.DISMISS);
+  check('X intenta resolverlo → 404 y sigue pendiente', xResolve.status === 404 && (await Report.findByPk(aboutXId)).status === REPORT_STATUS.PENDING);
+  const xCount = nextEvent(xSocket, REPORT_EVENTS.COUNT);
+  const yResolve = await resolve(admin, aboutXId, REPORT_ACTIONS.DISMISS);
+  check('Y lo resuelve → 200', yResolve.status === 200 && yResolve.data.report.status === REPORT_STATUS.DISMISSED);
+  check(`X recibe ${REPORT_EVENTS.COUNT} con SU número (sin cambios)`, (await xCount)?.pending_count === xBefore);
+
+  // Un reporte de USUARIO sobre un administrador: él tampoco lo ve, así que no puede usarlo para suspenderse (404).
+  // Lo revisa otro administrador.
   const adminReport = await report(beto, REPORT_TARGETS.USER, admin2.user.id, REPORT_CATEGORIES.OTHER);
   const selfSuspend = await resolve(admin2, adminReport.data.report.id, REPORT_ACTIONS.SUSPEND_USER);
-  check('suspend_user sobre ti mismo → 400 y el reporte sigue pendiente', selfSuspend.status === 400 && (await Report.findByPk(adminReport.data.report.id)).status === REPORT_STATUS.PENDING, selfSuspend.data?.message);
+  check('suspend_user sobre ti mismo → 404 (no ves ese reporte) y sigue pendiente', selfSuspend.status === 404 && (await Report.findByPk(adminReport.data.report.id)).status === REPORT_STATUS.PENDING, selfSuspend.data?.message);
   check('review → revisado sin más acciones', (await resolve(admin, adminReport.data.report.id, REPORT_ACTIONS.REVIEW)).data.report.status === REPORT_STATUS.REVIEWED);
   check('admin2 sigue activo', (await User.findByPk(admin2.user.id)).is_active === true);
 
