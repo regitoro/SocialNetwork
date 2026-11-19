@@ -5,9 +5,10 @@ dotenv.config({ quiet: true });
 
 const bcrypt = require('bcryptjs');
 const sequelize = require('./sequelize');
-const { Role, User, Profile, Level } = require('../models');
+const { Role, User, Profile, Level, CalendarCategory } = require('../models');
 const { ROLES } = require('./roles');
 const { LEVELS } = require('./levels');
+const { DEFAULT_CATEGORIES } = require('./calendar');
 
 // Orden exacto: Alumno debe quedar con id 1 (default de users.role_id)
 const ROLE_ORDER = [ROLES.ALUMNO, ROLES.DOCENTE, ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR];
@@ -31,6 +32,7 @@ async function seedCatalog(Model, names, label) {
   return records;
 }
 
+// Devuelve el administrador (el que ya existía o el que se creó)
 async function seedAdmin(adminRole) {
   const { ADMIN_EMAIL, ADMIN_USERNAME, ADMIN_PASSWORD } = process.env;
   if (!ADMIN_EMAIL || !ADMIN_USERNAME || !ADMIN_PASSWORD) {
@@ -41,11 +43,11 @@ async function seedAdmin(adminRole) {
   const existing = await User.findOne({ where: { email } });
   if (existing) {
     console.log(`  Administrador ${email} ya existía`);
-    return;
+    return existing;
   }
 
-  await sequelize.transaction(async (transaction) => {
-    const admin = await User.create(
+  const admin = await sequelize.transaction(async (transaction) => {
+    const created = await User.create(
       {
         username: ADMIN_USERNAME.trim(),
         email,
@@ -54,9 +56,22 @@ async function seedAdmin(adminRole) {
       },
       { transaction }
     );
-    await Profile.create({ user_id: admin.id }, { transaction });
+    await Profile.create({ user_id: created.id }, { transaction });
+    return created;
   });
   console.log(`  Administrador ${email} creado`);
+  return admin;
+}
+
+// Categorías iniciales del calendario (por nombre: si ya existe, no se toca). created_by = el administrador del seed.
+async function seedCalendarCategories(admin) {
+  for (const { name, color } of DEFAULT_CATEGORIES) {
+    const [, created] = await CalendarCategory.findOrCreate({
+      where: { name },
+      defaults: { color, created_by: admin.id },
+    });
+    console.log(`  Categoría del calendario ${name} ${created ? 'creada' : 'ya existía'}`);
+  }
 }
 
 // Siembra todo, en orden. No abre ni cierra la conexión: eso lo hace quien la llama.
@@ -64,8 +79,9 @@ async function runSeed() {
   console.log('Sembrando datos...');
   const roles = await seedCatalog(Role, ROLE_ORDER, 'Rol');
   await seedCatalog(Level, LEVEL_ORDER, 'Nivel');
-  await seedAdmin(roles[ROLES.ADMINISTRADOR]);
-  // TODO: categorías del marketplace y del calendario cuando existan esos módulos
+  const admin = await seedAdmin(roles[ROLES.ADMINISTRADOR]);
+  await seedCalendarCategories(admin);
+  // TODO: categorías del marketplace cuando exista ese módulo
   console.log('Seed terminado.');
 }
 

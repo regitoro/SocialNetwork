@@ -8,7 +8,7 @@ export const NOTIFICATION_TYPES = Object.freeze({
   GROUP_INVITE: 'group_invite', // reference_id = id del grupo (preview = su nombre)
   MARKETPLACE_LIKE: 'marketplace_like',
   MARKETPLACE_COMMENT: 'marketplace_comment',
-  EVENT: 'event',
+  EVENT: 'event', // reference_id = id del evento de grupo (preview = { title, group, date })
   NOTICE: 'notice', // reference_id = id de la noticia (preview = su título)
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (preview = su nombre)
   GROUP_JOIN_ACCEPTED: 'group_join_accepted', // reference_id = id del grupo (preview = su nombre)

@@ -12,6 +12,7 @@ import {
 import { ROLES } from './roles.js'
 import { profilePath } from './users.js'
 import { GROUPS_PATH } from './groups.js'
+import { CALENDAR_PATH } from './calendar.js'
 
 // Contadores que puede llevar una opción del menú (va antes de NAV_ITEMS, que la usa; el Sidebar sabe de dónde sale cada uno)
 export const NAV_BADGES = Object.freeze({
@@ -34,7 +35,7 @@ export const NAV_ITEMS = [
   { label: 'Feed', path: '/feed', icon: House },
   { label: 'Noticias', path: '/noticias', icon: Newspaper },
   { label: 'Marketplace', path: '/marketplace', icon: ShoppingBag },
-  { label: 'Calendario', path: '/calendario', icon: CalendarDays },
+  { label: 'Calendario', path: CALENDAR_PATH, icon: CalendarDays },
   { label: 'Equipos', path: GROUPS_PATH, icon: UsersRound, badge: NAV_BADGES.GROUPS },
   { label: 'Mensajes', path: '/chat', icon: MessageCircle, badge: NAV_BADGES.CHAT },
   { label: 'Amigos', path: '/amigos', icon: Handshake, badge: NAV_BADGES.FRIEND_REQUESTS },

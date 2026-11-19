@@ -25,6 +25,7 @@ import { useSocket } from '../context/SocketContext.jsx'
 import { useFeed } from '../hooks/useFeed.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import ChatWindow from '../components/chat/ChatWindow.jsx'
+import GroupCalendar from '../components/calendar/GroupCalendar.jsx'
 import CreateGroupModal from '../components/groups/CreateGroupModal.jsx'
 import { GroupPrivacyBadge, GroupTypeBadge } from '../components/groups/GroupBadges.jsx'
 import GroupJoinButton from '../components/groups/GroupJoinButton.jsx'
@@ -311,14 +312,7 @@ function GroupContent({ group, permissions, moderatorOnly, onMembersChange }) {
         <GroupMembers groupId={group.id} permissions={permissions} onMembersChange={onMembersChange} />
       )}
 
-      {tab === TAB_IDS.CALENDAR && (
-        // TODO: eventos del grupo (paso Calendario). Los crean quienes tengan permissions.can_create_events.
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
-          <CalendarDays className="size-10 text-gray-400" aria-hidden="true" />
-          <p className="mt-3 font-semibold text-gray-900">Próximamente</p>
-          <p className="mt-1 text-sm text-gray-500">Aquí aparecerán los eventos del grupo.</p>
-        </div>
-      )}
+      {tab === TAB_IDS.CALENDAR && <GroupCalendar groupId={group.id} permissions={permissions} />}
     </>
   )
 }

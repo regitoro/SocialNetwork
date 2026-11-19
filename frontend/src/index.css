@@ -11,3 +11,41 @@
   --color-primary-light: #e8eefa; /* fondos suaves (enlace activo del menú) */
   --color-accent: #c9a227;        /* detalles (logo, insignias) */
 }
+
+/*
+  FullCalendar (components/calendar/CalendarView.jsx): botones con los colores de la institución,
+  tareas completadas tachadas y una barra de herramientas que no se desborda en celular.
+*/
+.fc {
+  --fc-button-bg-color: var(--color-primary);
+  --fc-button-border-color: var(--color-primary);
+  --fc-button-hover-bg-color: var(--color-primary-dark);
+  --fc-button-hover-border-color: var(--color-primary-dark);
+  --fc-button-active-bg-color: var(--color-primary-dark);
+  --fc-button-active-border-color: var(--color-primary-dark);
+  --fc-today-bg-color: var(--color-primary-light);
+  font-size: 0.875rem;
+}
+.fc .fc-event {
+  cursor: pointer;
+}
+.fc .fc-task-done .fc-event-title,
+.fc .fc-task-done.fc-list-event .fc-list-event-title {
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+.fc .fc-toolbar-title {
+  font-size: 1.125rem;
+  text-transform: capitalize;
+}
+@media (max-width: 640px) {
+  .fc .fc-toolbar {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .fc .fc-toolbar-chunk:nth-child(2) {
+    order: -1;
+    width: 100%;
+    text-align: center;
+  }
+}

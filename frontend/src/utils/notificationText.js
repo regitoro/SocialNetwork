@@ -1,4 +1,5 @@
 import { NOTIFICATION_TYPES, NOTIFICATIONS_PATH } from '../constants/notifications.js'
+import { calendarPath } from '../constants/calendar.js'
 import { groupPath } from '../constants/groups.js'
 import { noticePath } from '../constants/notices.js'
 import { postPath } from '../constants/posts.js'
@@ -54,8 +55,17 @@ export function getNotificationInfo(notification) {
       const text = `Tu solicitud para unirte a ${groupName(notification)} fue aceptada`
       return { text, link: groupPath(referenceId), parts: { before: text, name: null, after: '' }, actorLink }
     }
+    case NOTIFICATION_TYPES.EVENT: {
+      // preview = { title, group, date } del evento (null si ya se borró)
+      const event = notification.preview
+      return build(
+        '',
+        event ? ` programó ${event.title} en ${event.group}` : ' programó un evento en un grupo',
+        calendarPath(event?.date),
+      )
+    }
     default: {
-      // TODO: textos de los tipos que todavía no se usan (mensajes, marketplace, eventos)
+      // TODO: textos de los tipos que todavía no se usan (mensajes, marketplace)
       const text = 'Tienes una notificación nueva'
       return { text, link: NOTIFICATIONS_PATH, parts: { before: text, name: null, after: '' }, actorLink: null }
     }

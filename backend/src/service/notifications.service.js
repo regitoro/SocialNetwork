@@ -25,9 +25,11 @@ const actorInclude = () => ({
 // consulta (subconsulta por fila, sin una consulta extra por notificación):
 // - notice → título de la noticia
 // - group_invite, group_join_request, group_join_accepted → nombre del grupo
+// - event → { title, group, date } del evento (JSON como texto; formatNotification lo convierte en objeto)
 // Los demás tipos → null. "Notification" es el alias de la tabla en el SQL que genera Sequelize.
 function previewAttribute() {
   const noticeType = sequelize.escape(NOTIFICATION_TYPES.NOTICE);
+  const eventType = sequelize.escape(NOTIFICATION_TYPES.EVENT);
   const groupTypes = GROUP_NOTIFICATION_TYPES.map((type) => sequelize.escape(type)).join(', ');
   return [
     sequelize.literal(
@@ -36,6 +38,10 @@ function previewAttribute() {
           THEN (SELECT nt.title FROM notices AS nt WHERE nt.id = "Notification"."reference_id")
         WHEN "Notification"."type" IN (${groupTypes})
           THEN (SELECT ug.name FROM user_groups AS ug WHERE ug.id = "Notification"."reference_id")
+        WHEN "Notification"."type" = ${eventType}
+          THEN (SELECT json_build_object('title', se.title, 'group', eg.name, 'date', se.event_date)::text
+                FROM school_events AS se LEFT JOIN user_groups AS eg ON eg.id = se.group_id
+                WHERE se.id = "Notification"."reference_id")
       END)`
     ),
     'preview',
@@ -45,6 +51,19 @@ function previewAttribute() {
 // Opciones de consulta comunes: actor (con avatar) + preview
 const withDetails = () => ({ attributes: { include: [previewAttribute()] }, include: [actorInclude()] });
 
+// preview de la consulta: texto, o un objeto en los tipos que lo guardan como JSON (event)
+function parsePreview(n) {
+  const preview = n.get('preview') ?? null;
+  if (preview && n.type === NOTIFICATION_TYPES.EVENT) {
+    try {
+      return JSON.parse(preview);
+    } catch {
+      return null;
+    }
+  }
+  return preview;
+}
+
 // Formato único de respuesta (requiere el actor y el preview cargados con withDetails)
 function formatNotification(n) {
   return {
@@ -53,7 +72,7 @@ function formatNotification(n) {
     reference_id: n.reference_id,
     is_read: n.is_read,
     created_at: n.createdAt,
-    preview: n.get('preview') ?? null,
+    preview: parsePreview(n),
     actor: n.actor
       ? { id: n.actor.id, username: n.actor.username, avatar_url: mediaService.getAvatarUrl(n.actor.profile) }
       : null,

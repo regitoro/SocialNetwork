@@ -11,7 +11,7 @@ const NOTIFICATION_TYPES = Object.freeze({
   GROUP_INVITE: 'group_invite', // reference_id = id del grupo (un admin te agregó directamente)
   MARKETPLACE_LIKE: 'marketplace_like', // TODO: marketplace
   MARKETPLACE_COMMENT: 'marketplace_comment', // TODO: marketplace
-  EVENT: 'event', // TODO: calendario
+  EVENT: 'event', // reference_id = id del evento de grupo (a los miembros del grupo al crearlo)
   NOTICE: 'notice', // reference_id = id de la noticia (solo las de prioridad alta, a todos los activos)
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (a sus admins; actor = quien pide entrar)
   GROUP_JOIN_ACCEPTED: 'group_join_accepted', // reference_id = id del grupo (a quien aceptaron)

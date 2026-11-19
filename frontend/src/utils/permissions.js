@@ -1,5 +1,6 @@
 import { ROLES } from '../constants/roles.js'
 import { NOTICE_PUBLISHER_ROLES } from '../constants/notices.js'
+import { CATEGORY_MANAGER_ROLES, SCHOOL_EVENT_CREATOR_ROLES } from '../constants/calendar.js'
 
 // Las mismas reglas que aplica el backend (service/posts.service.js y assertCanManageNotice en libs/notices.js).
 // Aquí solo sirven para mostrar u ocultar botones: quien realmente valida es el backend.
@@ -36,4 +37,15 @@ export function canManageNotice(user, notice) {
 // Eliminar un comentario: su autor, el autor del post o un Administrador
 export function canDeleteComment(user, comment, post) {
   return isAuthor(user, comment) || isAuthor(user, post) || isAdmin(user)
+}
+
+// Crear eventos escolares (globales): Administrativo y Administrador. Los de grupo dependen de
+// permissions.can_create_events del grupo; editar o borrar cada evento lo dice su can_edit (lo calcula el backend).
+export function canCreateSchoolEvent(user) {
+  return SCHOOL_EVENT_CREATOR_ROLES.includes(user.role)
+}
+
+// Crear, editar y borrar categorías del calendario: Administrativo y Administrador
+export function canManageCategories(user) {
+  return CATEGORY_MANAGER_ROLES.includes(user.role)
 }

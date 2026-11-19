@@ -18,6 +18,7 @@ Módulos: Feed, Perfil, Amistades, Notificaciones y Chat en tiempo real, Equipos
 | Tiempo real | Socket.IO (`libs/socket.js` en el backend, `socket.io-client` en el frontend; misma conexión y puerto que la API) |
 | Frontend (`frontend/`) | React + Vite + React Router + Axios + Tailwind CSS (`@tailwindcss/vite`) |
 | Iconos | `lucide-react` |
+| Calendario | FullCalendar 6.1 (`@fullcalendar/react`, `core`, `daygrid`, `list`, `interaction`; todos en la misma versión) |
 | Linter | oxlint (`npm run lint` en `frontend/`, configuración en `.oxlintrc.json`) |
 | Despliegue previsto | Frontend en Vercel, backend en Railway o Render, imágenes en Cloudinary, PostgreSQL en la nube |
 
@@ -151,11 +152,15 @@ Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección 
 | Borrar el grupo | Solo el admin principal | Solo el admin principal | Solo el admin principal | ✅ En cualquier grupo |
 | Expulsar al admin principal | ❌ | ❌ | ❌ | ❌ |
 | Salir del grupo | ✅ (menos el admin principal) | ✅ (menos el admin principal) | ✅ (menos el admin principal) | ✅ (menos el admin principal) |
-| **Calendario** ⏳ | | | | |
-| Crear evento **global** (`group_id = null`) | ❌ | ❌ | ✅ | ✅ |
-| Agregar un evento global a su calendario (`user_calendar`) | ✅ | ✅ | ✅ | ✅ |
-| Crear evento **de grupo** (`group_id` con valor; Trabajo o Clase) | ❌ (aunque sea admin del grupo) | Si es admin de ese grupo | Si es admin de ese grupo | ✅ En cualquier grupo |
+| **Calendario** | | | | |
+| Ver eventos escolares (globales) | ✅ | ✅ | ✅ | ✅ |
+| Crear evento **escolar** (`group_id = null`) | ❌ | ❌ | ✅ | ✅ |
+| Editar o borrar un evento escolar | ❌ | ❌ | Solo los suyos | Cualquiera |
+| Agregar un evento escolar a su calendario (`user_calendar`) | ✅ | ✅ | ✅ | ✅ |
+| Crear, editar o borrar eventos **de grupo** (`group_id` con valor; Trabajo o Clase) | ❌ (aunque sea admin del grupo) | Si es admin de ese grupo | Si es admin de ese grupo | ✅ En cualquier grupo |
 | Ver eventos de grupo | Automático si es miembro activo | Automático si es miembro activo | Automático si es miembro activo | Automático si es miembro activo; en otros grupos, como moderador |
+| Tareas personales | Solo las suyas | Solo las suyas | Solo las suyas | Solo las suyas |
+| Crear, editar o borrar categorías | ❌ | ❌ | ✅ | ✅ |
 
 "Admin principal" = el creador del grupo (`user_groups.created_by`).
 
@@ -207,14 +212,81 @@ Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección 
 - Publicaciones: reutilizan `posts.service` (`getPosts` y `createPost` con `groupId`; el nivel se ignora y se guarda `Amigos`; `formatPost` agrega `group: { id, name }` e `is_official: false`; en todos los posts, `can_interact`: `false` si quien lo ve no puede dar like ni comentar, calculado en la misma consulta). `buildVisibilityFilter`, `canView`, `getViewablePost`, `getViewableComment`, `getPost`, `toggleLike`, `getComments` y `addComment` reciben el **usuario completo** (por su rol). Borrar un grupo borra sus posts, mensajes y miembros en cascada, sus avisos y luego las imágenes con `deleteImagesIfUnused`.
 - Chat del grupo: comparte con el privado `readMessageContent`, `readClientId` y `formatChatMessage` (`libs/chat.js`). Eventos: `group:message:new` `{ message, group_id, client_id }` a la sala `group:<id>`, `group:message:deleted` `{ group_id, message_id }`, `group:unread-count` `{ unread_count }` (grupos con mensajes sin leer; un solo `SQL` para todos los miembros con `countUnreadGroups`) y `group:removed` `{ group_id, group_name, reason }` (`removed`, `left` o `deleted`). Los mensajes no crean notificaciones. Al conectarse, cada socket entra a las salas de sus grupos (`libs/socket.js`, una consulta); al entrar o salir se usan `addUserToRoom` / `removeUserFromRoom`.
 
-### Calendario (decisiones de diseño, pendientes de implementar)
-- `permissions.can_create_events` ya existe (lo calcula `getGroupPermissions`) y hay un `TODO` en `groups.router.js` y en la pestaña "Calendario" del grupo.
+### Calendario
+Tablas (sintaxis dbdiagram.io), tal como están en los modelos:
+```
+Table calendar_categories {
+  id int [pk, increment]
+  name varchar(100) [unique, not null]
+  color varchar(7) [not null, default: '#3B82F6']   // #RRGGBB
+  created_by int [not null]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table school_events {
+  id int [pk, increment]
+  title varchar(200) [not null]
+  description text [null]
+  event_date date [not null]
+  end_date date [null]          // para eventos de varios días; si existe, >= event_date
+  event_time time [null]        // null = todo el día
+  location varchar(200) [null]
+  category_id int [null]
+  group_id int [null]           // null = evento escolar global; con valor = evento del grupo
+  created_by int [not null]
+  created_at timestamp
+  updated_at timestamp
+  indexes { event_date  group_id }
+}
+
+// Regla (validar en el service): si event_id es null es una tarea personal y title y event_date son obligatorios
+Table user_calendar {
+  id int [pk, increment]
+  user_id int [not null]
+  event_id int [null]           // con valor = evento escolar agregado; null = tarea personal
+  title varchar(200) [null]
+  event_date date [null]
+  is_completed boolean [not null, default: false]
+  created_at timestamp
+  updated_at timestamp
+  indexes {
+    (user_id, event_id) [unique]   // PostgreSQL permite varios null, así que las tareas no chocan
+    (user_id, event_date)
+  }
+}
+
+Ref: calendar_categories.created_by > users.id [delete: restrict]
+Ref: school_events.category_id > calendar_categories.id [delete: set null]
+Ref: school_events.group_id > user_groups.id [delete: cascade]
+Ref: school_events.created_by > users.id [delete: restrict]
+Ref: user_calendar.user_id > users.id [delete: cascade]
+Ref: user_calendar.event_id > school_events.id [delete: cascade]
+```
+
+**Fechas (regla obligatoria):** `event_date` y `end_date` son `DATEONLY` y se manejan **como texto `YYYY-MM-DD`** en todo el backend y el frontend; **nunca** se convierten con `new Date()` (un evento del 25 aparecería el 24 por la zona horaria). `event_time` se devuelve como `HH:MM` (null = todo el día). "Hoy" se calcula con `America/Mexico_City` en una sola función: `today()` de `libs/calendar.js` (y su equivalente en `frontend/src/utils/`). `libs/calendar.js` también tiene `isValidDate`, `addDays` y `daysBetween` (cuentas en UTC que devuelven texto).
+
+**Reglas**
 - `school_events` tiene una columna nueva `group_id` (nullable, FK a `user_groups.id` con `ON DELETE CASCADE`).
 - `group_id = null` → evento **global**: solo lo crean `Administrativo` y `Administrador`; cada usuario decide si lo agrega a su calendario (fila en `user_calendar`).
 - `group_id` con valor → evento **de grupo**, en **cualquier tipo de grupo** (Trabajo o Clase). La restricción está en el rol de la persona, no en el tipo de grupo:
   - Lo crean los admins del grupo cuyo rol en la plataforma sea `Docente` o `Administrativo`, y el `Administrador` de la plataforma en cualquier grupo.
   - Un `Alumno` nunca crea eventos, aunque sea admin del grupo.
   - Aparece **automáticamente** en el calendario de todos los miembros activos del grupo, sin fila en `user_calendar`.
+  - Lo crean, editan y borran quienes tengan `can_create_events` en ese grupo (de `getGroupPermissions`, sin duplicar la regla). Lo ven quienes tengan `can_view_content` (miembros activos y el `Administrador` como moderador).
+  - Al **crearlo** se avisa a los miembros activos (menos al creador) con `notifyMany`, tipo `event`, `reference_id` = id del evento y `preview` = `{ title, group, date }` (objeto). Borrar el evento (o el grupo) borra sus notificaciones. Los eventos escolares **no** notifican.
+- Eventos escolares: los crean `Administrativo` y `Administrador`; los editan o borran su creador o un `Administrador`. Solo se pueden **agregar** a mi calendario eventos escolares (los de grupo → 400; dos veces → 409).
+- Tareas personales (`user_calendar` con `event_id = null`): solo las ve y modifica su dueño (las de otro → 404).
+- Categorías: las administran `Administrativo` y `Administrador` (`CATEGORY_MANAGER_ROLES`); color `#RRGGBB` (se guarda en mayúsculas); nombre repetido → 409. Borrar una categoría deja sus eventos sin categoría.
+- Las reglas viven en `canManageEvent`, `assertCanManageEvent` y `assertCanViewEvent` (`calendar.service.js`). En las listas, `can_edit` se calcula con las membresías del usuario cargadas en una consulta y `getGroupPermissions` (sin consultas por evento).
+- Constantes en `libs/calendar.js`: `EVENT_KINDS` (`school`, `group`, `task`), `TASK_COLOR`, `GROUP_EVENT_COLOR`, `DEFAULT_CATEGORY_COLOR`, `DEFAULT_CATEGORIES` (las siembra el seed con el administrador del seed como `created_by`: Académico, Exámenes, Cultural, Deportivo, Administrativo y Otro), `SCHOOL_EVENT_CREATOR_ROLES`, `CATEGORY_MANAGER_ROLES`, límites (título 3 a 200, lugar 200, descripción 5000, nombre de categoría 100) y `MAX_RANGE_DAYS` (93).
+- Endpoints (`/calendar`, todos con `authenticate`):
+  - `GET /?from=&to=` (rango obligatorio, máximo 93 días): calendario personal = eventos escolares agregados + eventos de mis grupos activos + mis tareas. Cada elemento: `{ id, kind, title, date, end_date, time, location, color, is_completed, group, category, can_edit }` (los ids se repiten entre tipos: la llave es `kind` + `id`). Un evento de varios días aparece si cualquier parte cae en el rango. Tres consultas en total.
+  - `GET /upcoming?days=7` (máximo 31): desde hoy, sin tareas completadas, ordenado.
+  - `GET /events?from=&to=&category_id=&group_id=`: sin `group_id`, todos los eventos escolares con `added`; con `group_id`, los del grupo (404 si no puede verlos). Sin `from` ni `to`: desde hoy y los siguientes 93 días.
+  - `GET|PATCH|DELETE /events/:id` (detalle con `description` y `creator`; `PATCH` con `group_id` → 400), `POST /events`, `POST|DELETE /events/:id/add`.
+  - `POST /tasks`, `PATCH /tasks/:id` (`title`, `event_date`, `is_completed`), `DELETE /tasks/:id`.
+  - `GET|POST /categories`, `PATCH|DELETE /categories/:id`.
 - Por eso Grupos va **antes** que Calendario: los eventos de grupo dependen de los grupos.
 
 ### Niveles de publicación
@@ -354,21 +426,24 @@ Ref: reports.reviewed_by > users.id [delete: set null]
   - Backend: dominio `groups` (modelos `user_group`, `group_member` y `group_message`, `libs/groups.js`, service, controller y `groups.router.js` en `/groups`). Las publicaciones de grupo se manejan en `posts.service` / `posts.controller` (`getGroupPosts`, `createGroupPost`) y los reportes de `group_message` en `reports.service` (`findMemberMessage`, `deleteGroupMessage`). FK de `posts.group_id` (requirió `npm run db:reset`).
   - Frontend: `api/groups.js`, `constants/groups.js`, `GroupsContext` (contador del menú con `NAV_BADGES.GROUPS` y aviso "Ya no eres miembro de ..." con `group:removed`; `expectRemoval` evita el aviso cuando tú sales o lo borras), páginas `Groups` (`/equipos`, reemplaza la página vacía `Teams`; pestañas "Mis grupos" y "Descubrir", buscador y filtro por tipo) y `GroupPage` (`/equipos/:id`; encabezado, aviso de moderador, pestañas Publicaciones, Chat, Miembros y Calendario "Próximamente"), y componentes `groups/GroupCard`, `groups/GroupBadges`, `groups/GroupJoinButton`, `groups/CreateGroupModal` (crear y editar) y `groups/GroupMembers`.
   - Generalizados: `useFeed(fetchPage, { create })`, `PostComposer` (`showLevel`, `placeholder`), `PostCard` (`showGroup`, `canModerate`; "en {grupo}" junto al autor; con `post.can_interact === false` deshabilita el like y los comentarios en cualquier página), `PostList` (`cardProps`), `CommentSection` (`readOnly`), `useChatMessages(kind, chatId)` y `ChatWindow` (`kind` = `CHAT_KINDS.PRIVATE | GROUP`; en grupo, avatar y nombre del remitente en `MessageBubble`), `UserSearch` (`onSelect`, `placeholder`) y `DropdownMenu` (`icon`).
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` (con `test-helpers.js`; los seis últimos usan `socket.io-client`).
+- Calendario: calendario personal (eventos escolares agregados, eventos de mis grupos y tareas), eventos escolares con categorías de colores, eventos de grupo con notificación a los miembros, tareas personales y administración de categorías.
+  - Backend: dominio `calendar` (modelos `calendar_category`, `school_event` y `user_calendar`, `libs/calendar.js`, service, controller y `calendar.router.js` en `/calendar`). El seed crea las categorías iniciales. El tipo de notificación `event` lleva `preview` = `{ title, group, date }`.
+  - Frontend: `api/calendar.js`, `constants/calendar.js`, `utils/calendarDates.js` (`today()` con `America/Mexico_City`, `addDays`, `formatDateLabel`, `formatItemWhen`; fechas siempre como texto), página `Calendar` (`/calendario?tab=&date=`, reemplaza la página vacía; pestañas "Mi calendario" con filtros guardados en `localStorage`, leyenda y "Próximos 7 días", "Eventos escolares" y "Categorías"), y componentes `calendar/CalendarView` (FullCalendar en español, semana en lunes, mes en escritorio y lista en celular, pide solo el rango visible; el `end` de los eventos de varios días se manda un día después porque es exclusivo), `calendar/EventDetailModal`, `calendar/EventFormModal` (escolar y de grupo), `calendar/TaskFormModal`, `calendar/UpcomingList`, `calendar/SchoolEventsTab`, `calendar/CategoriesTab`, `calendar/GroupCalendar` (pestaña "Calendario" de `GroupPage`) y `calendar/UpcomingEvents` ("Próximos eventos" en el Feed). Estilos de FullCalendar en `index.css`; `MainLayout` da más ancho a `/calendario`. Notificación `event`: "{actor} programó {título} en {grupo}" → `/calendario?date=…`.
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` (con `test-helpers.js`; los siete últimos usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
 Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mientras tanto se sigue con `sync()` y `npm run db:reset`.
 1. ~~Noticias~~ ✅
 2. ~~Grupos / Equipos~~ ✅
-3. **Calendario** (eventos globales, eventos de grupo y tareas personales) ← siguiente
-4. Marketplace (solo lo esencial)
+3. ~~Calendario~~ ✅
+4. **Marketplace** (solo lo esencial) ← siguiente
 5. **28 de noviembre:** migraciones y despliegue (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
 6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña, P3, solo si sobra tiempo)
 
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
-- TODOs en el código: `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`; reportes de `marketplace_post` y `marketplace_comment` en `resolveReportTarget` (y en `constants/reports.js`); eventos del grupo (`groups.router.js` y la pestaña "Calendario" de `GroupPage`).
+- TODOs en el código: `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`; reportes de `marketplace_post` y `marketplace_comment` en `resolveReportTarget` (y en `constants/reports.js`); categorías del marketplace en el seed.
 - El índice único de `reports` impide volver a reportar lo mismo aunque el reporte anterior ya se haya resuelto (por ejemplo, a un usuario que reincide).
 - Borrar un mensaje desde un reporte no cambia `updated_at` de la conversación (la bandeja no se reordena).
 - La lista de reportes no se recarga sola con `report:new`: el botón "Actualizar" cambia a "Hay reportes nuevos · Mostrar" (solo con el filtro de pendientes y sin otros filtros).
@@ -383,6 +458,10 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - El aviso destacado del Feed no se actualiza en tiempo real: aparece al volver a entrar al Feed.
 - Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`).
 - No se puede borrar un usuario que creó grupos (`user_groups.created_by` es `RESTRICT`); `test-groups.js` borra antes sus grupos.
+- Tampoco uno que creó eventos o categorías del calendario (`created_by` es `RESTRICT`); `test-calendar.js` los borra antes.
+- FullCalendar hizo crecer el bundle del frontend (~850 kB sin comprimir): se podría cargar `/calendario` con `React.lazy` antes de desplegar.
+- El calendario no se actualiza en tiempo real: un evento de grupo nuevo aparece al volver a cargar el calendario (sí llega la notificación).
+- Un evento de varios días con hora se pinta como barra de todo el día; la hora se ve en el detalle.
 - Los permisos de un grupo no se actualizan en tiempo real (ej. si te nombran admin): se ven al volver a entrar al grupo.
 - La lista de miembros de un grupo no tiene paginación (pensada para grupos de pocas decenas).
 - El aviso de `group:removed` usa la misma esquina que los otros avisos flotantes.
@@ -447,11 +526,11 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - ✅ [P2] Todos los usuarios pueden leerlas; las de prioridad alta se destacan.
 
 ## 8. Calendario
-- [P2] Eventos escolares globales con fecha, hora, lugar y categoría con color (los crean Administrador y Administrativo).
-- [P2] Tareas personales privadas de cada usuario, que se pueden marcar como completadas.
-- [P2] Agregar un evento escolar al calendario propio.
-- [P2] Eventos de grupo, en grupos de Trabajo o de Clase (los crea un admin del grupo con rol Docente o Administrativo, o un Administrador); aparecen automáticamente en el calendario de los miembros activos.
-- [P3] Vista mensual con FullCalendar.
+- ✅ [P2] Eventos escolares globales con fecha, hora, lugar y categoría con color (los crean Administrador y Administrativo).
+- ✅ [P2] Tareas personales privadas de cada usuario, que se pueden marcar como completadas.
+- ✅ [P2] Agregar un evento escolar al calendario propio.
+- ✅ [P2] Eventos de grupo, en grupos de Trabajo o de Clase (los crea un admin del grupo con rol Docente o Administrativo, o un Administrador); aparecen automáticamente en el calendario de los miembros activos.
+- ✅ [P3] Vista mensual con FullCalendar.
 
 ## 9. Marketplace
 - [P2] Publicar productos con título, descripción, precio, categoría y hasta 4 imágenes.

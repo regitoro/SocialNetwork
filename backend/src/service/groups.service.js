@@ -1,6 +1,6 @@
 const { Op, QueryTypes } = require('sequelize');
 const sequelize = require('../libs/sequelize');
-const { UserGroup, GroupMember, GroupMessage, User, Post, PostImage } = require('../models');
+const { UserGroup, GroupMember, GroupMessage, User, Post, PostImage, SchoolEvent } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { ROLES } = require('../libs/roles');
 const {
@@ -28,7 +28,7 @@ const usersService = () => require('./users.service');
 // Grupos (equipos) de Trabajo o de Clase. TODAS las reglas de permisos salen de getGroupPermissions (y de
 // canRemoveMember para expulsar o rechazar). Las reglas están explicadas en CLAUDE.md ("Permisos por rol" y
 // "Grupos / Equipos").
-// TODO: eventos del grupo (paso Calendario) → usarán permissions.can_create_events
+// Eventos del grupo: calendar.service usa permissions.can_create_events y can_view_content.
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
@@ -380,9 +380,9 @@ async function approveAllPending(actor, group, transaction) {
   runAfterCommit(transaction, () => userIds.forEach((id) => addUserToRoom(id, groupRoom(group.id))));
 }
 
-// Borra el grupo: en cascada sus miembros, mensajes y publicaciones (con sus likes, comentarios y post_images).
-// Las notificaciones no tienen FK (reference_id): se quitan a mano las del grupo y las de likes y comentarios de
-// sus publicaciones. Después se limpian las imágenes que ya nadie usa. Avisa a los miembros con group:removed.
+// Borra el grupo: en cascada sus miembros, mensajes, eventos y publicaciones (con sus likes, comentarios y
+// post_images). Las notificaciones no tienen FK (reference_id): se quitan a mano las del grupo, las de sus eventos
+// y las de likes y comentarios de sus publicaciones. Después se limpian las imágenes que ya nadie usa. Avisa a los miembros con group:removed.
 async function deleteGroup(user, groupId) {
   const { group, permissions } = await loadGroupContext(user, groupId);
   if (!permissions.can_delete_group) {
@@ -400,12 +400,21 @@ async function deleteGroup(user, groupId) {
         );
 
   const memberIds = await findActiveMemberIds(group.id);
+  const eventIds = (await SchoolEvent.findAll({ where: { group_id: group.id }, attributes: ['id'], raw: true })).map(
+    (row) => row.id
+  );
 
   await sequelize.transaction(async (transaction) => {
     await notificationsService.removeManyByReference(
       { types: GROUP_NOTIFICATION_TYPES, referenceId: group.id },
       { transaction }
     );
+    if (eventIds.length > 0) {
+      await notificationsService.removeNotificationsByReference(
+        { types: [NOTIFICATION_TYPES.EVENT], referenceId: eventIds },
+        { transaction }
+      );
+    }
     if (postIds.length > 0) {
       await notificationsService.removeNotificationsByReference(
         { types: [NOTIFICATION_TYPES.LIKE, NOTIFICATION_TYPES.COMMENT], referenceId: postIds },
@@ -795,6 +804,7 @@ module.exports = {
   approveRequest,
   removeMember,
   setMemberRole,
+  findActiveMemberIds,
   getUnreadCount,
   getMessages,
   sendMessage,

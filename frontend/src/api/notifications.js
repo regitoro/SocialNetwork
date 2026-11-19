@@ -3,7 +3,8 @@ import api from './axios.js'
 // Una función por endpoint de /api/notifications.
 
 // → { notifications: [{ id, type, reference_id, is_read, created_at, preview, actor }], nextCursor }
-// preview: texto corto del contenido (notice → título de la noticia) o null
+// preview: texto corto del contenido (notice → título de la noticia; grupos → nombre del grupo), un objeto en
+// event ({ title, group, date }) o null
 export async function getNotifications({ cursor, limit } = {}) {
   const { data } = await api.get('/notifications', { params: { cursor, limit } })
   return data

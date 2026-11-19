@@ -1,0 +1,51 @@
+// Fechas del calendario. Mismo criterio que el backend (libs/calendar.js):
+// event_date y end_date son TEXTO 'YYYY-MM-DD' y así se quedan. Nunca se hace new Date('2026-12-25'): JavaScript lo
+// toma como medianoche UTC y en México se vería el 24. Las cuentas de aquí usan Date.UTC y siempre devuelven texto.
+
+export const TIME_ZONE = 'America/Mexico_City'
+
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
+
+const toUtc = (date) => {
+  const [year, month, day] = date.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day))
+}
+
+// ¿Es una fecha real 'YYYY-MM-DD'? (no 2025-02-31)
+export function isValidDate(value) {
+  if (typeof value !== 'string' || !DATE_REGEX.test(value)) return false
+  return toUtc(value).toISOString().slice(0, 10) === value
+}
+
+// "Hoy" en la zona horaria de la institución → 'YYYY-MM-DD' (ÚNICO lugar del frontend que calcula "hoy")
+export function today() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(),
+  )
+}
+
+// date + days → 'YYYY-MM-DD'
+export function addDays(date, days) {
+  const utc = toUtc(date)
+  utc.setUTCDate(utc.getUTCDate() + days)
+  return utc.toISOString().slice(0, 10)
+}
+
+// 'YYYY-MM-DD' → "viernes, 25 de diciembre de 2026" (o sin el año con { year: false }).
+// Se formatea en UTC para que el día no se mueva.
+export function formatDateLabel(date, { weekday = true, year = true } = {}) {
+  return new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'UTC',
+    weekday: weekday ? 'long' : undefined,
+    day: 'numeric',
+    month: 'long',
+    year: year ? 'numeric' : undefined,
+  }).format(toUtc(date))
+}
+
+// Fechas y hora de un elemento del calendario: "25 de diciembre de 2026 · 09:30", "1 – 3 de diciembre · Todo el día"
+export function formatItemWhen(item) {
+  const start = formatDateLabel(item.date, { weekday: !item.end_date })
+  const dates = item.end_date ? `${start} al ${formatDateLabel(item.end_date, { weekday: false })}` : start
+  return `${dates} · ${item.time ?? 'Todo el día'}`
+}

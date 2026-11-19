@@ -17,6 +17,9 @@ const { Notice, NoticeSchema } = require('./notice.model');
 const { UserGroup, UserGroupSchema } = require('./user_group.model');
 const { GroupMember, GroupMemberSchema } = require('./group_member.model');
 const { GroupMessage, GroupMessageSchema } = require('./group_message.model');
+const { CalendarCategory, CalendarCategorySchema } = require('./calendar_category.model');
+const { SchoolEvent, SchoolEventSchema } = require('./school_event.model');
+const { UserCalendar, UserCalendarSchema } = require('./user_calendar.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -40,6 +43,9 @@ function setupModels(sequelize) {
   UserGroup.init(UserGroupSchema, UserGroup.config(sequelize));
   GroupMember.init(GroupMemberSchema, GroupMember.config(sequelize));
   GroupMessage.init(GroupMessageSchema, GroupMessage.config(sequelize));
+  CalendarCategory.init(CalendarCategorySchema, CalendarCategory.config(sequelize));
+  SchoolEvent.init(SchoolEventSchema, SchoolEvent.config(sequelize));
+  UserCalendar.init(UserCalendarSchema, UserCalendar.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -145,6 +151,28 @@ function setupModels(sequelize) {
   // user_groups 1 ─ N posts (group_id null = muro general). Borrar el grupo borra sus posts.
   UserGroup.hasMany(Post, { as: 'posts', foreignKey: 'group_id', onDelete: 'CASCADE' });
   Post.belongsTo(UserGroup, { as: 'group', foreignKey: 'group_id', onDelete: 'CASCADE' });
+
+  // users 1 ─ N calendar_categories (quien la creó). RESTRICT: no se borra un usuario que creó categorías.
+  User.hasMany(CalendarCategory, { as: 'calendarCategories', foreignKey: 'created_by', onDelete: 'RESTRICT' });
+  CalendarCategory.belongsTo(User, { as: 'creator', foreignKey: 'created_by', onDelete: 'RESTRICT' });
+
+  // calendar_categories 1 ─ N school_events (al borrar la categoría, el evento queda sin categoría)
+  CalendarCategory.hasMany(SchoolEvent, { as: 'events', foreignKey: 'category_id', onDelete: 'SET NULL' });
+  SchoolEvent.belongsTo(CalendarCategory, { as: 'category', foreignKey: 'category_id', onDelete: 'SET NULL' });
+
+  // user_groups 1 ─ N school_events (null = evento escolar global). Borrar el grupo borra sus eventos.
+  UserGroup.hasMany(SchoolEvent, { as: 'events', foreignKey: 'group_id', onDelete: 'CASCADE' });
+  SchoolEvent.belongsTo(UserGroup, { as: 'group', foreignKey: 'group_id', onDelete: 'CASCADE' });
+
+  // users 1 ─ N school_events (quien lo creó). RESTRICT: no se borra un usuario que creó eventos.
+  User.hasMany(SchoolEvent, { as: 'createdEvents', foreignKey: 'created_by', onDelete: 'RESTRICT' });
+  SchoolEvent.belongsTo(User, { as: 'creator', foreignKey: 'created_by', onDelete: 'RESTRICT' });
+
+  // users 1 ─ N user_calendar / school_events 1 ─ N user_calendar (eventos agregados y tareas)
+  User.hasMany(UserCalendar, { as: 'calendarEntries', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  UserCalendar.belongsTo(User, { as: 'user', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  SchoolEvent.hasMany(UserCalendar, { as: 'calendarEntries', foreignKey: 'event_id', onDelete: 'CASCADE' });
+  UserCalendar.belongsTo(SchoolEvent, { as: 'event', foreignKey: 'event_id', onDelete: 'CASCADE' });
 }
 
 module.exports = {
@@ -168,4 +196,7 @@ module.exports = {
   UserGroup,
   GroupMember,
   GroupMessage,
+  CalendarCategory,
+  SchoolEvent,
+  UserCalendar,
 };

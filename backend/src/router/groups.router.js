@@ -33,7 +33,7 @@ router.patch('/:id/members/:userId/role', groupsController.setMemberRole); // { 
 router.delete('/:id/members/:userId', groupsController.removeMember);
 
 // Publicaciones (las maneja posts: los likes, comentarios, edición y borrado siguen en /posts)
-// TODO: eventos del grupo (paso Calendario)
+// Los eventos del grupo están en /calendar/events?group_id=
 router.get('/:id/posts', postsController.getGroupPosts); // ?cursor=&limit=
 // multipart/form-data con hasta 4 imágenes en el campo "images"
 router.post('/:id/posts', uploadImages('images', MAX_POST_IMAGES), postsController.createGroupPost);
