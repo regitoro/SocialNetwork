@@ -14,6 +14,9 @@ const { Conversation, ConversationSchema } = require('./conversation.model');
 const { Message, MessageSchema } = require('./message.model');
 const { Report, ReportSchema } = require('./report.model');
 const { Notice, NoticeSchema } = require('./notice.model');
+const { UserGroup, UserGroupSchema } = require('./user_group.model');
+const { GroupMember, GroupMemberSchema } = require('./group_member.model');
+const { GroupMessage, GroupMessageSchema } = require('./group_message.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -34,6 +37,9 @@ function setupModels(sequelize) {
   Message.init(MessageSchema, Message.config(sequelize));
   Report.init(ReportSchema, Report.config(sequelize));
   Notice.init(NoticeSchema, Notice.config(sequelize));
+  UserGroup.init(UserGroupSchema, UserGroup.config(sequelize));
+  GroupMember.init(GroupMemberSchema, GroupMember.config(sequelize));
+  GroupMessage.init(GroupMessageSchema, GroupMessage.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -119,6 +125,26 @@ function setupModels(sequelize) {
   // users 1 ─ N notices (el autor). RESTRICT: no se puede borrar un usuario que publicó noticias.
   User.hasMany(Notice, { as: 'notices', foreignKey: 'user_id', onDelete: 'RESTRICT' });
   Notice.belongsTo(User, { as: 'author', foreignKey: 'user_id', onDelete: 'RESTRICT' });
+
+  // users 1 ─ N user_groups (el creador = admin principal). RESTRICT: no se puede borrar un usuario que creó grupos.
+  User.hasMany(UserGroup, { as: 'ownedGroups', foreignKey: 'created_by', onDelete: 'RESTRICT' });
+  UserGroup.belongsTo(User, { as: 'owner', foreignKey: 'created_by', onDelete: 'RESTRICT' });
+
+  // user_groups 1 ─ N group_members / users 1 ─ N group_members
+  UserGroup.hasMany(GroupMember, { as: 'members', foreignKey: 'group_id', onDelete: 'CASCADE' });
+  GroupMember.belongsTo(UserGroup, { as: 'group', foreignKey: 'group_id', onDelete: 'CASCADE' });
+  User.hasMany(GroupMember, { as: 'groupMemberships', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  GroupMember.belongsTo(User, { as: 'user', foreignKey: 'user_id', onDelete: 'CASCADE' });
+
+  // user_groups 1 ─ N group_messages / users 1 ─ N group_messages (el usuario de un mensaje es "sender")
+  UserGroup.hasMany(GroupMessage, { as: 'messages', foreignKey: 'group_id', onDelete: 'CASCADE' });
+  GroupMessage.belongsTo(UserGroup, { as: 'group', foreignKey: 'group_id', onDelete: 'CASCADE' });
+  User.hasMany(GroupMessage, { as: 'groupMessages', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  GroupMessage.belongsTo(User, { as: 'sender', foreignKey: 'user_id', onDelete: 'CASCADE' });
+
+  // user_groups 1 ─ N posts (group_id null = muro general). Borrar el grupo borra sus posts.
+  UserGroup.hasMany(Post, { as: 'posts', foreignKey: 'group_id', onDelete: 'CASCADE' });
+  Post.belongsTo(UserGroup, { as: 'group', foreignKey: 'group_id', onDelete: 'CASCADE' });
 }
 
 module.exports = {
@@ -139,4 +165,7 @@ module.exports = {
   Message,
   Report,
   Notice,
+  UserGroup,
+  GroupMember,
+  GroupMessage,
 };

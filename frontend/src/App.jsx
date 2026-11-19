@@ -5,6 +5,7 @@ import { profilePath } from './constants/users.js'
 import { NOTIFICATIONS_PATH } from './constants/notifications.js'
 import { CHAT_PATH } from './constants/chat.js'
 import { NOTICES_PATH } from './constants/notices.js'
+import { GROUPS_PATH } from './constants/groups.js'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
 import LoadingScreen from './components/LoadingScreen.jsx'
@@ -17,7 +18,8 @@ import Marketplace from './pages/Marketplace.jsx'
 import Notices from './pages/Notices.jsx'
 import NoticeDetail from './pages/NoticeDetail.jsx'
 import Calendar from './pages/Calendar.jsx'
-import Teams from './pages/Teams.jsx'
+import Groups from './pages/Groups.jsx'
+import GroupPage from './pages/GroupPage.jsx'
 import Chat from './pages/Chat.jsx'
 import Profile from './pages/Profile.jsx'
 import Friends from './pages/Friends.jsx'
@@ -61,7 +63,8 @@ function App() {
             <Route path={NOTICES_PATH} element={<Notices />} />
             <Route path={`${NOTICES_PATH}/:id`} element={<NoticeDetail />} />
             <Route path="/calendario" element={<Calendar />} />
-            <Route path="/equipos" element={<Teams />} />
+            <Route path={GROUPS_PATH} element={<Groups />} />
+            <Route path={`${GROUPS_PATH}/:id`} element={<GroupPage />} />
             {/* Un solo Route con el id opcional: al cambiar de conversación la página (y la bandeja) no se vuelve a montar */}
             <Route path={`${CHAT_PATH}/:conversationId?`} element={<Chat />} />
             <Route path="/u/:username" element={<Profile />} />

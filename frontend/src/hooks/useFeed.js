@@ -3,12 +3,14 @@ import * as postsApi from '../api/posts.js'
 import { getErrorMessage } from '../api/axios.js'
 
 // Todo el estado de una lista de posts: posts, cursor, carga, errores y acciones.
-// Sirve para cualquier lista paginada por cursor; solo cambia la función que trae cada página:
+// Sirve para cualquier lista paginada por cursor; solo cambian las funciones que traen cada página y que publican:
 // - Feed general:   useFeed(postsApi.getFeed)
 // - Perfil:         useFeed(useCallback((opts) => usersApi.getUserPosts(username, opts), [username]))
+// - Grupo:          useFeed(fetchGroupPosts, { create: createGroupPost })  (ver GroupPage)
 // fetchPage({ cursor }) → Promise<{ posts, nextCursor }>. Debe ser estable (useCallback o una función
 // importada): si cambia, se vuelve a pedir la primera página.
-export function useFeed(fetchPage) {
+// create(data, options) (opcional) → Promise<post>: cómo se publica (por defecto, en el feed general).
+export function useFeed(fetchPage, { create = postsApi.createPost } = {}) {
   const [posts, setPosts] = useState([])
   const [nextCursor, setNextCursor] = useState(null)
   const [hasMore, setHasMore] = useState(true)
@@ -69,11 +71,14 @@ export function useFeed(fetchPage) {
   // --- Acciones (lanzan el error para que el componente lo muestre) ---
 
   // data: { content, level_id?, files? }; options: { onUploadProgress } (ver api/posts.js)
-  const createPost = useCallback(async (data, options) => {
-    const post = await postsApi.createPost(data, options)
-    setPosts((prev) => [post, ...prev]) // el más nuevo va arriba
-    return post
-  }, [])
+  const createPost = useCallback(
+    async (data, options) => {
+      const post = await create(data, options)
+      setPosts((prev) => [post, ...prev]) // el más nuevo va arriba
+      return post
+    },
+    [create],
+  )
 
   const updatePost = useCallback(
     async (id, changes) => {

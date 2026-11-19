@@ -11,6 +11,7 @@ const TITLES = {
   [REPORT_TARGETS.COMMENT]: 'Reportar comentario',
   [REPORT_TARGETS.USER]: 'Reportar usuario',
   [REPORT_TARGETS.MESSAGE]: 'Reportar mensaje',
+  [REPORT_TARGETS.GROUP_MESSAGE]: 'Reportar mensaje',
 }
 
 // Diálogo reutilizable para reportar un post, comentario, usuario o mensaje.

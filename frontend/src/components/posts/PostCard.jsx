@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BadgeCheck, Flag, Heart, MessageCircle, Pencil, Trash2 } from 'lucide-react'
+import { BadgeCheck, Flag, Heart, MessageCircle, Pencil, Trash2, UsersRound } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { groupPath } from '../../constants/groups.js'
 import { getLevelDisplay } from '../../constants/levels.js'
 import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
@@ -17,7 +18,21 @@ import PostImages from './PostImages.jsx'
 
 // Una publicación del feed. Las acciones vienen de useFeed (ver Feed.jsx).
 // initialShowComments: empieza con los comentarios abiertos (página de una publicación, /posts/:id).
-function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, initialShowComments = false }) {
+// Publicaciones de grupo (post.group):
+// - showGroup: muestra "en {grupo}" junto al autor (en la página del grupo no hace falta).
+// - canModerate: los admins del grupo también pueden borrarla (permissions.can_manage_members).
+// - readOnly: sin like ni comentar (el Administrador de la plataforma viendo un grupo como moderador).
+function PostCard({
+  post,
+  onLike,
+  onUpdate,
+  onDelete,
+  onCommentsCountChange,
+  initialShowComments = false,
+  showGroup = true,
+  canModerate = false,
+  readOnly = false,
+}) {
   const { user } = useAuth()
   const [editing, setEditing] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -28,7 +43,7 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
   const images = post.images ?? []
   const authorPath = profilePath(post.author.username)
   const canEdit = canEditPost(user, post)
-  const canDelete = canDeletePost(user, post)
+  const canDelete = canDeletePost(user, post, { canModerate })
   // El nivel Amigos se muestra según la privacidad ACTUAL del autor (igual que la calcula el backend)
   const { icon: LevelIcon, label: levelLabel } = getLevelDisplay(post.level, post.author.is_private)
 
@@ -59,10 +74,19 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
           <Avatar name={post.author.username} src={post.author.avatar_url} size="md" />
         </Link>
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2">
             <Link to={authorPath} className="truncate font-semibold text-gray-900 hover:underline">
               {post.author.username}
             </Link>
+            {post.group && showGroup && (
+              <span className="flex min-w-0 items-center gap-1 text-sm text-gray-500">
+                en
+                <Link to={groupPath(post.group.id)} className="flex min-w-0 items-center gap-1 font-semibold text-gray-700 hover:underline">
+                  <UsersRound className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{post.group.name}</span>
+                </Link>
+              </span>
+            )}
             {post.is_official && (
               <span
                 title="Publicación oficial de la institución"
@@ -79,11 +103,16 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
             <time dateTime={post.created_at} title={formatDateTime(post.created_at)}>
               {timeAgo(post.created_at)}
             </time>
-            <span aria-hidden="true">·</span>
-            <span title={levelLabel} className="inline-flex items-center">
-              <LevelIcon className="size-3.5" aria-hidden="true" />
-              <span className="sr-only">Visibilidad: {levelLabel}</span>
-            </span>
+            {/* En un grupo el nivel no se usa: lo ven los miembros del grupo */}
+            {!post.group && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span title={levelLabel} className="inline-flex items-center">
+                  <LevelIcon className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only">Visibilidad: {levelLabel}</span>
+                </span>
+              </>
+            )}
             {post.is_edited && <span className="italic">(editado)</span>}
           </p>
         </div>
@@ -106,6 +135,7 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
           <PostComposer
             initialContent={post.content ?? ''}
             initialLevel={post.level}
+            showLevel={!post.group}
             hasImages={images.length > 0}
             submitLabel="Guardar"
             submittingLabel="Guardando..."
@@ -123,9 +153,11 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
         <button
           type="button"
           onClick={handleLike}
+          disabled={readOnly}
+          title={readOnly ? 'Solo los miembros del grupo pueden reaccionar' : undefined}
           aria-pressed={post.liked_by_me}
           aria-label={post.liked_by_me ? 'Quitar me gusta' : 'Me gusta'}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-gray-100 ${
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:hover:bg-transparent ${
             post.liked_by_me ? 'text-red-600' : 'text-gray-600'
           }`}
         >
@@ -150,7 +182,7 @@ function PostCard({ post, onLike, onUpdate, onDelete, onCommentsCountChange, ini
         {likeError && <p className="ml-2 text-xs text-red-600">{likeError}</p>}
       </footer>
 
-      {showComments && <CommentSection post={post} onCountChange={handleCommentsCount} />}
+      {showComments && <CommentSection post={post} onCountChange={handleCommentsCount} readOnly={readOnly} />}
 
       <ConfirmDialog
         open={confirmingDelete}

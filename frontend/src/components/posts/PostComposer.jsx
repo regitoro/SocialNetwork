@@ -17,6 +17,8 @@ import { ImagePicker, ImagePreviews } from './ImagePicker.jsx'
 // onSubmit(data, { onUploadProgress }) puede ser async; si falla, el error se muestra aquí.
 // data: { content, level_id?, files? }
 // Al crear, el nivel empieza en el nivel por defecto de tu rol (lo manda el backend en /posts/levels).
+// showLevel={false}: sin selector de nivel y sin mandar level_id (publicaciones de un grupo: lo ve el grupo).
+// placeholder (opcional): texto de la caja al crear.
 function PostComposer({
   onSubmit,
   onCancel,
@@ -25,6 +27,8 @@ function PostComposer({
   hasImages = false,
   submitLabel = 'Publicar',
   submittingLabel = 'Publicando...',
+  showLevel = true,
+  placeholder,
 }) {
   const { user } = useAuth()
   const { levels, defaultLevel } = useLevels()
@@ -47,7 +51,7 @@ function PostComposer({
   // Igual que el backend: hace falta texto o al menos una imagen
   const willHaveImages = isEditing ? hasImages : selection.images.length > 0
   const hasSomething = trimmed.length > 0 || willHaveImages
-  const unchanged = isEditing && trimmed === initialContent.trim() && levelName === initialLevel
+  const unchanged = isEditing && trimmed === initialContent.trim() && (!showLevel || levelName === initialLevel)
   const canSubmit = hasSomething && !unchanged && !submitting
   const nearLimit = content.length > MAX_POST_CONTENT * 0.9
 
@@ -61,7 +65,7 @@ function PostComposer({
       const level = levels.find((item) => item.name === levelName)
       // Al editar, el nivel solo se manda si cambió (así editar el texto de un post viejo no choca con
       // los permisos de nivel). Si los niveles no cargaron, el backend usa el nivel por defecto del rol.
-      const sendLevel = level && (!isEditing || levelName !== initialLevel)
+      const sendLevel = showLevel && level && (!isEditing || levelName !== initialLevel)
       const data = {
         content: trimmed,
         ...(sendLevel && { level_id: level.id }),
@@ -115,7 +119,7 @@ function PostComposer({
               ? hasImages
                 ? 'Texto de la publicación (opcional)'
                 : ''
-              : `¿Qué quieres compartir, ${user.username}?`
+              : (placeholder ?? `¿Qué quieres compartir, ${user.username}?`)
           }
           className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50 disabled:text-gray-500"
         />
@@ -126,7 +130,7 @@ function PostComposer({
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {!isEditing && <ImagePicker selection={selection} max={MAX_POST_IMAGES} disabled={submitting} />}
-          <LevelSelect value={levelName} onChange={setChosenLevel} disabled={submitting} />
+          {showLevel && <LevelSelect value={levelName} onChange={setChosenLevel} disabled={submitting} />}
           <span
             className={`ml-auto text-xs ${nearLimit ? 'font-semibold text-amber-600' : 'text-gray-400'}`}
             aria-live="polite"

@@ -46,7 +46,7 @@ const getFeed = asyncHandler(async (req, res) => {
 
 // Una publicación (404 si no existe o no se puede ver) → { post }
 const getPost = asyncHandler(async (req, res) => {
-  const post = await postsService.getPost(req.user.id, readPositiveInt(req.params.id, 'El id'));
+  const post = await postsService.getPost(req.user, readPositiveInt(req.params.id, 'El id'));
   res.json({ post });
 });
 
@@ -57,6 +57,26 @@ const createPost = asyncHandler(async (req, res) => {
   const post = await postsService.createPost(req.user, {
     content: readOptionalContent(body.content, MAX_POST_CONTENT),
     level_id: readOptionalPositiveInt(body.level_id, 'El nivel'),
+    files: req.files || [],
+  });
+  res.status(201).json({ post });
+});
+
+// --- Publicaciones de grupo (rutas en groups.router: /groups/:id/posts) ---
+// Reutilizan getPosts y createPost con groupId; los permisos del grupo los revisa posts.service.
+
+// GET /groups/:id/posts?cursor=&limit= → { posts, nextCursor }
+const getGroupPosts = asyncHandler(async (req, res) => {
+  const groupId = readPositiveInt(req.params.id, 'El id del grupo');
+  res.json(await postsService.getPosts(req.user, { ...readPagination(req.query), groupId }));
+});
+
+// POST /groups/:id/posts (multipart: content e images; el nivel no se usa) → 201 { post }
+const createGroupPost = asyncHandler(async (req, res) => {
+  const groupId = readPositiveInt(req.params.id, 'El id del grupo');
+  const post = await postsService.createPost(req.user, {
+    content: readOptionalContent((req.body || {}).content, MAX_POST_CONTENT),
+    groupId,
     files: req.files || [],
   });
   res.status(201).json({ post });
@@ -81,13 +101,13 @@ const deletePost = asyncHandler(async (req, res) => {
 });
 
 const toggleLike = asyncHandler(async (req, res) => {
-  const result = await postsService.toggleLike(req.user.id, readPositiveInt(req.params.id, 'El id'));
+  const result = await postsService.toggleLike(req.user, readPositiveInt(req.params.id, 'El id'));
   res.json(result);
 });
 
 const getComments = asyncHandler(async (req, res) => {
   const result = await postsService.getComments(
-    req.user.id,
+    req.user,
     readPositiveInt(req.params.id, 'El id'),
     readPagination(req.query)
   );
@@ -97,7 +117,7 @@ const getComments = asyncHandler(async (req, res) => {
 const addComment = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const result = await postsService.addComment(
-    req.user.id,
+    req.user,
     readPositiveInt(req.params.id, 'El id'),
     readContent(body.content, MAX_COMMENT_CONTENT)
   );
@@ -124,4 +144,6 @@ module.exports = {
   getComments,
   addComment,
   deleteComment,
+  getGroupPosts,
+  createGroupPost,
 };

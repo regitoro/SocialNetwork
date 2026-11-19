@@ -7,13 +7,14 @@ import PostSkeleton from './PostSkeleton.jsx'
 // La usan el feed y el perfil. feed: lo que devuelve useFeed(...).
 // empty (opcional): { icon, title, text } para el mensaje cuando no hay publicaciones.
 // onDeleted (opcional): se llama después de borrar un post (ej. el perfil baja su contador).
+// cardProps (opcional): props extra para cada PostCard (ej. en un grupo: showGroup, canModerate, readOnly).
 const DEFAULT_EMPTY = {
   icon: MessagesSquare,
   title: 'Aún no hay publicaciones',
   text: 'Sé el primero en compartir algo con tu comunidad.',
 }
 
-function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted }) {
+function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
   // El scroll solo pide más si hay más páginas, no está cargando y no hubo error
   const sentinelRef = useInfiniteScroll(feed.loadMore, {
     enabled: feed.hasMore && !feed.loading && !feed.error,
@@ -37,6 +38,7 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted }) {
           onUpdate={feed.updatePost}
           onDelete={handleDelete}
           onCommentsCountChange={feed.setCommentsCount}
+          {...cardProps}
         />
       ))}
 

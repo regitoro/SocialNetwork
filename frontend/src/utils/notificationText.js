@@ -1,16 +1,20 @@
 import { NOTIFICATION_TYPES, NOTIFICATIONS_PATH } from '../constants/notifications.js'
+import { groupPath } from '../constants/groups.js'
 import { noticePath } from '../constants/notices.js'
 import { postPath } from '../constants/posts.js'
 import { profilePath } from '../constants/users.js'
 
 // ÚNICO lugar que convierte una notificación en texto y enlace (campana, página, aviso flotante).
-// Para agregar un tipo nuevo (chat, grupos...), agrégalo aquí.
+// Para agregar un tipo nuevo (marketplace, eventos...), agrégalo aquí.
 // → { text, link, parts, actorLink }
 //   - text: la frase completa ("A ana le gustó tu publicación"), para el aviso flotante y lectores de pantalla.
 //   - link: a dónde lleva la notificación.
 //   - parts: { before, name, after } la frase partida alrededor del nombre, para que el nombre sea un
 //     enlace aparte al perfil (como en Instagram). name es null si no hay actor (la generó el sistema).
 //   - actorLink: perfil de quien la provocó, o null.
+// Nombre del grupo de una notificación de grupo (si el grupo ya no existe, preview llega en null)
+const groupName = (notification) => notification.preview ?? 'un grupo'
+
 export function getNotificationInfo(notification) {
   const { type, reference_id: referenceId, actor } = notification
   const name = actor?.username ?? null
@@ -40,8 +44,18 @@ export function getNotificationInfo(notification) {
       const text = notification.preview ? `Nuevo aviso importante: ${notification.preview}` : 'Nuevo aviso importante'
       return { text, link: noticePath(referenceId), parts: { before: text, name: null, after: '' }, actorLink }
     }
+    // Grupos: preview = nombre del grupo (lo manda el backend)
+    case NOTIFICATION_TYPES.GROUP_INVITE:
+      return build('', ` te agregó al grupo ${groupName(notification)}`, groupPath(referenceId))
+    case NOTIFICATION_TYPES.GROUP_JOIN_REQUEST:
+      return build('', ` quiere unirse a ${groupName(notification)}`, groupPath(referenceId))
+    case NOTIFICATION_TYPES.GROUP_JOIN_ACCEPTED: {
+      // La frase no lleva el nombre de quien aceptó; su foto sí lleva a su perfil
+      const text = `Tu solicitud para unirte a ${groupName(notification)} fue aceptada`
+      return { text, link: groupPath(referenceId), parts: { before: text, name: null, after: '' }, actorLink }
+    }
     default: {
-      // TODO: textos de los tipos que todavía no se usan (mensajes, grupos, marketplace, eventos)
+      // TODO: textos de los tipos que todavía no se usan (mensajes, marketplace, eventos)
       const text = 'Tienes una notificación nueva'
       return { text, link: NOTIFICATIONS_PATH, parts: { before: text, name: null, after: '' }, actorLink: null }
     }

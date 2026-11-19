@@ -1,10 +1,13 @@
 const { Server } = require('socket.io');
 const { verifyToken } = require('./jwt');
 const authService = require('../service/auth.service');
+const { GroupMember } = require('../models');
+const { MEMBER_STATUS, groupRoom } = require('./groups');
 
-// ÚNICO lugar que conoce Socket.IO. Los services solo usan emitToUser(userId, event, payload).
+// ÚNICO lugar que conoce Socket.IO. Los services solo usan emitToUser / emitToRoom y las funciones de salas.
 // Cada usuario conectado entra a su sala "user:<id>": si tiene varias pestañas abiertas (varios sockets),
 // todas están en la misma sala y todas reciben los eventos.
+// Además, cada socket entra a la sala "group:<id>" de cada grupo donde es miembro activo (chat del grupo).
 
 let io = null;
 
@@ -19,10 +22,21 @@ async function authenticateSocket(socket, next) {
     const payload = verifyToken(token); // lanza si es inválido o expiró
     // Usuario actual desde la BD: rechaza cuentas borradas o suspendidas
     socket.data.user = await authService.getActiveUser(payload.id);
+    socket.data.groupRooms = await loadGroupRooms(socket.data.user.id);
     next();
   } catch {
     next(new Error('No autorizado')); // el cliente lo recibe en el evento connect_error
   }
+}
+
+// Salas de los grupos donde userId es miembro activo, con UNA sola consulta
+async function loadGroupRooms(userId) {
+  const rows = await GroupMember.findAll({
+    where: { user_id: userId, status: MEMBER_STATUS.ACTIVE },
+    attributes: ['group_id'],
+    raw: true,
+  });
+  return rows.map((row) => groupRoom(row.group_id));
 }
 
 // Se llama una vez desde server.js con el servidor HTTP (el mismo que atiende la API)
@@ -36,7 +50,7 @@ function initSocket(server) {
   const { registerChatHandlers } = require('../controller/chat.socket');
 
   io.on('connection', (socket) => {
-    socket.join(userRoom(socket.data.user.id));
+    socket.join([userRoom(socket.data.user.id), ...socket.data.groupRooms]);
     registerChatHandlers(socket); // "escribiendo..." (los mensajes se envían por la API)
   });
 
@@ -57,6 +71,54 @@ function emitToUser(userId, event, payload) {
     return true;
   } catch (error) {
     console.error(`No se pudo emitir "${event}" al usuario ${userId}:`, error);
+    return false;
+  }
+}
+
+// Envía un evento a todos los sockets de una sala (ej. "group:<id>"). Nunca lanza, igual que emitToUser.
+function emitToRoom(room, event, payload) {
+  if (!io) return false;
+  try {
+    io.to(room).emit(event, payload);
+    return true;
+  } catch (error) {
+    console.error(`No se pudo emitir "${event}" a la sala ${room}:`, error);
+    return false;
+  }
+}
+
+// Mete (o saca) a todas las pestañas conectadas de un usuario en una sala. Se usa al entrar o salir de un grupo:
+// los sockets ya conectados no vuelven a pasar por loadGroupRooms. Nunca lanza.
+function addUserToRoom(userId, room) {
+  if (!io) return false;
+  try {
+    io.in(userRoom(userId)).socketsJoin(room);
+    return true;
+  } catch (error) {
+    console.error(`No se pudo unir al usuario ${userId} a la sala ${room}:`, error);
+    return false;
+  }
+}
+
+function removeUserFromRoom(userId, room) {
+  if (!io) return false;
+  try {
+    io.in(userRoom(userId)).socketsLeave(room);
+    return true;
+  } catch (error) {
+    console.error(`No se pudo sacar al usuario ${userId} de la sala ${room}:`, error);
+    return false;
+  }
+}
+
+// Saca a TODOS los sockets de una sala (ej. al borrar un grupo). Nunca lanza.
+function closeRoom(room) {
+  if (!io) return false;
+  try {
+    io.in(room).socketsLeave(room);
+    return true;
+  } catch (error) {
+    console.error(`No se pudo cerrar la sala ${room}:`, error);
     return false;
   }
 }
@@ -87,4 +149,14 @@ function runAfterCommit(transaction, fn) {
   else run();
 }
 
-module.exports = { initSocket, getIO, emitToUser, disconnectUser, runAfterCommit };
+module.exports = {
+  initSocket,
+  getIO,
+  emitToUser,
+  emitToRoom,
+  addUserToRoom,
+  removeUserFromRoom,
+  closeRoom,
+  disconnectUser,
+  runAfterCommit,
+};

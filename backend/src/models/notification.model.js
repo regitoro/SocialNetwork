@@ -10,7 +10,8 @@ const NOTIFICATION_TABLE = 'notifications';
 // - friend_request    → id de la solicitud (fila de friends)
 // - friend_accepted   → id del usuario que aceptó (igual a actor_id)
 // - notice            → id de la noticia
-// - los demás tipos se documentarán cuando existan sus módulos (chat, grupos, marketplace...)
+// - group_invite, group_join_request, group_join_accepted → id del grupo
+// - los demás tipos se documentarán cuando existan sus módulos (calendario, marketplace...)
 const NotificationSchema = {
   id: {
     type: DataTypes.INTEGER,

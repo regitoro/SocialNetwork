@@ -3,6 +3,7 @@ import { MessagesSquare } from 'lucide-react'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import ConversationList from '../components/chat/ConversationList.jsx'
 import ChatWindow from '../components/chat/ChatWindow.jsx'
+import { CHAT_KINDS } from '../constants/chat.js'
 
 // Página /chat y /chat/:conversationId.
 // - Escritorio (lg+): dos paneles, la bandeja a la izquierda y la conversación abierta a la derecha.
@@ -29,7 +30,7 @@ function Chat() {
       <section className={`${conversationId ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 flex-col`}>
         {conversationId ? (
           // key: al pasar de una conversación a otra, su estado empieza de cero
-          <ChatWindow key={conversationId} conversationId={activeId} />
+          <ChatWindow key={conversationId} kind={CHAT_KINDS.PRIVATE} chatId={activeId} />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
             <MessagesSquare className="size-12 text-gray-300" aria-hidden="true" />

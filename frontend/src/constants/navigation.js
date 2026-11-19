@@ -11,12 +11,14 @@ import {
 } from 'lucide-react'
 import { ROLES } from './roles.js'
 import { profilePath } from './users.js'
+import { GROUPS_PATH } from './groups.js'
 
 // Contadores que puede llevar una opción del menú (va antes de NAV_ITEMS, que la usa; el Sidebar sabe de dónde sale cada uno)
 export const NAV_BADGES = Object.freeze({
   FRIEND_REQUESTS: 'friendRequests', // solicitudes de amistad recibidas sin leer
   CHAT: 'chat', // conversaciones con mensajes sin leer
   REPORTS: 'reports', // reportes pendientes (solo Administrador)
+  GROUPS: 'groups', // grupos con mensajes sin leer
 })
 
 // Texto para lectores de pantalla de cada contador (por defecto "N sin leer")
@@ -33,7 +35,7 @@ export const NAV_ITEMS = [
   { label: 'Noticias', path: '/noticias', icon: Newspaper },
   { label: 'Marketplace', path: '/marketplace', icon: ShoppingBag },
   { label: 'Calendario', path: '/calendario', icon: CalendarDays },
-  { label: 'Equipos', path: '/equipos', icon: UsersRound },
+  { label: 'Equipos', path: GROUPS_PATH, icon: UsersRound, badge: NAV_BADGES.GROUPS },
   { label: 'Mensajes', path: '/chat', icon: MessageCircle, badge: NAV_BADGES.CHAT },
   { label: 'Amigos', path: '/amigos', icon: Handshake, badge: NAV_BADGES.FRIEND_REQUESTS },
   // Directo a /u/<tu username> (no a /perfil) para que el menú lo marque como activo

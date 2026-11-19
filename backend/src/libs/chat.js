@@ -1,11 +1,44 @@
 const { QueryTypes } = require('sequelize');
 const sequelize = require('./sequelize');
+const { HttpError } = require('./errors');
 const { areFriendsSql } = require('./friendship');
 
 // Constantes del chat y la ÚNICA regla de "¿puede escribirle?". Vive en libs (y no en chat.service) porque
 // también la usa users.service (can_message del perfil) y así no hay dependencias circulares entre services.
+// También tiene lo que comparten el chat privado y el chat de grupo: validar el texto y el client_id, y el
+// formato base de un mensaje.
 
 const MAX_MESSAGE_LENGTH = 2000;
+const MAX_CLIENT_ID = 100;
+
+// Texto del mensaje: con trim, ni vacío ni de más de MAX_MESSAGE_LENGTH caracteres (lanza 400)
+function readMessageContent(value) {
+  const content = typeof value === 'string' ? value.trim() : '';
+  if (!content) {
+    throw new HttpError(400, 'El mensaje no puede estar vacío');
+  }
+  if (content.length > MAX_MESSAGE_LENGTH) {
+    throw new HttpError(400, `El mensaje debe tener máximo ${MAX_MESSAGE_LENGTH} caracteres`);
+  }
+  return content;
+}
+
+// client_id opcional (id temporal del mensaje optimista del frontend): texto corto o nada.
+// El servidor no lo guarda: solo lo devuelve y lo reenvía por socket para que el frontend reemplace su
+// mensaje optimista por el real sin duplicarlo.
+function readClientId(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || value.length > MAX_CLIENT_ID) {
+    throw new HttpError(400, 'El client_id no es válido');
+  }
+  return value;
+}
+
+// Campos comunes de un mensaje (privado o de grupo). Cada chat agrega los suyos encima.
+// senderId: messages.sender_id en el chat privado; group_messages.user_id en el de grupo.
+function formatChatMessage(m, senderId) {
+  return { id: m.id, sender_id: senderId, content: m.content, created_at: m.createdAt };
+}
 
 // Eventos de Socket.IO del chat. Úsalos siempre desde aquí, nunca escritos a mano.
 const CHAT_EVENTS = Object.freeze({
@@ -55,4 +88,12 @@ async function canMessage(userAId, userBId, { reply = false, transaction } = {})
   return row.allowed === true;
 }
 
-module.exports = { MAX_MESSAGE_LENGTH, CHAT_EVENTS, canMessageSql, canMessage };
+module.exports = {
+  MAX_MESSAGE_LENGTH,
+  CHAT_EVENTS,
+  canMessageSql,
+  canMessage,
+  readMessageContent,
+  readClientId,
+  formatChatMessage,
+};

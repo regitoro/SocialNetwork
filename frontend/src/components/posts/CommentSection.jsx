@@ -23,7 +23,8 @@ function mergeComments(current, incoming) {
 
 // Comentarios de un post. Se monta al abrir la sección, así que carga bajo demanda.
 // onCountChange(total) avisa el número real de comentarios que devolvió el servidor.
-function CommentSection({ post, onCountChange }) {
+// readOnly: solo se leen (sin caja para comentar), p. ej. el Administrador viendo un grupo como moderador.
+function CommentSection({ post, onCountChange, readOnly = false }) {
   const { user } = useAuth()
 
   const [comments, setComments] = useState([])
@@ -188,44 +189,46 @@ function CommentSection({ post, onCountChange }) {
       )}
 
       {!loading && !loadError && comments.length === 0 && (
-        <p className="py-1 text-sm text-gray-500">Sé el primero en comentar.</p>
+        <p className="py-1 text-sm text-gray-500">{readOnly ? 'Aún no hay comentarios.' : 'Sé el primero en comentar.'}</p>
       )}
 
-      <form onSubmit={handleSubmit} className="mt-3 flex items-start gap-2">
-        <Avatar name={user.username} src={user.avatar_url} />
-        <div className="min-w-0 flex-1">
-          <label htmlFor={textareaId} className="sr-only">
-            Escribe un comentario
-          </label>
-          <div className="flex items-end gap-1 rounded-2xl border border-gray-200 bg-white pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-            <textarea
-              id={textareaId}
-              ref={textareaRef}
-              rows={1}
-              value={content}
-              onChange={(event) => setContent(event.target.value)}
-              onKeyDown={handleKeyDown}
-              maxLength={MAX_COMMENT_CONTENT}
-              placeholder="Escribe un comentario..."
-              className="min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-gray-400"
-            />
-            <button
-              type="submit"
-              disabled={!trimmed || sending}
-              aria-label="Enviar comentario"
-              className="mb-1 rounded-full p-1.5 text-primary hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <SendHorizontal className="size-4" aria-hidden="true" />
-            </button>
+      {!readOnly && (
+        <form onSubmit={handleSubmit} className="mt-3 flex items-start gap-2">
+          <Avatar name={user.username} src={user.avatar_url} />
+          <div className="min-w-0 flex-1">
+            <label htmlFor={textareaId} className="sr-only">
+              Escribe un comentario
+            </label>
+            <div className="flex items-end gap-1 rounded-2xl border border-gray-200 bg-white pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+              <textarea
+                id={textareaId}
+                ref={textareaRef}
+                rows={1}
+                value={content}
+                onChange={(event) => setContent(event.target.value)}
+                onKeyDown={handleKeyDown}
+                maxLength={MAX_COMMENT_CONTENT}
+                placeholder="Escribe un comentario..."
+                className="min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-gray-400"
+              />
+              <button
+                type="submit"
+                disabled={!trimmed || sending}
+                aria-label="Enviar comentario"
+                className="mb-1 rounded-full p-1.5 text-primary hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <SendHorizontal className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            {content.length > 0 && (
+              <p className="mt-1 px-3 text-right text-xs text-gray-400">
+                {content.length}/{MAX_COMMENT_CONTENT}
+              </p>
+            )}
+            {sendError && <p className="mt-1 px-3 text-sm text-red-600">{sendError}</p>}
           </div>
-          {content.length > 0 && (
-            <p className="mt-1 px-3 text-right text-xs text-gray-400">
-              {content.length}/{MAX_COMMENT_CONTENT}
-            </p>
-          )}
-          {sendError && <p className="mt-1 px-3 text-sm text-red-600">{sendError}</p>}
-        </div>
-      </form>
+        </form>
+      )}
 
       <ConfirmDialog
         open={toDelete !== null}

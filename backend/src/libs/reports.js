@@ -10,7 +10,7 @@ const REPORT_TARGETS = Object.freeze({
   MESSAGE: 'message',
   MARKETPLACE_POST: 'marketplace_post', // TODO: marketplace
   MARKETPLACE_COMMENT: 'marketplace_comment', // TODO: marketplace
-  GROUP_MESSAGE: 'group_message', // TODO: grupos
+  GROUP_MESSAGE: 'group_message',
 });
 
 // Los tipos que ya se pueden reportar (los demás responden 400 hasta que existan sus módulos)
@@ -19,6 +19,7 @@ const AVAILABLE_REPORT_TARGETS = Object.freeze([
   REPORT_TARGETS.COMMENT,
   REPORT_TARGETS.USER,
   REPORT_TARGETS.MESSAGE,
+  REPORT_TARGETS.GROUP_MESSAGE,
 ]);
 
 // Motivo del reporte (enum reports.category). El frontend los muestra en español.

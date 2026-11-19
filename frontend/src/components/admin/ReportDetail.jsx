@@ -16,6 +16,7 @@ const DELETE_MESSAGES = {
   [REPORT_TARGETS.POST]: 'Se borrará la publicación con sus likes y comentarios.',
   [REPORT_TARGETS.COMMENT]: 'Se borrará el comentario.',
   [REPORT_TARGETS.MESSAGE]: 'Se borrará el mensaje de la conversación.',
+  [REPORT_TARGETS.GROUP_MESSAGE]: 'Se borrará el mensaje del chat del grupo.',
 }
 
 // Texto del diálogo de confirmación de cada acción
@@ -141,7 +142,9 @@ function ReportDetail({ report, onClose, onResolved }) {
           <p className="mt-1 text-xs text-gray-500">
             {report.target_type === REPORT_TARGETS.MESSAGE
               ? 'Es un mensaje privado: solo se muestra el mensaje reportado, no la conversación.'
-              : 'Copia guardada al momento de reportar.'}
+              : report.target_type === REPORT_TARGETS.GROUP_MESSAGE
+                ? 'Es un mensaje del chat de un grupo: solo se muestra el mensaje reportado, no el chat.'
+                : 'Copia guardada al momento de reportar.'}
           </p>
         </section>
 

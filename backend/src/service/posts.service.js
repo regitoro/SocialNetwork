@@ -1,14 +1,16 @@
 const { Op, QueryTypes } = require('sequelize');
 const sequelize = require('../libs/sequelize');
-const { Level, Post, Like, Comment, User, Role, Profile, PostImage, Image } = require('../models');
+const { Level, Post, Like, Comment, User, Role, Profile, PostImage, Image, UserGroup } = require('../models');
 const { LEVELS, getAllowedLevels, getDefaultLevel, canUseLevel } = require('../libs/levels');
 const { ROLES } = require('../libs/roles');
 const { areFriendsSql } = require('../libs/friendship');
+const { activeMemberSql } = require('../libs/groups');
 const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const { HttpError } = require('../libs/errors');
 const { getImageUrl } = require('../libs/storage');
 const mediaService = require('./media.service');
 const notificationsService = require('./notifications.service');
+const groupsService = require('./groups.service');
 
 // Límites que también usa el controller para validar
 const MAX_POST_CONTENT = 5000;
@@ -27,41 +29,65 @@ const ACTIVE_COMMENTS_COUNT_SQL =
 //           si es privada, solo el autor y sus amigos (solicitud aceptada).
 // - Privado: solo el autor.
 // Se calcula al momento con la privacidad ACTUAL del autor (no se guarda en el post).
+// Publicaciones de GRUPO (group_id con valor): el nivel no importa; las ven los miembros activos del grupo y el
+// Administrador de la plataforma (como moderador). Es la misma regla que can_view_content de getGroupPermissions.
 // En TODOS los casos el autor debe estar activo: lo de una cuenta suspendida no lo ve nadie (ni un Administrador);
 // se conserva en la BD y vuelve a verse si se reactiva la cuenta.
 
-// Filtro "where" para consultas de posts: lo que userId tiene permitido ver.
+// Filtro "where" para consultas de posts: lo que viewer ({ id, role }) tiene permitido ver.
 // Requiere incluir el nivel (levelInclude) y el autor con su perfil (authorInclude).
 // "Post" es el alias de la tabla posts en el SQL que genera Sequelize.
-function buildVisibilityFilter(userId) {
+function buildVisibilityFilter(viewer) {
+  const userId = viewer.id;
   return {
     '$author.is_active$': true,
     [Op.or]: [
-      { '$level.name$': LEVELS.INSTITUCIONAL },
-      { '$level.name$': LEVELS.AMIGOS, '$author.profile.is_private$': false },
-      // Amigos de una cuenta privada: subconsulta EXISTS en la misma consulta (sin una consulta por post)
+      // Muro general: según el nivel
       {
-        [Op.and]: [
-          { '$level.name$': LEVELS.AMIGOS },
-          sequelize.literal(areFriendsSql('"Post"."user_id"', userId)),
+        group_id: null,
+        [Op.or]: [
+          { '$level.name$': LEVELS.INSTITUCIONAL },
+          { '$level.name$': LEVELS.AMIGOS, '$author.profile.is_private$': false },
+          // Amigos de una cuenta privada: subconsulta EXISTS en la misma consulta (sin una consulta por post)
+          {
+            [Op.and]: [
+              { '$level.name$': LEVELS.AMIGOS },
+              sequelize.literal(areFriendsSql('"Post"."user_id"', userId)),
+            ],
+          },
+          { user_id: userId }, // el autor siempre ve lo suyo
         ],
       },
-      { user_id: userId }, // el autor siempre ve lo suyo
+      // Grupos: el Administrador de la plataforma ve todos; los demás, solo los de sus grupos activos
+      isAdmin(viewer)
+        ? { group_id: { [Op.ne]: null } }
+        : {
+            [Op.and]: [
+              { group_id: { [Op.ne]: null } },
+              sequelize.literal(activeMemberSql('"Post"."group_id"', userId)),
+            ],
+          },
     ],
   };
 }
 
-// Atributo calculado "author_is_friend" para cargar UN post y revisar su visibilidad con canView.
+// Atributos calculados para cargar UN post y revisar su visibilidad con canView, en la misma consulta:
+// - author_is_friend: ¿el autor es amigo de userId? (nivel Amigos de cuentas privadas)
+// - is_group_member: ¿userId es miembro activo del grupo del post? (false si no es de grupo)
 // tableAlias: alias del post en el SQL ("Post" si es la consulta principal, "post" si va incluido).
-function authorIsFriendAttribute(userId, tableAlias = 'Post') {
-  return [sequelize.literal(areFriendsSql(`"${tableAlias}"."user_id"`, userId)), 'author_is_friend'];
+function viewAttributes(userId, tableAlias = 'Post') {
+  return [
+    [sequelize.literal(areFriendsSql(`"${tableAlias}"."user_id"`, userId)), 'author_is_friend'],
+    [sequelize.literal(activeMemberSql(`"${tableAlias}"."group_id"`, userId)), 'is_group_member'],
+  ];
 }
 
-// La misma regla que buildVisibilityFilter, pero para un post ya cargado
-// (con nivel, autor con perfil y el atributo author_is_friend).
-function canView(userId, post) {
-  // TODO: posts de grupo (group_id) → permitir solo a los miembros cuando exista el módulo groups
+// La misma regla que buildVisibilityFilter, pero para un post ya cargado con viewAttributes
+// (con nivel y autor con perfil).
+function canView(viewer, post) {
+  const userId = viewer.id;
   if (!post.author?.is_active) return false;
+  if (post.group_id) return isAdmin(viewer) || post.get('is_group_member') === true;
   if (post.user_id === userId) return true;
   if (post.level.name === LEVELS.INSTITUCIONAL) return true;
   if (post.level.name === LEVELS.AMIGOS) {
@@ -82,9 +108,17 @@ function assertCanUseLevel(user, level) {
 }
 
 // 404 (y no 403) para no revelar que el post existe
-function assertCanView(userId, post) {
-  if (!post || !canView(userId, post)) {
+function assertCanView(viewer, post) {
+  if (!post || !canView(viewer, post)) {
     throw new HttpError(404, 'Publicación no encontrada');
+  }
+}
+
+// Dar like y comentar en un post de grupo: solo sus miembros activos (can_post). El Administrador de la plataforma
+// lo ve como moderador, pero no participa. post: cargado con viewAttributes (getViewablePost).
+function assertCanInteract(post) {
+  if (post.group_id && post.get('is_group_member') !== true) {
+    throw new HttpError(403, 'Solo los miembros del grupo pueden reaccionar y comentar');
   }
 }
 
@@ -96,6 +130,8 @@ function isAdmin(user) {
 
 // Se crean con funciones (y no como constantes) porque Sequelize puede modificar los objetos de include
 const levelInclude = () => ({ model: Level, as: 'level', attributes: ['name'] });
+// Grupo del post (null en el muro general), para formatPost
+const groupInclude = () => ({ model: UserGroup, as: 'group', attributes: ['id', 'name'] });
 const authorInclude = () => ({
   model: User,
   as: 'author',
@@ -181,7 +217,9 @@ function formatPost(post, images = []) {
     content: post.content, // null si el post solo tiene imágenes
     images,
     level: post.level.name,
-    is_official: post.level.name === LEVELS.INSTITUCIONAL, // el frontend lo muestra como "Oficial"
+    // Los posts de grupo nunca son "Oficiales" (su nivel se ignora). El frontend lo muestra como "Oficial"
+    is_official: !post.group_id && post.level.name === LEVELS.INSTITUCIONAL,
+    group: post.group ? { id: post.group.id, name: post.group.name } : null, // requiere groupInclude
     author: formatAuthor(post.author),
     likes_count: post.get('likes_count'),
     comments_count: post.get('comments_count'),
@@ -206,31 +244,31 @@ function formatComment(comment) {
 async function findFormattedPost(userId, postId) {
   const post = await Post.findByPk(postId, {
     attributes: postAttributes(userId),
-    include: [authorInclude(), levelInclude()],
+    include: [authorInclude(), levelInclude(), groupInclude()],
   });
   const imagesByPost = await loadImagesByPost([post.id]);
   return formatPost(post, imagesByPost.get(post.id));
 }
 
-// Post "ligero" (nivel y autor, sin contadores) para revisar permisos. Lanza 404 si no lo puede ver.
-async function getViewablePost(userId, postId) {
+// Post "ligero" (nivel y autor, sin contadores) para revisar permisos. Lanza 404 si viewer no lo puede ver.
+async function getViewablePost(viewer, postId) {
   const post = await Post.findByPk(postId, {
-    attributes: { include: [authorIsFriendAttribute(userId)] },
+    attributes: { include: viewAttributes(viewer.id) },
     include: [levelInclude(), authorInclude()],
   });
-  assertCanView(userId, post);
+  assertCanView(viewer, post);
   return post;
 }
 
 // Comentario con su post (nivel y autor) y su autor, si userId lo puede ver: el post debe ser visible y el
 // autor del comentario debe estar activo (los de cuentas suspendidas no se muestran). Si no, 404.
-async function getViewableComment(userId, commentId) {
+async function getViewableComment(viewer, commentId) {
   const comment = await Comment.findByPk(commentId, {
     include: [
       {
         model: Post,
         as: 'post',
-        attributes: { include: [authorIsFriendAttribute(userId, 'post')] },
+        attributes: { include: viewAttributes(viewer.id, 'post') },
         include: [levelInclude(), authorInclude()],
       },
       { model: User, as: 'author', attributes: ['id', 'username', 'is_active'] },
@@ -239,24 +277,32 @@ async function getViewableComment(userId, commentId) {
   if (!comment || !comment.author.is_active) {
     throw new HttpError(404, 'Comentario no encontrado');
   }
-  assertCanView(userId, comment.post);
+  assertCanView(viewer, comment.post);
   return comment;
 }
 
 // Un Administrador puede borrar CUALQUIER post o comentario, aunque ya no lo vea (p. ej. un post reportado que
 // después se cambió a Privado o cuyo autor fue suspendido). Los demás solo lo que pueden ver.
 async function findPostToDelete(user, postId) {
-  if (!isAdmin(user)) return getViewablePost(user.id, postId);
+  if (!isAdmin(user)) return getViewablePost(user, postId);
   const post = await Post.findByPk(postId);
   if (!post) throw new HttpError(404, 'Publicación no encontrada');
   return post;
 }
 
 async function findCommentToDelete(user, commentId) {
-  if (!isAdmin(user)) return getViewableComment(user.id, commentId);
+  if (!isAdmin(user)) return getViewableComment(user, commentId);
   const comment = await Comment.findByPk(commentId, { include: [{ model: Post, as: 'post', attributes: ['id', 'user_id'] }] });
   if (!comment) throw new HttpError(404, 'Comentario no encontrado');
   return comment;
+}
+
+async function canDeletePost(user, post) {
+  if (post.user_id === user.id || isAdmin(user)) return true;
+  if (!post.group_id) return false;
+  // Borrar publicaciones del grupo es parte de gestionarlo (admins del grupo)
+  const { permissions } = await groupsService.loadGroupContext(user, post.group_id);
+  return permissions.can_manage_members;
 }
 
 async function assertLevelExists(levelId) {
@@ -284,26 +330,33 @@ async function getLevels(user) {
 
 // --- Posts ---
 
-// Filtro de las listas de posts: muro general (sin grupos) + visibilidad de viewerId + autor (opcional)
-function buildPostsWhere(viewerId, { authorId, cursor } = {}) {
+// Filtro de las listas de posts: visibilidad de viewer + un grupo o el muro general + autor (opcional)
+function buildPostsWhere(viewer, { authorId, groupId, cursor } = {}) {
   const where = {
-    group_id: null, // ni el feed ni el perfil muestran posts de grupos
-    ...buildVisibilityFilter(viewerId),
+    ...buildVisibilityFilter(viewer),
+    group_id: groupId || null, // ni el feed ni el perfil muestran posts de grupos
   };
   if (authorId) where.user_id = authorId; // se combina (AND) con la visibilidad
   if (cursor) where.id = { [Op.lt]: cursor };
   return where;
 }
 
-// Lista de posts que viewer puede ver. La usan el feed general y el perfil de un usuario.
-// - Sin authorId: feed general.  - Con authorId: solo los posts de ese autor, con las MISMAS reglas.
+// Lista de posts que viewer puede ver. La usan el feed general, el perfil de un usuario y los grupos.
+// - Sin authorId ni groupId: feed general.  - Con authorId: solo los posts de ese autor, con las MISMAS reglas.
+// - Con groupId: los posts de ese grupo, si viewer puede ver su contenido (can_view_content); si no, 404.
 // Paginación por cursor: posts con id < cursor, del más nuevo al más viejo.
-async function getPosts(viewer, { authorId, cursor, limit } = {}) {
+async function getPosts(viewer, { authorId, groupId, cursor, limit } = {}) {
+  if (groupId) {
+    const { permissions } = await groupsService.loadGroupContext(viewer, groupId);
+    if (!permissions.can_view_content) {
+      throw new HttpError(404, 'Grupo no encontrado');
+    }
+  }
   const size = pageSize(limit);
   const rows = await Post.findAll({
-    where: buildPostsWhere(viewer.id, { authorId, cursor }),
+    where: buildPostsWhere(viewer, { authorId, groupId, cursor }),
     attributes: postAttributes(viewer.id),
-    include: [authorInclude(), levelInclude()],
+    include: [authorInclude(), levelInclude(), groupInclude()],
     order: [['id', 'DESC']],
     limit: size + 1,
     subQuery: false,
@@ -315,14 +368,14 @@ async function getPosts(viewer, { authorId, cursor, limit } = {}) {
   return { posts: page.map((post) => formatPost(post, imagesByPost.get(post.id))), nextCursor };
 }
 
-// Una publicación con contadores e imágenes, si userId la puede ver (si no, 404 para no revelar que existe).
-// Una sola consulta para el post: contadores + "¿el autor es mi amigo?" (para assertCanView).
-async function getPost(userId, postId) {
+// Una publicación con contadores e imágenes, si viewer la puede ver (si no, 404 para no revelar que existe).
+// Una sola consulta para el post: contadores + viewAttributes (para assertCanView).
+async function getPost(viewer, postId) {
   const post = await Post.findByPk(postId, {
-    attributes: { include: [...postAttributes(userId).include, authorIsFriendAttribute(userId)] },
-    include: [authorInclude(), levelInclude()],
+    attributes: { include: [...postAttributes(viewer.id).include, ...viewAttributes(viewer.id)] },
+    include: [authorInclude(), levelInclude(), groupInclude()],
   });
-  assertCanView(userId, post);
+  assertCanView(viewer, post);
   const imagesByPost = await loadImagesByPost([post.id]);
   return formatPost(post, imagesByPost.get(post.id));
 }
@@ -330,7 +383,7 @@ async function getPost(userId, postId) {
 // Cuántos posts de authorId puede ver viewer (para posts_count del perfil)
 function countVisiblePosts(viewer, authorId) {
   return Post.count({
-    where: buildPostsWhere(viewer.id, { authorId }),
+    where: buildPostsWhere(viewer, { authorId }),
     include: [
       { model: Level, as: 'level', attributes: [] },
       {
@@ -346,13 +399,24 @@ function countVisiblePosts(viewer, authorId) {
 // content ya viene validado por el controller (null o texto de máximo MAX_POST_CONTENT).
 // files: imágenes recibidas por multer (máximo MAX_POST_IMAGES). Debe haber texto o al menos una imagen.
 // Sin level_id se usa el nivel por defecto del rol.
-async function createPost(user, { content, level_id, files = [] }) {
+// Con groupId: publicación del grupo; requiere can_post (miembro activo) y el nivel se IGNORA (se guarda Amigos
+// internamente; la visibilidad la decide el grupo).
+async function createPost(user, { content, level_id, groupId, files = [] }) {
   if (!content && files.length === 0) {
     throw new HttpError(400, 'La publicación debe tener texto o al menos una imagen');
   }
 
   let level;
-  if (level_id) {
+  if (groupId) {
+    const { permissions } = await groupsService.loadGroupContext(user, groupId);
+    if (!permissions.can_post) {
+      throw new HttpError(403, 'Solo los miembros del grupo pueden publicar en él');
+    }
+    level = await Level.findOne({ where: { name: LEVELS.AMIGOS } });
+    if (!level) {
+      throw new HttpError(500, `No existe el nivel ${LEVELS.AMIGOS}. Ejecuta "npm run seed"`);
+    }
+  } else if (level_id) {
     level = await assertLevelExists(level_id);
   } else {
     const defaultLevel = getDefaultLevel(user.role);
@@ -361,7 +425,7 @@ async function createPost(user, { content, level_id, files = [] }) {
       throw new HttpError(500, `No existe el nivel ${defaultLevel}. Ejecuta "npm run seed"`);
     }
   }
-  assertCanUseLevel(user, level);
+  if (!groupId) assertCanUseLevel(user, level);
 
   // Post + imágenes + post_images en UNA transacción: o se crea todo o nada
   let images = [];
@@ -369,7 +433,7 @@ async function createPost(user, { content, level_id, files = [] }) {
   try {
     postId = await sequelize.transaction(async (transaction) => {
       const post = await Post.create(
-        { user_id: user.id, content, level_id: level.id },
+        { user_id: user.id, group_id: groupId || null, content, level_id: level.id },
         { transaction }
       );
       images = await mediaService.createImages(user.id, files, transaction);
@@ -388,8 +452,9 @@ async function createPost(user, { content, level_id, files = [] }) {
   return findFormattedPost(user.id, postId);
 }
 
+// En un post de grupo el nivel no se usa: level_id se ignora.
 async function updatePost(user, postId, { content, level_id }) {
-  const post = await getViewablePost(user.id, postId);
+  const post = await getViewablePost(user, postId);
   if (post.user_id !== user.id) {
     throw new HttpError(403, 'Solo el autor puede editar esta publicación');
   }
@@ -403,7 +468,7 @@ async function updatePost(user, postId, { content, level_id }) {
     changes.content = content;
   }
   // El permiso del nivel solo se revisa si el nivel CAMBIA (editar solo el texto no lo exige)
-  if (level_id !== undefined && level_id !== post.level_id) {
+  if (!post.group_id && level_id !== undefined && level_id !== post.level_id) {
     const level = await assertLevelExists(level_id);
     assertCanUseLevel(user, level);
     changes.level_id = level_id;
@@ -414,9 +479,10 @@ async function updatePost(user, postId, { content, level_id }) {
   return findFormattedPost(user.id, postId);
 }
 
+// Pueden borrar: el autor, un Administrador y, en un post de grupo, los admins del grupo
 async function deletePost(user, postId) {
   const post = await findPostToDelete(user, postId);
-  if (post.user_id !== user.id && !isAdmin(user)) {
+  if (!(await canDeletePost(user, post))) {
     throw new HttpError(403, 'No tienes permiso para eliminar esta publicación');
   }
   const imageIds = (await PostImage.findAll({ where: { post_id: post.id }, attributes: ['image_id'] })).map(
@@ -443,8 +509,10 @@ async function deletePost(user, postId) {
 
 // El like y su notificación se guardan (o se quitan) juntos en una transacción.
 // Dar y quitar like varias veces no acumula avisos: quitarlo borra el aviso que generó.
-async function toggleLike(userId, postId) {
-  const post = await getViewablePost(userId, postId);
+async function toggleLike(viewer, postId) {
+  const userId = viewer.id;
+  const post = await getViewablePost(viewer, postId);
+  assertCanInteract(post);
 
   const where = { user_id: userId, post_id: postId };
   // Aviso para el autor (notify ignora el caso en que el autor se da like a sí mismo)
@@ -470,8 +538,8 @@ async function toggleLike(userId, postId) {
 // --- Comentarios ---
 
 // Del más antiguo al más nuevo: comentarios con id > cursor
-async function getComments(userId, postId, { cursor, limit } = {}) {
-  await getViewablePost(userId, postId);
+async function getComments(viewer, postId, { cursor, limit } = {}) {
+  await getViewablePost(viewer, postId);
 
   const size = pageSize(limit);
   const where = { post_id: postId, '$author.is_active$': true }; // sin comentarios de cuentas suspendidas
@@ -500,8 +568,10 @@ async function countComments(postId) {
 
 // content ya viene validado por el controller (máximo MAX_COMMENT_CONTENT)
 // Devuelve { comment, comments_count }
-async function addComment(userId, postId, content) {
-  const post = await getViewablePost(userId, postId);
+async function addComment(viewer, postId, content) {
+  const userId = viewer.id;
+  const post = await getViewablePost(viewer, postId);
+  assertCanInteract(post);
 
   // Comentario y aviso al autor del post, juntos (notify ignora si el autor comenta su propio post)
   const id = await sequelize.transaction(async (transaction) => {

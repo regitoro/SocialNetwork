@@ -12,9 +12,10 @@ export function canEditPost(user, post) {
   return isAuthor(user, post)
 }
 
-// Eliminar un post: su autor o un Administrador
-export function canDeletePost(user, post) {
-  return isAuthor(user, post) || isAdmin(user)
+// Eliminar un post: su autor o un Administrador. En un grupo, también sus admins
+// (canModerate = permissions.can_manage_members del grupo, que manda el backend).
+export function canDeletePost(user, post, { canModerate = false } = {}) {
+  return isAuthor(user, post) || isAdmin(user) || (Boolean(post.group) && canModerate)
 }
 
 // Reportar un post, comentario o mensaje: cualquiera, menos su autor (el backend responde 400)

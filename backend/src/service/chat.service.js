@@ -4,7 +4,7 @@ const { Conversation, Message, User } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { ROLES } = require('../libs/roles');
 const { emitToUser, runAfterCommit } = require('../libs/socket');
-const { CHAT_EVENTS, canMessage, canMessageSql } = require('../libs/chat');
+const { CHAT_EVENTS, canMessage, canMessageSql, formatChatMessage } = require('../libs/chat');
 const usersService = require('./users.service');
 
 // Chat privado uno a uno. Los mensajes se ENVÍAN por la API (validación, transacción, respuesta con el
@@ -36,14 +36,7 @@ const otherIdOf = (conversation, userId) =>
 // --- Formatos de respuesta (únicos) ---
 
 function formatMessage(m) {
-  return {
-    id: m.id,
-    conversation_id: m.conversation_id,
-    sender_id: m.sender_id,
-    content: m.content,
-    is_read: m.is_read,
-    created_at: m.createdAt,
-  };
+  return { ...formatChatMessage(m, m.sender_id), conversation_id: m.conversation_id, is_read: m.is_read };
 }
 
 // Conversación cargada con conversationQuery (otro usuario y datos calculados en la misma consulta)

@@ -5,11 +5,13 @@ export const NOTIFICATION_TYPES = Object.freeze({
   FRIEND_REQUEST: 'friend_request', // reference_id = id de la solicitud
   FRIEND_ACCEPTED: 'friend_accepted', // reference_id = id del usuario que aceptó
   MESSAGE: 'message',
-  GROUP_INVITE: 'group_invite',
+  GROUP_INVITE: 'group_invite', // reference_id = id del grupo (preview = su nombre)
   MARKETPLACE_LIKE: 'marketplace_like',
   MARKETPLACE_COMMENT: 'marketplace_comment',
   EVENT: 'event',
   NOTICE: 'notice', // reference_id = id de la noticia (preview = su título)
+  GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (preview = su nombre)
+  GROUP_JOIN_ACCEPTED: 'group_join_accepted', // reference_id = id del grupo (preview = su nombre)
 })
 
 // Eventos de Socket.IO que manda el servidor

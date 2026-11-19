@@ -1,9 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as chatApi from '../api/chat.js'
+import * as groupsApi from '../api/groups.js'
 import { getErrorMessage } from '../api/axios.js'
-import { CHAT_EVENTS, MESSAGE_STATUS, TYPING_TIMEOUT_MS } from '../constants/chat.js'
+import { CHAT_EVENTS, CHAT_KINDS, MESSAGE_STATUS, TYPING_TIMEOUT_MS } from '../constants/chat.js'
+import { GROUP_EVENTS } from '../constants/groups.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useSocket } from '../context/SocketContext.jsx'
+
+// Lo que cambia entre el chat privado y el de grupo. El resto (lista, mensajes anteriores, envío optimista con
+// client_id, marcar como leído) es igual para los dos.
+// - load(id) → [datos del chat (la conversación, o null en un grupo: la página ya lo cargó), primera página]
+// - idField: campo de los eventos que dice a qué chat pertenecen
+// - events: qué eventos de Socket.IO escucha (READ y TYPING solo existen en el privado)
+const SOURCES = {
+  [CHAT_KINDS.PRIVATE]: {
+    load: (id) => Promise.all([chatApi.getConversation(id), chatApi.getMessages(id)]),
+    getMessages: chatApi.getMessages,
+    send: chatApi.sendMessage,
+    markAsRead: chatApi.markAsRead,
+    idField: 'conversation_id',
+    events: {
+      NEW: CHAT_EVENTS.MESSAGE_NEW,
+      DELETED: CHAT_EVENTS.MESSAGE_DELETED,
+      READ: CHAT_EVENTS.MESSAGE_READ,
+      TYPING: CHAT_EVENTS.TYPING,
+    },
+  },
+  [CHAT_KINDS.GROUP]: {
+    load: (id) => groupsApi.getMessages(id).then((page) => [null, page]),
+    getMessages: groupsApi.getMessages,
+    send: groupsApi.sendMessage,
+    markAsRead: groupsApi.markAsRead,
+    idField: 'group_id',
+    events: { NEW: GROUP_EVENTS.MESSAGE_NEW, DELETED: GROUP_EVENTS.MESSAGE_DELETED },
+  },
+}
 
 // Pone el mensaje real (de la API o de message:new) en la lista SIN duplicarlo:
 // - si ya está (por id), solo se quita el optimista que quedara con ese clientId;
@@ -22,11 +53,14 @@ function upsertMessage(prev, message, clientId) {
   return next
 }
 
-// Todo el estado de UNA conversación abierta: datos, mensajes (del más viejo al más nuevo), mensajes
-// anteriores, eventos en tiempo real, envío optimista, "escribiendo..." y marcar como leído.
-// onBeforeChange(kind): se llama JUSTO ANTES de cambiar la lista, para que la ventana decida el scroll:
-//   'initial' (primera carga), 'older' (se agregan arriba), 'mine' (mensaje mío) o 'incoming' (del otro).
-export function useChatMessages(conversationId, { onBeforeChange } = {}) {
+// Todo el estado de UN chat abierto (una conversación privada o el chat de un grupo): datos, mensajes (del más
+// viejo al más nuevo), mensajes anteriores, eventos en tiempo real, envío optimista, "escribiendo..." (solo
+// privado) y marcar como leído.
+// kind: CHAT_KINDS.PRIVATE | CHAT_KINDS.GROUP. chatId: id de la conversación o del grupo.
+// onBeforeChange(change): se llama JUSTO ANTES de cambiar la lista, para que la ventana decida el scroll:
+//   'initial' (primera carga), 'older' (se agregan arriba), 'mine' (mensaje mío) o 'incoming' (de otro).
+export function useChatMessages(kind, chatId, { onBeforeChange } = {}) {
+  const source = SOURCES[kind]
   const { user } = useAuth()
   const socket = useSocket()
   const [conversation, setConversation] = useState(null)
@@ -56,14 +90,11 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
     setStatus('ready')
   }, [])
   const applyError = useCallback((err) => {
-    // 400 (id inválido) y 404 (no existe o no participas) → "no encontrada"
+    // 400 (id inválido) y 404 (no existe, no participas o no eres miembro) → "no encontrada"
     setStatus([400, 404].includes(err.response?.status) ? 'notfound' : 'error')
     setError(getErrorMessage(err))
   }, [])
-  const load = useCallback(
-    () => Promise.all([chatApi.getConversation(conversationId), chatApi.getMessages(conversationId)]),
-    [conversationId],
-  )
+  const load = useCallback(() => source.load(chatId), [source, chatId])
 
   useEffect(() => {
     let cancelled = false
@@ -88,8 +119,8 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
     loadingOlderRef.current = true
     setLoadingOlder(true)
     setOlderError('')
-    chatApi
-      .getMessages(conversationId, { cursor: nextCursor })
+    source
+      .getMessages(chatId, { cursor: nextCursor })
       .then(
         (page) => {
           onBeforeChangeRef.current?.('older')
@@ -105,15 +136,16 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
         loadingOlderRef.current = false
         setLoadingOlder(false)
       })
-  }, [conversationId, nextCursor])
+  }, [source, chatId, nextCursor])
 
   // --- Tiempo real ---
 
   useEffect(() => {
     if (!socket) return
 
-    const handleMessage = ({ message, conversation_id: id, client_id: clientId }) => {
-      if (id !== conversationId) return
+    const { idField, events } = source
+    const handleMessage = ({ message, [idField]: id, client_id: clientId }) => {
+      if (id !== chatId) return
       const mine = message.sender_id === user.id
       onBeforeChangeRef.current?.(mine ? 'mine' : 'incoming')
       setMessages((prev) => upsertMessage(prev, message, clientId))
@@ -125,42 +157,42 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
 
     // El otro leyó mis mensajes → "Visto"
     const handleRead = ({ conversation_id: id, reader_id: readerId }) => {
-      if (id !== conversationId || readerId === user.id) return
+      if (id !== chatId || readerId === user.id) return
       setMessages((prev) => prev.map((m) => (m.sender_id === user.id && m.id && !m.is_read ? { ...m, is_read: true } : m)))
     }
 
     // "escribiendo...": se oculta sola si no llega otro aviso en TYPING_TIMEOUT_MS
     const handleTyping = ({ conversation_id: id, user_id: typingUserId }) => {
-      if (id !== conversationId || typingUserId === user.id) return
+      if (id !== chatId || typingUserId === user.id) return
       setTyping(true)
       clearTimeout(typingTimerRef.current)
       typingTimerRef.current = setTimeout(() => setTyping(false), TYPING_TIMEOUT_MS)
     }
 
     // Un administrador borró un mensaje (desde un reporte): desaparece de la conversación
-    const handleDeleted = ({ conversation_id: id, message_id: messageId }) => {
-      if (id !== conversationId) return
+    const handleDeleted = ({ [idField]: id, message_id: messageId }) => {
+      if (id !== chatId) return
       setMessages((prev) => prev.filter((m) => m.id !== messageId))
     }
 
-    socket.on(CHAT_EVENTS.MESSAGE_NEW, handleMessage)
-    socket.on(CHAT_EVENTS.MESSAGE_READ, handleRead)
-    socket.on(CHAT_EVENTS.TYPING, handleTyping)
-    socket.on(CHAT_EVENTS.MESSAGE_DELETED, handleDeleted)
-    return () => {
-      socket.off(CHAT_EVENTS.MESSAGE_NEW, handleMessage)
-      socket.off(CHAT_EVENTS.MESSAGE_READ, handleRead)
-      socket.off(CHAT_EVENTS.TYPING, handleTyping)
-      socket.off(CHAT_EVENTS.MESSAGE_DELETED, handleDeleted)
-    }
-  }, [socket, conversationId, user.id])
+    // Solo los eventos que tiene este tipo de chat
+    const handlers = [
+      [events.NEW, handleMessage],
+      [events.READ, handleRead],
+      [events.TYPING, handleTyping],
+      [events.DELETED, handleDeleted],
+    ].filter(([event]) => event)
+    handlers.forEach(([event, handler]) => socket.on(event, handler))
+    return () => handlers.forEach(([event, handler]) => socket.off(event, handler))
+  }, [socket, source, chatId, user.id])
 
   useEffect(() => () => clearTimeout(typingTimerRef.current), [])
 
-  // Avisa "escribiendo..." al otro (MessageInput ya lo limita a una vez cada 2 s)
+  // Avisa "escribiendo..." al otro (MessageInput ya lo limita a una vez cada 2 s). Solo en el chat privado.
+  const typingEvent = source.events.TYPING
   const emitTyping = useCallback(() => {
-    socket?.emit(CHAT_EVENTS.TYPING, { conversation_id: conversationId })
-  }, [socket, conversationId])
+    socket?.emit(typingEvent, { conversation_id: chatId })
+  }, [socket, typingEvent, chatId])
 
   // --- Marcar como leído mientras la conversación está abierta y visible ---
   // Se marca cuando hay un mensaje del otro más nuevo que el último marcado, y la pestaña está visible
@@ -178,14 +210,14 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
       if (markedUpToRef.current !== 0 && lastFromOtherId <= markedUpToRef.current) return
       const previous = markedUpToRef.current
       markedUpToRef.current = Math.max(lastFromOtherId, 1)
-      chatApi.markAsRead(conversationId).catch(() => {
+      source.markAsRead(chatId).catch(() => {
         markedUpToRef.current = previous // se reintentará con el siguiente mensaje o al volver a la pestaña
       })
     }
     mark()
     document.addEventListener('visibilitychange', mark)
     return () => document.removeEventListener('visibilitychange', mark)
-  }, [status, lastFromOtherId, conversationId])
+  }, [status, lastFromOtherId, source, chatId])
 
   // --- Envío optimista ---
   // El mensaje aparece al instante con un client_id temporal y status "sending". La respuesta de la API (o el
@@ -202,8 +234,9 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
               {
                 id: null,
                 client_id: clientId,
-                conversation_id: conversationId,
+                [source.idField]: chatId,
                 sender_id: user.id,
+                sender: { id: user.id, username: user.username, role: user.role, avatar_url: user.avatar_url },
                 content,
                 is_read: false,
                 created_at: new Date().toISOString(),
@@ -212,7 +245,7 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
             ],
       )
       try {
-        const { message } = await chatApi.sendMessage(conversationId, content, clientId)
+        const { message } = await source.send(chatId, content, clientId)
         setMessages((prev) => upsertMessage(prev, message, clientId))
       } catch (err) {
         setMessages((prev) =>
@@ -222,7 +255,7 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
         if (err.response?.status === 403) setConversation((prev) => prev && { ...prev, can_message: false })
       }
     },
-    [conversationId, user.id],
+    [source, chatId, user],
   )
 
   const resend = useCallback((message) => send(message.content, message.client_id), [send])
@@ -238,7 +271,7 @@ export function useChatMessages(conversationId, { onBeforeChange } = {}) {
     olderError,
     loadOlder,
     typing,
-    emitTyping,
+    emitTyping: typingEvent ? emitTyping : undefined,
     send,
     resend,
   }

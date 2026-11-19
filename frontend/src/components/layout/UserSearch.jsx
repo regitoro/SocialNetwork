@@ -12,7 +12,9 @@ import Avatar from '../ui/Avatar.jsx'
 // - Consulta al servidor 300 ms después de que dejas de escribir (useDebounce) y cancela la anterior.
 // - Teclado: ↑ ↓ para moverte, Enter para abrir el perfil, Esc para cerrar.
 // onDone (opcional): se llama al elegir un resultado o cerrar (ej. el panel de búsqueda en celular).
-function UserSearch({ autoFocus = false, onDone, className = '' }) {
+// onSelect(user) (opcional): qué hacer al elegir a alguien. Por defecto abre su perfil (Navbar); en un grupo,
+// "Agregar miembro" lo usa para agregarlo. placeholder (opcional): texto de la caja.
+function UserSearch({ autoFocus = false, onDone, onSelect, placeholder = 'Buscar personas...', className = '' }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -52,7 +54,8 @@ function UserSearch({ autoFocus = false, onDone, className = '' }) {
   useClickOutside(containerRef, close, open)
 
   const goTo = (user) => {
-    navigate(profilePath(user.username))
+    if (onSelect) onSelect(user)
+    else navigate(profilePath(user.username))
     setQuery('')
     inputRef.current?.blur()
     close()
@@ -105,7 +108,7 @@ function UserSearch({ autoFocus = false, onDone, className = '' }) {
             }}
             onFocus={() => setOpen(true)}
             onKeyDown={handleKeyDown}
-            placeholder="Buscar personas..."
+            placeholder={placeholder}
             className="w-full rounded-full border border-gray-200 bg-gray-50 py-2 pr-4 pl-9 text-sm outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20"
           />
         </label>

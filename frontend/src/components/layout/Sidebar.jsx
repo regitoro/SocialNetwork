@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { useFriendRequests } from '../../context/FriendRequestsContext.jsx'
 import { useChat } from '../../context/ChatContext.jsx'
 import { useReports } from '../../context/ReportsContext.jsx'
+import { useGroups } from '../../context/GroupsContext.jsx'
 import { NAV_BADGES, NAV_BADGE_LABELS, getNavItems, getNavPath } from '../../constants/navigation.js'
 import { useLockBodyScroll } from '../../hooks/useLockBodyScroll.js'
 import CountBadge from '../ui/CountBadge.jsx'
@@ -19,11 +20,13 @@ function Sidebar({ open, onClose }) {
   const { unreadCount: friendRequestsCount } = useFriendRequests()
   const { unreadCount: chatUnreadCount } = useChat()
   const { pendingCount: pendingReportsCount } = useReports()
+  const { unreadCount: groupsUnreadCount } = useGroups()
   // Valor de cada contador del menú (item.badge)
   const badges = {
     [NAV_BADGES.FRIEND_REQUESTS]: friendRequestsCount,
     [NAV_BADGES.CHAT]: chatUnreadCount,
     [NAV_BADGES.REPORTS]: pendingReportsCount,
+    [NAV_BADGES.GROUPS]: groupsUnreadCount,
   }
 
   // Con el panel abierto la página de atrás no hace scroll

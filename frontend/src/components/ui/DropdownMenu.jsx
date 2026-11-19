@@ -6,9 +6,9 @@ const ITEM_CLASS = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm h
 
 // Botón "⋯" con un menú de opciones (se cierra al elegir, al tocar fuera o con Escape).
 // items: [{ label, icon?, onClick, danger? }] (los null/false se ignoran). Si no queda ninguna, no se pinta.
-// label: texto del botón para lectores de pantalla.
+// label: texto del botón para lectores de pantalla. icon (opcional): icono del botón (por defecto "⋯").
 // <DropdownMenu label="Opciones de la publicación" items={[{ label: 'Editar', icon: Pencil, onClick: edit }]} />
-function DropdownMenu({ items, label, buttonClassName = '' }) {
+function DropdownMenu({ items, label, icon: ButtonIcon = MoreHorizontal, buttonClassName = '' }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef(null)
   const close = useCallback(() => setOpen(false), [])
@@ -27,7 +27,7 @@ function DropdownMenu({ items, label, buttonClassName = '' }) {
         aria-label={label}
         className={`rounded-full p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900 ${buttonClassName}`}
       >
-        <MoreHorizontal className="size-5" aria-hidden="true" />
+        <ButtonIcon className="size-5" aria-hidden="true" />
       </button>
       {open && (
         <div

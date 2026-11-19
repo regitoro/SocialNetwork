@@ -1,30 +1,8 @@
 const chatService = require('../service/chat.service');
-const { HttpError, asyncHandler } = require('../libs/errors');
+const { asyncHandler } = require('../libs/errors');
 const { readPositiveInt, readPagination } = require('../libs/validators');
-const { MAX_MESSAGE_LENGTH } = require('../libs/chat');
-
-const MAX_CLIENT_ID = 100;
-
-// Texto del mensaje: con trim, ni vacío ni de más de MAX_MESSAGE_LENGTH caracteres
-function readMessageContent(value) {
-  const content = typeof value === 'string' ? value.trim() : '';
-  if (!content) {
-    throw new HttpError(400, 'El mensaje no puede estar vacío');
-  }
-  if (content.length > MAX_MESSAGE_LENGTH) {
-    throw new HttpError(400, `El mensaje debe tener máximo ${MAX_MESSAGE_LENGTH} caracteres`);
-  }
-  return content;
-}
-
-// client_id opcional (id temporal del mensaje optimista): texto corto o nada
-function readClientId(value) {
-  if (value === undefined || value === null || value === '') return null;
-  if (typeof value !== 'string' || value.length > MAX_CLIENT_ID) {
-    throw new HttpError(400, 'El client_id no es válido');
-  }
-  return value;
-}
+// Validación del texto y del client_id compartida con el chat de grupo
+const { readMessageContent, readClientId } = require('../libs/chat');
 
 const readConversationId = (req) => readPositiveInt(req.params.id, 'El id de la conversación');
 

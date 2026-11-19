@@ -3,7 +3,7 @@ const sequelize = require('../libs/sequelize');
 const { Notification, User, Profile } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { emitToUser, runAfterCommit } = require('../libs/socket');
-const { NOTIFICATION_TYPES, NOTIFICATION_EVENTS } = require('../libs/notificationTypes');
+const { NOTIFICATION_TYPES, GROUP_NOTIFICATION_TYPES, NOTIFICATION_EVENTS } = require('../libs/notificationTypes');
 const mediaService = require('./media.service');
 
 // Guarda las notificaciones y las emite en tiempo real. Los demás services llaman a notify / removeNotification
@@ -22,15 +22,21 @@ const actorInclude = () => ({
 });
 
 // Atributo calculado "preview": un texto corto del contenido al que apunta la notificación, en la MISMA
-// consulta (subconsulta por fila, sin una consulta extra por notificación). Por ahora solo:
+// consulta (subconsulta por fila, sin una consulta extra por notificación):
 // - notice → título de la noticia
+// - group_invite, group_join_request, group_join_accepted → nombre del grupo
 // Los demás tipos → null. "Notification" es el alias de la tabla en el SQL que genera Sequelize.
 function previewAttribute() {
   const noticeType = sequelize.escape(NOTIFICATION_TYPES.NOTICE);
+  const groupTypes = GROUP_NOTIFICATION_TYPES.map((type) => sequelize.escape(type)).join(', ');
   return [
     sequelize.literal(
-      `(CASE WHEN "Notification"."type" = ${noticeType}
-        THEN (SELECT nt.title FROM notices AS nt WHERE nt.id = "Notification"."reference_id") END)`
+      `(CASE
+        WHEN "Notification"."type" = ${noticeType}
+          THEN (SELECT nt.title FROM notices AS nt WHERE nt.id = "Notification"."reference_id")
+        WHEN "Notification"."type" IN (${groupTypes})
+          THEN (SELECT ug.name FROM user_groups AS ug WHERE ug.id = "Notification"."reference_id")
+      END)`
     ),
     'preview',
   ];
@@ -142,6 +148,13 @@ function removeNotificationsByReference({ types, referenceId }, { transaction } 
   return removeWhere({ type: types, reference_id: referenceId }, transaction);
 }
 
+// Quita los avisos de esos tipos que provocaron actorIds sobre referenceId, sin importar quién los recibió
+// (ej. la solicitud de ingreso de un usuario a un grupo llegó a TODOS los admins: al aprobarla, rechazarla o
+// cancelarla se quita de todos). actorIds: un id o un arreglo de ids.
+function removeNotificationsByActor({ actorIds, types, referenceId }, { transaction } = {}) {
+  return removeWhere({ actor_id: actorIds, type: types, reference_id: referenceId }, transaction);
+}
+
 // Igual que removeNotificationsByReference, pero para avisos que pueden tener MUCHOS destinatarios
 // (los de notifyMany): borra en UNA sola consulta (DELETE ... RETURNING) y no cuenta por usuario.
 // Emite notification:removed { ids, unread_count: null, unread_removed } (cuántas de esas ids no estaban
@@ -210,6 +223,7 @@ module.exports = {
   notifyMany,
   removeNotification,
   removeNotificationsByReference,
+  removeNotificationsByActor,
   removeManyByReference,
   getNotifications,
   getUnreadCount,

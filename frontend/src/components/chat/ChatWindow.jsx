@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowLeft, Ban, Loader2, MessageCircleOff, RefreshCw } from 'lucide-react'
-import { CHAT_PATH, MESSAGE_STATUS } from '../../constants/chat.js'
+import { ArrowDown, ArrowLeft, Ban, Loader2, MessageCircleOff, MessagesSquare, RefreshCw } from 'lucide-react'
+import { CHAT_KINDS, CHAT_PATH, MESSAGE_STATUS } from '../../constants/chat.js'
 import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -25,9 +25,14 @@ function BackToList() {
   )
 }
 
-// Conversación abierta: encabezado, mensajes con separadores por día, "escribiendo...", y la caja de texto.
+// Un chat abierto: mensajes con separadores por día y la caja de texto. Sirve para los dos tipos de chat:
+// - kind=CHAT_KINDS.PRIVATE, chatId=id de la conversación (/chat/:id): encabezado con el otro usuario,
+//   "escribiendo...", "Enviado"/"Visto" y aviso si ya no puedes escribirle.
+// - kind=CHAT_KINDS.GROUP, chatId=id del grupo (pestaña "Chat" de /equipos/:id): sin encabezado (lo pone la
+//   página del grupo) y cada mensaje ajeno muestra el avatar y el nombre de quien lo envió.
 // Los datos viven en useChatMessages; aquí solo se maneja el scroll y se pinta.
-function ChatWindow({ conversationId }) {
+function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
+  const isGroup = kind === CHAT_KINDS.GROUP
   const { user } = useAuth()
   const { setActiveConversationId, rememberConversation } = useChat()
   const scrollRef = useRef(null)
@@ -42,20 +47,20 @@ function ChatWindow({ conversationId }) {
   }
 
   // Se llama justo ANTES de que cambie la lista (ver useChatMessages)
-  const handleBeforeChange = (kind) => {
+  const handleBeforeChange = (change) => {
     const el = scrollRef.current
-    if (kind === 'initial' || kind === 'mine') {
+    if (change === 'initial' || change === 'mine') {
       scrollActionRef.current = { type: 'bottom' }
-    } else if (kind === 'older' && el) {
+    } else if (change === 'older' && el) {
       // Se guarda la distancia al FINAL: al agregar arriba, esa distancia no cambia → la vista no salta
       scrollActionRef.current = { type: 'keep', fromBottom: el.scrollHeight - el.scrollTop }
-    } else if (kind === 'incoming') {
+    } else if (change === 'incoming') {
       if (isNearBottom()) scrollActionRef.current = { type: 'bottom' }
       else setShowNewButton(true) // estabas leyendo arriba: no se te mueve la vista
     }
   }
 
-  const chat = useChatMessages(conversationId, { onBeforeChange: handleBeforeChange })
+  const chat = useChatMessages(kind, chatId, { onBeforeChange: handleBeforeChange })
   const { conversation, messages } = chat
 
   // Aplica el scroll pendiente después de pintar la lista nueva (antes de que el navegador la muestre)
@@ -76,11 +81,13 @@ function ChatWindow({ conversationId }) {
     }
   }, [status, messages, hasOlder, loadingOlder, olderError, loadOlder])
 
-  // ChatContext sabe qué conversación estás viendo (para no mostrar el aviso flotante de sus mensajes)
+  // Chat privado: ChatContext sabe qué conversación estás viendo (para no mostrar el aviso flotante de sus
+  // mensajes) y guarda al otro usuario
   useEffect(() => {
-    setActiveConversationId(conversationId)
+    if (isGroup) return
+    setActiveConversationId(chatId)
     return () => setActiveConversationId(null)
-  }, [conversationId, setActiveConversationId])
+  }, [isGroup, chatId, setActiveConversationId])
 
   useEffect(() => {
     if (conversation) rememberConversation(conversation)
@@ -108,16 +115,19 @@ function ChatWindow({ conversationId }) {
 
   if (status === 'notfound' || status === 'error') {
     const notFound = status === 'notfound'
+    const notFoundText = isGroup
+      ? 'Solo los miembros del grupo pueden ver su chat'
+      : 'Esta conversación no existe o no tienes acceso a ella'
     return (
       <div className="flex flex-1 flex-col">
-        <div className="flex h-14 items-center border-b border-gray-200 px-2 lg:hidden">
-          <BackToList />
-        </div>
+        {!isGroup && (
+          <div className="flex h-14 items-center border-b border-gray-200 px-2 lg:hidden">
+            <BackToList />
+          </div>
+        )}
         <div role={notFound ? undefined : 'alert'} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <MessageCircleOff className="size-10 text-gray-400" aria-hidden="true" />
-          <p className="font-semibold text-gray-900">
-            {notFound ? 'Esta conversación no existe o no tienes acceso a ella' : 'No se pudo cargar la conversación'}
-          </p>
+          <p className="font-semibold text-gray-900">{notFound ? notFoundText : 'No se pudo cargar la conversación'}</p>
           {!notFound && <p className="text-sm text-gray-500">{chat.error}</p>}
           {!notFound && (
             <button
@@ -134,8 +144,8 @@ function ChatWindow({ conversationId }) {
     )
   }
 
-  const other = conversation.other_user
-  // Mi último mensaje: debajo va "Enviando...", "Enviado" o "Visto"
+  const other = conversation?.other_user ?? null // solo en el chat privado
+  // Mi último mensaje: debajo va "Enviando...", "Enviado" o "Visto" ("Visto" solo existe en el chat privado)
   const lastMine = messages.findLast((m) => m.sender_id === user.id)
 
   const footerFor = (m) => {
@@ -150,22 +160,28 @@ function ChatWindow({ conversationId }) {
         </span>
       )
     }
-    if (m === lastMine) return <span className="text-gray-500">{m.is_read ? 'Visto' : 'Enviado'}</span>
+    if (!isGroup && m === lastMine) return <span className="text-gray-500">{m.is_read ? 'Visto' : 'Enviado'}</span>
     return null
   }
 
+  // En el chat privado siempre se puede escribir mientras se cumpla la regla; en el de grupo, siempre (si dejas
+  // de ser miembro, la página del grupo te saca)
+  const canWrite = isGroup || conversation.can_message
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-gray-200 px-2 sm:px-4">
-        <BackToList />
-        <Link to={profilePath(other.username)} className="flex min-w-0 items-center gap-3 rounded-lg p-1 hover:bg-gray-50">
-          <Avatar name={other.username} src={other.avatar_url} />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-gray-900">{other.username}</p>
-            <p className="truncate text-xs text-gray-500">{other.role}</p>
-          </div>
-        </Link>
-      </header>
+      {other && (
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-gray-200 px-2 sm:px-4">
+          <BackToList />
+          <Link to={profilePath(other.username)} className="flex min-w-0 items-center gap-3 rounded-lg p-1 hover:bg-gray-50">
+            <Avatar name={other.username} src={other.avatar_url} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-gray-900">{other.username}</p>
+              <p className="truncate text-xs text-gray-500">{other.role}</p>
+            </div>
+          </Link>
+        </header>
+      )}
 
       <div className="relative min-h-0 flex-1">
         <div ref={scrollRef} onScroll={handleScroll} className="h-full overflow-y-auto px-3 py-4 sm:px-4">
@@ -184,37 +200,54 @@ function ChatWindow({ conversationId }) {
             </p>
           )}
           {!hasOlder && messages.length > 0 && (
-            <p className="pb-3 text-center text-xs text-gray-400">Inicio de la conversación con {other.username}</p>
+            <p className="pb-3 text-center text-xs text-gray-400">
+              {isGroup ? 'Inicio del chat del grupo' : `Inicio de la conversación con ${other.username}`}
+            </p>
           )}
-          {messages.length === 0 && (
-            <div className="flex h-full flex-col items-center justify-center text-center">
-              <Avatar name={other.username} src={other.avatar_url} size="lg" />
-              <p className="mt-3 font-semibold text-gray-900">{other.username}</p>
-              <p className="mt-1 text-sm text-gray-500">
-                {conversation.can_message ? `Envíale el primer mensaje a ${other.username}.` : 'Aún no hay mensajes.'}
-              </p>
-            </div>
-          )}
+          {messages.length === 0 &&
+            (isGroup ? (
+              <div className="flex h-full flex-col items-center justify-center text-center">
+                <MessagesSquare className="size-10 text-gray-300" aria-hidden="true" />
+                <p className="mt-3 font-semibold text-gray-900">Aún no hay mensajes</p>
+                <p className="mt-1 text-sm text-gray-500">Escribe el primer mensaje del grupo.</p>
+              </div>
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center text-center">
+                <Avatar name={other.username} src={other.avatar_url} size="lg" />
+                <p className="mt-3 font-semibold text-gray-900">{other.username}</p>
+                <p className="mt-1 text-sm text-gray-500">
+                  {conversation.can_message ? `Envíale el primer mensaje a ${other.username}.` : 'Aún no hay mensajes.'}
+                </p>
+              </div>
+            ))}
 
           <div className="space-y-2">
-            {messages.map((m, index) => (
-              <Fragment key={m.client_id ?? m.id}>
-                {(index === 0 || !isSameDay(messages[index - 1].created_at, m.created_at)) && (
-                  <p className="py-2 text-center">
-                    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
-                      {formatDayLabel(m.created_at)}
-                    </span>
-                  </p>
-                )}
-                <MessageBubble
-                  message={m}
-                  isMine={m.sender_id === user.id}
-                  footer={footerFor(m)}
-                  // Solo los mensajes del otro ya guardados (con id) se pueden reportar
-                  onReport={m.sender_id !== user.id && m.id ? () => setReportingId(m.id) : undefined}
-                />
-              </Fragment>
-            ))}
+            {messages.map((m, index) => {
+              const previous = messages[index - 1]
+              const newDay = index === 0 || !isSameDay(previous.created_at, m.created_at)
+              const isMine = m.sender_id === user.id
+              return (
+                <Fragment key={m.client_id ?? m.id}>
+                  {newDay && (
+                    <p className="py-2 text-center">
+                      <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                        {formatDayLabel(m.created_at)}
+                      </span>
+                    </p>
+                  )}
+                  <MessageBubble
+                    message={m}
+                    isMine={isMine}
+                    footer={footerFor(m)}
+                    // Grupo: avatar y nombre en los mensajes ajenos (una sola vez si el mismo envía varios seguidos)
+                    sender={isGroup && !isMine ? m.sender : undefined}
+                    showSender={newDay || previous.sender_id !== m.sender_id}
+                    // Solo los mensajes de otros ya guardados (con id) se pueden reportar
+                    onReport={!isMine && m.id ? () => setReportingId(m.id) : undefined}
+                  />
+                </Fragment>
+              )
+            })}
           </div>
         </div>
 
@@ -230,12 +263,14 @@ function ChatWindow({ conversationId }) {
         )}
       </div>
 
-      {/* Fuera del área con scroll para que aparecer/desaparecer no mueva los mensajes */}
-      <p aria-live="polite" className="h-5 shrink-0 px-4 text-xs text-gray-500 italic">
-        {chat.typing ? `${other.username} está escribiendo...` : ''}
-      </p>
+      {/* Fuera del área con scroll para que aparecer/desaparecer no mueva los mensajes (solo chat privado) */}
+      {!isGroup && (
+        <p aria-live="polite" className="h-5 shrink-0 px-4 text-xs text-gray-500 italic">
+          {chat.typing ? `${other.username} está escribiendo...` : ''}
+        </p>
+      )}
 
-      {conversation.can_message ? (
+      {canWrite ? (
         <MessageInput onSend={chat.send} onTyping={chat.emitTyping} />
       ) : (
         <p className="flex items-center justify-center gap-2 border-t border-gray-200 bg-gray-50 p-4 text-center text-sm text-gray-600">
@@ -246,7 +281,7 @@ function ChatWindow({ conversationId }) {
 
       <ReportDialog
         open={reportingId !== null}
-        targetType={REPORT_TARGETS.MESSAGE}
+        targetType={isGroup ? REPORT_TARGETS.GROUP_MESSAGE : REPORT_TARGETS.MESSAGE}
         targetId={reportingId}
         onClose={() => setReportingId(null)}
       />

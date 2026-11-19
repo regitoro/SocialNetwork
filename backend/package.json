@@ -15,7 +15,8 @@
     "test:chat": "node test-chat.js",
     "test:admin": "node test-admin.js",
     "test:reports": "node test-reports.js",
-    "test:notices": "node test-notices.js"
+    "test:notices": "node test-notices.js",
+    "test:groups": "node test-groups.js"
   },
   "keywords": [],
   "author": "",

@@ -107,6 +107,114 @@ Sincronización del esquema:
 - Al registrarse, todos son `Alumno`; el usuario **no** elige su rol.
 - Usernames de 3 a 100 caracteres (el buscador exige mínimo 2, así que uno más corto nunca se encontraría). `me` y `search` están reservados.
 - Solo un `Administrador` cambia roles o suspende cuentas (`users.is_active`).
+- Hasta Noticias, `Docente` y `Alumno` tenían los mismos permisos. A partir de Grupos se distinguen: el `Docente` crea grupos de **Clase** y, si es admin de un grupo, crea eventos de ese grupo; un `Alumno` nunca crea eventos, aunque sea admin del grupo (ver "Permisos por rol").
+
+### Permisos por rol
+Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección de cada módulo; si algo no coincide, manda la sección del módulo y hay que corregir esta tabla. ⏳ = decidido, pendiente de implementar.
+
+| Acción | Alumno | Docente | Administrativo | Administrador |
+|---|---|---|---|---|
+| **Feed** | | | | |
+| Publicar con nivel Amigos o Privado | ✅ | ✅ | ✅ | ✅ |
+| Publicar con nivel Institucional ("Oficial") | ❌ | ❌ | ✅ | ✅ |
+| Nivel por defecto | Amigos | Amigos | Institucional | Institucional |
+| Editar un post (contenido y nivel) | Solo los suyos | Solo los suyos | Solo los suyos | Solo los suyos |
+| Borrar un post | Solo los suyos | Solo los suyos | Solo los suyos | Cualquiera (aunque ya no lo vea) |
+| Borrar un comentario | Los suyos y los de sus posts | Los suyos y los de sus posts | Los suyos y los de sus posts | Cualquiera (aunque ya no lo vea) |
+| **Noticias** | | | | |
+| Leer | ✅ | ✅ | ✅ | ✅ |
+| Crear | ❌ | ❌ | ✅ | ✅ |
+| Editar y borrar | ❌ | ❌ | Solo las suyas (mientras conserve el rol) | Cualquiera |
+| **Chat privado** | | | | |
+| Escribir a otro usuario | Según `canMessage` | Según `canMessage` | Según `canMessage` | Según `canMessage` |
+| Borrar un mensaje ajeno | ❌ | ❌ | ❌ | ✅ (desde los reportes) |
+| **Reportes y administración** | | | | |
+| Reportar post, comentario, usuario, mensaje o mensaje de grupo (no lo propio) | ✅ | ✅ | ✅ | ✅ |
+| Revisar reportes y aplicar acciones | ❌ | ❌ | ❌ | ✅ |
+| Panel `/admin`: estadísticas, cambiar roles, suspender o reactivar | ❌ | ❌ | ❌ | ✅ (no a sí mismo ni al último administrador activo) |
+| **Grupos** | | | | |
+| Crear grupo de **Trabajo** (`type = work`) | ✅ | ✅ | ✅ | ✅ |
+| Crear grupo de **Clase** (`type = class`) | ❌ | ✅ | ❌ | ✅ |
+| Elegir si el grupo es público o privado al crearlo | ✅ | ✅ | ✅ | ✅ |
+| Ver grupos en la lista y la búsqueda (también privados: nombre, descripción, tipo y nº de miembros) | ✅ | ✅ | ✅ | ✅ |
+| Unirse a un grupo **público** | ✅ Directo | ✅ Directo | ✅ Directo | ✅ Directo |
+| Unirse a un grupo **privado** | Solicitud (`pending`) | Solicitud (`pending`) | Solicitud (`pending`) | ✅ Directo (ya gestiona sus miembros) |
+| Ver publicaciones y eventos del grupo | Si es miembro activo | Si es miembro activo | Si es miembro activo | ✅ En cualquier grupo (como moderador) |
+| Ver el chat del grupo | Si es miembro activo | Si es miembro activo | Si es miembro activo | Si es miembro activo (si no, solo los mensajes reportados) |
+| Publicar y comentar en el grupo | Si es miembro activo | Si es miembro activo | Si es miembro activo | Si es miembro activo |
+| Agregar miembros, aprobar o rechazar solicitudes, eliminar **miembros normales**, borrar publicaciones del grupo | Si es admin del grupo | Si es admin del grupo | Si es admin del grupo | ✅ En cualquier grupo |
+| Borrar comentarios en posts de grupo | Los suyos y los de sus posts | Los suyos y los de sus posts | Los suyos y los de sus posts | Cualquiera (los admins del grupo no borran comentarios ajenos) |
+| Nombrar o quitar admins del grupo | Solo el admin principal | Solo el admin principal | Solo el admin principal | ✅ En cualquier grupo |
+| Eliminar a un admin (que no sea el principal) | Solo el admin principal | Solo el admin principal | Solo el admin principal | ✅ En cualquier grupo |
+| Editar el grupo (nombre, descripción, público o privado; el tipo **no** cambia) | Solo el admin principal | Solo el admin principal | Solo el admin principal | ✅ En cualquier grupo |
+| Borrar el grupo | Solo el admin principal | Solo el admin principal | Solo el admin principal | ✅ En cualquier grupo |
+| Expulsar al admin principal | ❌ | ❌ | ❌ | ❌ |
+| Salir del grupo | ✅ (menos el admin principal) | ✅ (menos el admin principal) | ✅ (menos el admin principal) | ✅ (menos el admin principal) |
+| **Calendario** ⏳ | | | | |
+| Crear evento **global** (`group_id = null`) | ❌ | ❌ | ✅ | ✅ |
+| Agregar un evento global a su calendario (`user_calendar`) | ✅ | ✅ | ✅ | ✅ |
+| Crear evento **de grupo** (`group_id` con valor; Trabajo o Clase) | ❌ (aunque sea admin del grupo) | Si es admin de ese grupo | Si es admin de ese grupo | ✅ En cualquier grupo |
+| Ver eventos de grupo | Automático si es miembro activo | Automático si es miembro activo | Automático si es miembro activo | Automático si es miembro activo; en otros grupos, como moderador |
+
+"Admin principal" = el creador del grupo (`user_groups.created_by`).
+
+### Grupos / Equipos
+- `user_groups` tiene una columna nueva `type` (enum `group_type`: `work`, `class`; por defecto `work`).
+  - Grupo de **Trabajo**: lo puede crear cualquier rol.
+  - Grupo de **Clase**: solo `Docente` y `Administrador`.
+- Quien crea el grupo es su administrador (`group_members.role = 'admin'`).
+
+**Columnas nuevas**
+- `user_groups.is_private boolean [not null, default: false]`. Por defecto, los de Clase se crean privados y los de Trabajo públicos, pero el creador puede elegir.
+- `group_members.status` (enum `member_status`: `pending`, `active`; por defecto `active`). Una fila `pending` es una solicitud de ingreso.
+
+**Admins del grupo**
+- **Admin principal** = quien creó el grupo (`user_groups.created_by`):
+  - No puede quitarse el rol de admin, nadie puede expulsarlo y no puede salir del grupo (sí puede borrarlo).
+  - Es el **único miembro** que puede nombrar o quitar admins, y el único que edita el grupo.
+  - Puede expulsar a otro admin directamente, sin quitarle el rol primero (al borrar la membresía se pierde el rol).
+- **Admins** (`group_members.role = 'admin'`): agregan miembros, aprueban o rechazan solicitudes, eliminan a **miembros normales** (no a otros admins) y borran publicaciones del grupo. **No** editan el grupo.
+- **`Administrador` de la plataforma:** puede hacer todo lo anterior en cualquier grupo, incluido nombrar, quitar y expulsar admins, editar y borrar el grupo. Lo único que no puede es expulsar al admin principal.
+- Un `Alumno` puede ser admin de un grupo (de Trabajo o de Clase), pero eso **no** le da permiso de crear eventos.
+
+**Editar el grupo** (solo el admin principal y el `Administrador` de la plataforma)
+- Se pueden cambiar nombre, descripción y público/privado.
+- El **tipo** (Trabajo o Clase) **no** se cambia después de crearlo, para no saltarse la restricción de quién crea grupos de Clase.
+- Privado → público: las solicitudes pendientes se aprueban automáticamente.
+- Público → privado: los miembros actuales se quedan.
+
+**`Administrador` de la plataforma como moderador** (en grupos de los que no es miembro)
+- **Ve** las publicaciones y los eventos de cualquier grupo, para poder moderar.
+- **No ve el chat** (igual que en el chat privado; solo los mensajes que le reporten).
+- **No puede publicar ni comentar.**
+- En el frontend se muestra el aviso "Estás viendo este grupo como moderador".
+- Para los demás roles se mantiene: solo los miembros activos ven el contenido.
+
+**Ingreso: grupos públicos y privados**
+- **Público:** cualquiera se une directamente (fila `active`).
+- **Privado:** el usuario envía una solicitud (fila `pending`) y un admin la aprueba o la rechaza. Se notifica a los admins; si hace falta un tipo de notificación nuevo, se deja un `TODO`.
+- En los dos tipos, los admins pueden agregar o eliminar personas directamente (se notifica con el tipo `group_invite`).
+- **En ambos tipos, el contenido del grupo (publicaciones, chat y eventos) solo lo ven los miembros activos** (excepción: el `Administrador` de la plataforma como moderador, ver arriba). "Público" solo significa que el ingreso es libre.
+- Los grupos privados sí aparecen en la búsqueda y en la lista de grupos (nombre, descripción, tipo y número de miembros) para poder solicitar el ingreso.
+
+**Implementación**
+- Permisos en **una sola función** `getGroupPermissions(user, group, membership)` (`groups.service.js`) → `{ is_member, is_admin, is_owner, is_platform_admin, can_view_content, can_view_chat, can_post, can_edit_group, can_delete_group, can_manage_members, can_manage_admins, can_create_events, can_leave }`, más `canRemoveMember(user, group, target, membership)` para expulsar o rechazar. `GET /groups/:id` devuelve `{ group, permissions }` y el frontend muestra todo según `permissions`. La versión SQL de "¿es miembro activo?" es `activeMemberSql` (`libs/groups.js`), para usarla dentro de otras consultas.
+- Constantes en `libs/groups.js` y `frontend/src/constants/groups.js`: `GROUP_TYPES`, `GROUP_ROLES`, `MEMBER_STATUS`, `CLASS_CREATOR_ROLES`, `EVENT_CREATOR_ROLES`, `DEFAULT_PRIVACY`, límites (nombre 3 a 150, descripción hasta 1000), `GROUP_EVENTS`, `GROUP_REMOVED_REASONS` y `groupRoom(id)`.
+- `user_groups.created_by` es `RESTRICT` (no se borra un usuario que creó grupos). `last_read_at` se pone en "ahora" al entrar (el historial anterior no cuenta como no leído).
+- Endpoints (`/groups`, todos con `authenticate`): `GET /` (`?scope=mine|discover&q=&type=&cursor=`; `mine` por actividad reciente con `unread_count`, `discover` del más nuevo al más viejo), `POST /`, `GET /unread-count`, `GET|PATCH|DELETE /:id` (`PATCH` con `type` → 400), `POST|DELETE /:id/join`, `POST /:id/leave`, `GET /:id/members?status=active|pending` (sin paginación; los activos los ve quien ve el contenido, las solicitudes quien gestiona miembros), `POST /:id/members { user_id }`, `POST /:id/members/:userId/approve`, `PATCH /:id/members/:userId/role { role }`, `DELETE /:id/members/:userId`, `GET|POST /:id/posts`, `GET|POST /:id/messages`, `PATCH /:id/read`. Sin acceso al contenido o al chat → 404; publicar, dar like o comentar sin ser miembro → 403.
+- Notificaciones (`reference_id` = id del grupo, `preview` = nombre del grupo): `group_join_request` (a los admins, con `notifyMany`; se borra de todos al aprobar, rechazar o cancelar con `removeNotificationsByActor`), `group_join_accepted` (al aprobar o al pasar a público) y `group_invite` (agregado directo).
+- Publicaciones: reutilizan `posts.service` (`getPosts` y `createPost` con `groupId`; el nivel se ignora y se guarda `Amigos`; `formatPost` agrega `group: { id, name }` e `is_official: false`). `buildVisibilityFilter`, `canView`, `getViewablePost`, `getViewableComment`, `getPost`, `toggleLike`, `getComments` y `addComment` reciben el **usuario completo** (por su rol). Borrar un grupo borra sus posts, mensajes y miembros en cascada, sus avisos y luego las imágenes con `deleteImagesIfUnused`.
+- Chat del grupo: comparte con el privado `readMessageContent`, `readClientId` y `formatChatMessage` (`libs/chat.js`). Eventos: `group:message:new` `{ message, group_id, client_id }` a la sala `group:<id>`, `group:message:deleted` `{ group_id, message_id }`, `group:unread-count` `{ unread_count }` (grupos con mensajes sin leer; un solo `SQL` para todos los miembros con `countUnreadGroups`) y `group:removed` `{ group_id, group_name, reason }` (`removed`, `left` o `deleted`). Los mensajes no crean notificaciones. Al conectarse, cada socket entra a las salas de sus grupos (`libs/socket.js`, una consulta); al entrar o salir se usan `addUserToRoom` / `removeUserFromRoom`.
+
+### Calendario (decisiones de diseño, pendientes de implementar)
+- `permissions.can_create_events` ya existe (lo calcula `getGroupPermissions`) y hay un `TODO` en `groups.router.js` y en la pestaña "Calendario" del grupo.
+- `school_events` tiene una columna nueva `group_id` (nullable, FK a `user_groups.id` con `ON DELETE CASCADE`).
+- `group_id = null` → evento **global**: solo lo crean `Administrativo` y `Administrador`; cada usuario decide si lo agrega a su calendario (fila en `user_calendar`).
+- `group_id` con valor → evento **de grupo**, en **cualquier tipo de grupo** (Trabajo o Clase). La restricción está en el rol de la persona, no en el tipo de grupo:
+  - Lo crean los admins del grupo cuyo rol en la plataforma sea `Docente` o `Administrativo`, y el `Administrador` de la plataforma en cualquier grupo.
+  - Un `Alumno` nunca crea eventos, aunque sea admin del grupo.
+  - Aparece **automáticamente** en el calendario de todos los miembros activos del grupo, sin fila en `user_calendar`.
+- Por eso Grupos va **antes** que Calendario: los eventos de grupo dependen de los grupos.
 
 ### Niveles de publicación
 | Nivel | Quién puede usarlo | Quién lo ve |
@@ -204,7 +312,7 @@ Ref: reports.reported_user_id > users.id [delete: set null]
 Ref: reports.reviewed_by > users.id [delete: set null]
 ```
 - Constantes (`libs/reports.js` y `frontend/src/constants/reports.js`): `REPORT_TARGETS`, `REPORT_CATEGORIES` (en la interfaz: Spam, Acoso, Contenido inapropiado, Información falsa y Otro, cada una con su color), `REPORT_STATUS`, `REPORT_ACTIONS`, `REPORT_EVENTS`, `MAX_REPORT_DETAILS` (500).
-- Por ahora solo `post`, `comment`, `user` y `message`; los demás → 400 "Este tipo de reporte aún no está disponible" (`TODO` en `resolveReportTarget`).
+- Por ahora solo `post`, `comment`, `user`, `message` y `group_message`; los del Marketplace → 400 "Este tipo de reporte aún no está disponible" (`TODO` en `resolveReportTarget`). Un `group_message` solo lo reportan los miembros activos del grupo (`findMemberMessage`); `delete_content` usa `deleteGroupMessage`.
 - `resolveReportTarget(user, type, id)` (`reports.service.js`) es la **única** que busca el objetivo, valida que se puede ver y devuelve `{ reportedUserId, snapshot }`: posts con `getViewablePost`, comentarios con `getViewableComment` (según su post y con autor activo), mensajes con `findParticipantMessage` (solo participantes), usuarios activos. Si no → 404. Lo propio → 400. Duplicado → 409 "Ya reportaste este contenido". `reported_user_id` y `target_snapshot` nunca vienen del cliente. Snapshot: texto del post + `[N imágenes]`, el comentario, el mensaje, o `Usuario: <username>` + `Bio: <bio>`.
 - Endpoints: `POST /reports { target_type, target_id, category, details? }` (201). Administrador (montados en `admin.router`, heredan `authorize`): `GET /admin/reports?status=&type=&category=&page=&limit=` (por página, `pending` por defecto, más reciente primero; `same_target_count`, `target_exists` y el post del comentario en la misma consulta; `target_link`: `/posts/:id` para posts y comentarios, `/u/:username` para usuarios, `null` para mensajes o si ya no existe), `GET /admin/reports/pending-count`, `PATCH /admin/reports/:id { action }` → `{ report, resolved_count, pending_count }` (si ya no está pendiente → 409). `GET /admin/stats` agrega `pending_reports`.
 - Acciones: `dismiss` → descartado; `review` → revisado; `delete_content` → reutiliza `deletePost` / `deleteComment` / `deleteMessage` como Administrador (si ya no existe, solo lo marca revisado; sobre un usuario → 400); `suspend_user` → reutiliza `adminService.setStatus` (respeta `assertCanManageUser`). **Cada acción resuelve todos los pendientes del mismo contenido** con `reviewed_by` y `reviewed_at`.
@@ -240,13 +348,17 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - Noticias: avisos oficiales con prioridad, filtro, búsqueda y scroll infinito; los publican Administrador y Administrativo; las de prioridad alta notifican a todos y se destacan en el Feed.
   - Backend: dominio `notices` (`models/notice.model.js`, `libs/notices.js`, service, controller y `notices.router.js` en `/notices`). En `notifications.service`: `notifyMany`, `removeManyByReference` y `preview` en `formatNotification`. `escapeLike` se exporta desde `users.service`.
   - Frontend: `api/notices.js`, `constants/notices.js`, páginas `Notices` (`/noticias`, reemplaza la página vacía `News`; filtro por prioridad, buscador con `useDebounce`, la lista se vuelve a montar con `key` al cambiar un filtro) y `NoticeDetail` (`/noticias/:id`; editar y eliminar con `ConfirmDialog`; 404 → "Esta noticia no existe o fue eliminada"), y componentes `notices/NoticeCard` (con `NoticeCardSkeleton`), `notices/NoticePriorityBadge`, `notices/NoticeFormModal` (crear y editar; aviso de notificación al elegir Alta) y `notices/HighlightedNotice` (arriba del composer del Feed). `NotificationsContext` suma 1 si `unread_count` llega en `null` y resta `unread_removed` en los borrados masivos.
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` (con `test-helpers.js`; los cinco últimos usan `socket.io-client`).
+- Grupos / Equipos: grupos de Trabajo y de Clase, públicos o privados, con solicitudes de ingreso, admins (admin principal y admins), publicaciones y chat del grupo en tiempo real con no leídos, y el Administrador de la plataforma como moderador.
+  - Backend: dominio `groups` (modelos `user_group`, `group_member` y `group_message`, `libs/groups.js`, service, controller y `groups.router.js` en `/groups`). Las publicaciones de grupo se manejan en `posts.service` / `posts.controller` (`getGroupPosts`, `createGroupPost`) y los reportes de `group_message` en `reports.service` (`findMemberMessage`, `deleteGroupMessage`). FK de `posts.group_id` (requirió `npm run db:reset`).
+  - Frontend: `api/groups.js`, `constants/groups.js`, `GroupsContext` (contador del menú con `NAV_BADGES.GROUPS` y aviso "Ya no eres miembro de ..." con `group:removed`; `expectRemoval` evita el aviso cuando tú sales o lo borras), páginas `Groups` (`/equipos`, reemplaza la página vacía `Teams`; pestañas "Mis grupos" y "Descubrir", buscador y filtro por tipo) y `GroupPage` (`/equipos/:id`; encabezado, aviso de moderador, pestañas Publicaciones, Chat, Miembros y Calendario "Próximamente"), y componentes `groups/GroupCard`, `groups/GroupBadges`, `groups/GroupJoinButton`, `groups/CreateGroupModal` (crear y editar) y `groups/GroupMembers`.
+  - Generalizados: `useFeed(fetchPage, { create })`, `PostComposer` (`showLevel`, `placeholder`), `PostCard` (`showGroup`, `canModerate`, `readOnly`; "en {grupo}" junto al autor), `PostList` (`cardProps`), `CommentSection` (`readOnly`), `useChatMessages(kind, chatId)` y `ChatWindow` (`kind` = `CHAT_KINDS.PRIVATE | GROUP`; en grupo, avatar y nombre del remitente en `MessageBubble`), `UserSearch` (`onSelect`, `placeholder`) y `DropdownMenu` (`icon`).
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` (con `test-helpers.js`; los seis últimos usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
 Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mientras tanto se sigue con `sync()` y `npm run db:reset`.
 1. ~~Noticias~~ ✅
-2. **Calendario** ← siguiente
-3. Grupos / Equipos (con chat grupal)
+2. ~~Grupos / Equipos~~ ✅
+3. **Calendario** (eventos globales, eventos de grupo y tareas personales) ← siguiente
 4. Marketplace (solo lo esencial)
 5. **28 de noviembre:** migraciones y despliegue (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
 6. Margen, datos de demostración y presentación (recuperar contraseña, P3, solo si sobra tiempo)
@@ -254,7 +366,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
-- TODOs en el código: grupos en la visibilidad; `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`; reportes de `marketplace_post`, `marketplace_comment` y `group_message` en `resolveReportTarget` (y en `constants/reports.js`).
+- TODOs en el código: `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`; reportes de `marketplace_post` y `marketplace_comment` en `resolveReportTarget` (y en `constants/reports.js`); eventos del grupo (`groups.router.js` y la pestaña "Calendario" de `GroupPage`).
 - El índice único de `reports` impide volver a reportar lo mismo aunque el reporte anterior ya se haya resuelto (por ejemplo, a un usuario que reincide).
 - Borrar un mensaje desde un reporte no cambia `updated_at` de la conversación (la bandeja no se reordena).
 - La lista de reportes no se recarga sola con `report:new`: el botón "Actualizar" cambia a "Hay reportes nuevos · Mostrar" (solo con el filtro de pendientes y sin otros filtros).
@@ -268,6 +380,11 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - Con los avisos masivos (`unread_count: null`) el contador del frontend se calcula sumando y restando; si se desfasa, se corrige con el siguiente evento que traiga el número real o al recargar.
 - El aviso destacado del Feed no se actualiza en tiempo real: aparece al volver a entrar al Feed.
 - Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`).
+- No se puede borrar un usuario que creó grupos (`user_groups.created_by` es `RESTRICT`); `test-groups.js` borra antes sus grupos.
+- Los permisos de un grupo no se actualizan en tiempo real (ej. si te nombran admin): se ven al volver a entrar al grupo.
+- En `/posts/:id` (fuera de la página del grupo) el Administrador que no es miembro ve el botón de like de un post de grupo; el backend responde 403 y el like se revierte.
+- La lista de miembros de un grupo no tiene paginación (pensada para grupos de pocas decenas).
+- El aviso de `group:removed` usa la misma esquina que los otros avisos flotantes.
 
 ## Cómo trabajar conmigo
 - Estoy aprendiendo: explica brevemente qué hace cada archivo nuevo.
@@ -318,10 +435,10 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - ✅ [P2] Bandeja de conversaciones ordenada por el último mensaje.
 
 ## 6. Equipos (grupos)
-- [P2] Crear grupos de trabajo o de clase; el creador es el administrador del grupo.
-- [P2] Agregar y quitar miembros.
-- [P2] Publicaciones dentro del grupo, visibles solo para sus miembros.
-- [P2] Chat grupal en tiempo real, con conteo de mensajes no leídos.
+- ✅ [P2] Crear grupos de trabajo (cualquier rol) o de clase (solo Docente y Administrador); el creador es el administrador del grupo.
+- ✅ [P2] Agregar y quitar miembros.
+- ✅ [P2] Publicaciones dentro del grupo, visibles solo para sus miembros.
+- ✅ [P2] Chat grupal en tiempo real, con conteo de mensajes no leídos.
 
 ## 7. Noticias
 - ✅ [P2] Avisos oficiales con título, contenido y prioridad (baja, media o alta).
@@ -332,6 +449,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - [P2] Eventos escolares globales con fecha, hora, lugar y categoría con color (los crean Administrador y Administrativo).
 - [P2] Tareas personales privadas de cada usuario, que se pueden marcar como completadas.
 - [P2] Agregar un evento escolar al calendario propio.
+- [P2] Eventos de grupo, en grupos de Trabajo o de Clase (los crea un admin del grupo con rol Docente o Administrativo, o un Administrador); aparecen automáticamente en el calendario de los miembros activos.
 - [P3] Vista mensual con FullCalendar.
 
 ## 9. Marketplace

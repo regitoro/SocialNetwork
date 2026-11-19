@@ -19,6 +19,12 @@ export const TYPING_TIMEOUT_MS = 3000
 // Estados de un mensaje que solo existen en el frontend (envío optimista). Un mensaje confirmado no tiene status.
 export const MESSAGE_STATUS = Object.freeze({ SENDING: 'sending', FAILED: 'failed' })
 
+// Tipos de chat que maneja la misma ventana (ChatWindow + useChatMessages)
+export const CHAT_KINDS = Object.freeze({
+  PRIVATE: 'private', // conversación uno a uno (/chat/:id)
+  GROUP: 'group', // chat de un grupo (pestaña "Chat" de /equipos/:id)
+})
+
 export const CHAT_PATH = '/chat'
 
 // Ruta de una conversación. Úsala siempre en lugar de escribir la URL a mano.

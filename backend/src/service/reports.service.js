@@ -12,6 +12,7 @@ const {
 } = require('../libs/reports');
 const postsService = require('./posts.service');
 const chatService = require('./chat.service');
+const groupsService = require('./groups.service');
 const usersService = require('./users.service');
 const adminService = require('./admin.service');
 
@@ -30,20 +31,21 @@ const imagesLabel = (count) => `${count} ${count === 1 ? 'imagen' : 'imágenes'}
 // → { reportedUserId, snapshot }
 // - post / comment: reutiliza la visibilidad de posts.service (assertCanView); el comentario según su post.
 // - message: user debe participar en la conversación.
+// - group_message: user debe ser miembro activo del grupo (el Administrador ve solo el mensaje reportado).
 // - user: el perfil debe estar activo.
 // Si no existe o no se puede ver → 404 (no se revela que existe). Si es de user → 400.
 async function resolveReportTarget(user, type, id) {
   let target;
   switch (type) {
     case REPORT_TARGETS.POST: {
-      const post = await postsService.getViewablePost(user.id, id);
+      const post = await postsService.getViewablePost(user, id);
       const imagesCount = await PostImage.count({ where: { post_id: post.id } });
       const parts = [post.content, imagesCount > 0 ? `[${imagesLabel(imagesCount)}]` : null].filter(Boolean);
       target = { reportedUserId: post.user_id, snapshot: parts.join('\n\n') };
       break;
     }
     case REPORT_TARGETS.COMMENT: {
-      const comment = await postsService.getViewableComment(user.id, id);
+      const comment = await postsService.getViewableComment(user, id);
       target = { reportedUserId: comment.user_id, snapshot: comment.content };
       break;
     }
@@ -60,7 +62,12 @@ async function resolveReportTarget(user, type, id) {
       target = { reportedUserId: reported.id, snapshot: `Usuario: ${reported.username}\nBio: ${bio || '(sin bio)'}` };
       break;
     }
-    // TODO: marketplace_post y marketplace_comment cuando exista el Marketplace; group_message cuando existan Grupos
+    case REPORT_TARGETS.GROUP_MESSAGE: {
+      const message = await groupsService.findMemberMessage(user, id);
+      target = { reportedUserId: message.user_id, snapshot: message.content };
+      break;
+    }
+    // TODO: marketplace_post y marketplace_comment cuando exista el Marketplace
     default:
       throw new HttpError(400, NOT_AVAILABLE);
   }
@@ -134,6 +141,7 @@ const TARGET_EXISTS_SQL = `CASE "Report"."target_type"
   WHEN '${REPORT_TARGETS.COMMENT}' THEN EXISTS (SELECT 1 FROM comments WHERE comments.id = "Report"."target_id")
   WHEN '${REPORT_TARGETS.USER}' THEN EXISTS (SELECT 1 FROM users WHERE users.id = "Report"."target_id")
   WHEN '${REPORT_TARGETS.MESSAGE}' THEN EXISTS (SELECT 1 FROM messages WHERE messages.id = "Report"."target_id")
+  WHEN '${REPORT_TARGETS.GROUP_MESSAGE}' THEN EXISTS (SELECT 1 FROM group_messages AS gmsg WHERE gmsg.id = "Report"."target_id")
   ELSE false
 END`;
 
@@ -169,7 +177,7 @@ function buildTargetLink(report) {
     case REPORT_TARGETS.USER:
       return report.reportedUser ? `/u/${report.reportedUser.username}` : null;
     default:
-      return null; // mensajes: el administrador solo ve el mensaje reportado, nunca la conversación
+      return null; // mensajes (privados y de grupo): el administrador solo ve el mensaje reportado, nunca el chat
   }
 }
 
@@ -236,6 +244,8 @@ async function deleteTarget(admin, report) {
         return await postsService.deleteComment(admin, report.target_id);
       case REPORT_TARGETS.MESSAGE:
         return await chatService.deleteMessage(admin, report.target_id);
+      case REPORT_TARGETS.GROUP_MESSAGE:
+        return await groupsService.deleteGroupMessage(admin, report.target_id);
       case REPORT_TARGETS.USER:
         throw new HttpError(400, 'A un usuario no se le puede eliminar el contenido: usa "Suspender usuario"');
       default:

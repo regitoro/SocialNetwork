@@ -16,10 +16,13 @@ const PostSchema = {
     onDelete: 'CASCADE',
     onUpdate: 'CASCADE',
   },
-  // null = muro general. La FK a user_groups se agrega cuando exista ese modelo.
+  // null = muro general. Con valor = publicación de un grupo (la ven sus miembros activos).
   group_id: {
     type: DataTypes.INTEGER,
     allowNull: true,
+    references: { model: 'user_groups', key: 'id' },
+    onDelete: 'CASCADE',
+    onUpdate: 'CASCADE',
   },
   level_id: {
     type: DataTypes.INTEGER,
