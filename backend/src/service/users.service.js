@@ -433,6 +433,7 @@ module.exports = {
   userIncludes,
   formatUserSummary,
   escapeLike,
+  escapeLike,
   MIN_SEARCH_LENGTH,
   MAX_SEARCH_LENGTH,
   MAX_BIO,

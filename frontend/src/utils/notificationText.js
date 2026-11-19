@@ -1,4 +1,5 @@
 import { NOTIFICATION_TYPES, NOTIFICATIONS_PATH } from '../constants/notifications.js'
+import { noticePath } from '../constants/notices.js'
 import { postPath } from '../constants/posts.js'
 import { profilePath } from '../constants/users.js'
 
@@ -33,8 +34,14 @@ export function getNotificationInfo(notification) {
       return build('', ' te envió una solicitud de amistad', '/amigos?tab=recibidas')
     case NOTIFICATION_TYPES.FRIEND_ACCEPTED:
       return build('', ' aceptó tu solicitud de amistad', actorLink ?? '/amigos')
+    case NOTIFICATION_TYPES.NOTICE: {
+      // El nombre del autor no va en la frase (es un aviso de la institución); su foto sí lleva a su perfil.
+      // preview = título de la noticia (lo manda el backend)
+      const text = notification.preview ? `Nuevo aviso importante: ${notification.preview}` : 'Nuevo aviso importante'
+      return { text, link: noticePath(referenceId), parts: { before: text, name: null, after: '' }, actorLink }
+    }
     default: {
-      // TODO: textos de los tipos que todavía no se usan (mensajes, grupos, marketplace, eventos, noticias)
+      // TODO: textos de los tipos que todavía no se usan (mensajes, grupos, marketplace, eventos)
       const text = 'Tienes una notificación nueva'
       return { text, link: NOTIFICATIONS_PATH, parts: { before: text, name: null, after: '' }, actorLink: null }
     }

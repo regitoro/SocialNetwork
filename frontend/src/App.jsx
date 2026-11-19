@@ -4,6 +4,7 @@ import { ROLES } from './constants/roles.js'
 import { profilePath } from './constants/users.js'
 import { NOTIFICATIONS_PATH } from './constants/notifications.js'
 import { CHAT_PATH } from './constants/chat.js'
+import { NOTICES_PATH } from './constants/notices.js'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
 import LoadingScreen from './components/LoadingScreen.jsx'
@@ -13,7 +14,8 @@ import Register from './pages/Register.jsx'
 import Recover from './pages/Recover.jsx'
 import Feed from './pages/Feed.jsx'
 import Marketplace from './pages/Marketplace.jsx'
-import News from './pages/News.jsx'
+import Notices from './pages/Notices.jsx'
+import NoticeDetail from './pages/NoticeDetail.jsx'
 import Calendar from './pages/Calendar.jsx'
 import Teams from './pages/Teams.jsx'
 import Chat from './pages/Chat.jsx'
@@ -56,7 +58,8 @@ function App() {
           <Route element={<MainLayout />}>
             <Route path="/feed" element={<Feed />} />
             <Route path="/marketplace" element={<Marketplace />} />
-            <Route path="/noticias" element={<News />} />
+            <Route path={NOTICES_PATH} element={<Notices />} />
+            <Route path={`${NOTICES_PATH}/:id`} element={<NoticeDetail />} />
             <Route path="/calendario" element={<Calendar />} />
             <Route path="/equipos" element={<Teams />} />
             {/* Un solo Route con el id opcional: al cambiar de conversación la página (y la bandeja) no se vuelve a montar */}

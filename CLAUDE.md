@@ -72,7 +72,7 @@ Flujo: `router` → `controller` → `service` → `models`.
 ```
 frontend/src/
 ├── api/          # axios.js (baseURL + interceptor JWT + 401 → logout) y un archivo por dominio
-├── components/   # layout/, posts/, users/, notifications/, chat/, ui/ (reutilizables: Modal, ConfirmDialog, ImageViewer, Avatar, Switch, Toast...)
+├── components/   # layout/, posts/, users/, notifications/, chat/, notices/, admin/, ui/ (reutilizables: Modal, ConfirmDialog, ImageViewer, Avatar, Switch, Toast...)
 ├── constants/    # roles.js, levels.js, navigation.js, notifications.js, chat.js...
 ├── context/      # AuthContext, SocketContext, NotificationsContext, FriendRequestsContext, ChatContext
 ├── hooks/        # useFeed, useCursorList, useChatMessages, useInfiniteScroll, usePageTitle, useDebounce...
@@ -93,7 +93,7 @@ Sincronización del esquema:
 - `server.js` usa `sequelize.sync()` normal, que crea las tablas nuevas pero **no modifica columnas** de las tablas que ya existen.
 - **No usar `sync({ alter: true })`:** con estos modelos genera SQL inválido (columnas con `defaultValue` + `references`) y duplica las restricciones `UNIQUE` en cada arranque.
 - Si un paso cambia columnas de una tabla existente, en desarrollo se corre `npm run db:reset` (borra y recrea las tablas y vuelve a sembrar; **borra los datos de prueba** y solo funciona con `NODE_ENV=development`). Hay que avisarme cuando sea necesario.
-- **TODO:** reemplazar `sync()` por migraciones antes de desplegar.
+- **TODO:** reemplazar `sync()` por migraciones antes de desplegar (paso fijo del 28 de noviembre, después de terminar los módulos).
 
 ### Seeds (`npm run seed`, idempotente, en este orden)
 1. **roles:** `Alumno` (id 1), `Docente`, `Administrativo`, `Administrador`. Los nombres son exactos, con mayúscula inicial.
@@ -139,13 +139,25 @@ Sincronización del esquema:
 
 ### Notificaciones
 - `libs/socket.js`: `initSocket(server)` autentica el JWT del handshake (`auth.token`, usuario existente y activo; si no, `"No autorizado"`) y mete cada socket en la sala `user:<id>` (todas las pestañas reciben los eventos). Los services solo usan `emitToUser(userId, event, payload)`, que nunca lanza.
-- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene los 10 tipos; por ahora se usan `like`, `comment`, `friend_request` y `friend_accepted`.
-- `reference_id` según el tipo: `like`/`comment` → id del post; `friend_request` → id de la solicitud; `friend_accepted` → id de quien aceptó.
+- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene los 10 tipos; por ahora se usan `like`, `comment`, `friend_request`, `friend_accepted` y `notice`.
+- `reference_id` según el tipo: `like`/`comment` → id del post; `friend_request` → id de la solicitud; `friend_accepted` → id de quien aceptó; `notice` → id de la noticia.
+- `formatNotification` incluye `preview` (texto corto; para `notice`, el título de la noticia; los demás → `null`), calculado con una subconsulta en la misma consulta (`previewAttribute`).
+- Avisos masivos: `notifyMany(userIds, { actorId, type, referenceId }, { transaction })` inserta todo con **un solo** `bulkCreate` y emite `notification:new` con `unread_count: null` (sin contar por usuario; el frontend suma 1). `removeManyByReference({ types, referenceId })` borra con un solo `DELETE ... RETURNING` y emite `notification:removed` `{ ids, unread_count: null, unread_removed }` (el frontend resta `unread_removed`).
 - `notify(data, { transaction })` crea la notificación y la emite **después del commit**; no notifica si `userId === actorId`. `removeNotification(data)` la borra cuando se deshace la acción (quitar like, cancelar o rechazar solicitud, aceptar → se borra el `friend_request`). Así dar y quitar like no acumula avisos.
 - Borrar un post borra sus avisos de `like` y `comment` (`removeNotificationsByReference`; `reference_id` no es FK).
-- Eventos: `notification:new` `{ notification, unread_count }`, `notification:removed` `{ ids, unread_count }`, `notification:count` `{ unread_count }` (al marcar como leídas, para las otras pestañas).
+- Eventos: `notification:new` `{ notification, unread_count }`, `notification:removed` `{ ids, unread_count, unread_removed? }`, `notification:count` `{ unread_count }` (al marcar como leídas, para las otras pestañas).
 - Endpoints: `GET /notifications` (cursor), `GET /notifications/unread-count`, `PATCH /notifications/read-all`, `PATCH /notifications/:id/read` (responden `{ unread_count }`).
 - Frontend: el texto y el enlace de cada tipo viven **solo** en `utils/notificationText.js` (devuelve también la frase partida alrededor del nombre). En `NotificationItem`, como en Instagram: la fila lleva al enlace de la notificación y el nombre o la foto del actor llevan a su perfil.
+
+### Noticias
+- Tabla `notices` (`user_id` autor con `ON DELETE RESTRICT`, `title` 200, `content` text, `priority` enum `low | medium | high` por defecto `medium`; índices en `created_at` y `priority`).
+- Constantes en `libs/notices.js` y `frontend/src/constants/notices.js`: `NOTICE_PRIORITIES` (en la interfaz Baja, Media, Alta con su color: gris, ámbar, rojo), `NOTICE_PUBLISHER_ROLES`, límites y `HIGHLIGHT_DAYS` (3).
+- Permisos en **una sola función** `assertCanManageNotice(user, notice?)`: crear → `Administrador` y `Administrativo`; editar y borrar → un `Administrador`, o el autor si todavía tiene un rol que puede publicar. Leer → cualquier usuario con sesión. En el frontend, `canCreateNotice` / `canManageNotice` (`utils/permissions.js`).
+- `title` con `trim`, 3 a 200; `content` con `trim`, obligatorio, máximo 10000. `is_edited` comparando `updated_at` con `created_at`.
+- Las noticias de autores suspendidos **sí se ven** (son comunicados oficiales).
+- Solo al **crear** una de prioridad **alta** se notifica (`notice`) a todos los usuarios activos menos el autor con `notifyMany`. Editar no vuelve a notificar; borrar borra sus notificaciones (`removeManyByReference`).
+- Endpoints (`/notices`, todos con `authenticate`): `GET /` (`?cursor=&limit=&priority=&q=`, del más reciente al más antiguo, `limit` 10 por defecto, máximo 30; `q` con `ILIKE` en título y contenido), `GET /highlighted` (la alta más reciente de los últimos 3 días, o `null`), `GET /:id`, `POST /` (`authorize` con `NOTICE_PUBLISHER_ROLES`, 201), `PATCH /:id` (solo lo que cambió), `DELETE /:id` (204).
+- Frontend: notificación "Nuevo aviso importante: {título}" → `/noticias/:id`. El aviso del Feed se puede cerrar y recuerda los ids cerrados en `localStorage` (`DISMISSED_NOTICES_KEY`, con `try/catch`).
 
 ### Chat privado
 - **Quién puede escribir:** la regla vive solo en `canMessage` / `canMessageSql` (`libs/chat.js`, reutiliza `areFriendsSql`). Nunca a uno mismo ni a un suspendido.
@@ -225,11 +237,19 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - Reportes y moderación: reportar posts, comentarios, usuarios y mensajes; el Administrador los revisa en la pestaña "Reportes" del panel (descartar, revisar, eliminar contenido, suspender) y el contador de pendientes se actualiza en tiempo real.
   - Backend: dominio `reports` (`models/report.model.js`, `libs/reports.js`, service, controller y `reports.router.js` en `/reports`; las rutas del administrador se montan en `admin.router.js`). Se agregaron `getViewableComment` y `findPostToDelete` / `findCommentToDelete` (`posts.service`), `findParticipantMessage` y `deleteMessage` (`chat.service`) y `pending_reports` en `getStats`.
   - Frontend: `api/reports.js` y funciones de reportes en `api/admin.js`, `constants/reports.js`, `ui/ReportDialog`, `ReportsContext` (montado en `MainLayout`), `admin/ReportsTab` (filtros, tarjetas y paginación; tras una acción quita de la lista todos los reportes del mismo contenido y rellena la página), `admin/ReportDetail` (snapshot completo, "Ver contenido", acciones con `ConfirmDialog`; en los resueltos, quién y cuándo) y `admin/ReportBadges`. Reutilizables nuevos: `ui/DropdownMenu` (menú "⋯" del post y del perfil), `ui/FeedbackToast` (aviso con icono de éxito, error o info; también en `UsersTab`), `hooks/usePageQuery` (listas paginadas por página del panel: usuarios y reportes) y `Avatar` con tamaño `xs`.
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` (con `test-helpers.js`; los cuatro últimos usan `socket.io-client`).
+- Noticias: avisos oficiales con prioridad, filtro, búsqueda y scroll infinito; los publican Administrador y Administrativo; las de prioridad alta notifican a todos y se destacan en el Feed.
+  - Backend: dominio `notices` (`models/notice.model.js`, `libs/notices.js`, service, controller y `notices.router.js` en `/notices`). En `notifications.service`: `notifyMany`, `removeManyByReference` y `preview` en `formatNotification`. `escapeLike` se exporta desde `users.service`.
+  - Frontend: `api/notices.js`, `constants/notices.js`, páginas `Notices` (`/noticias`, reemplaza la página vacía `News`; filtro por prioridad, buscador con `useDebounce`, la lista se vuelve a montar con `key` al cambiar un filtro) y `NoticeDetail` (`/noticias/:id`; editar y eliminar con `ConfirmDialog`; 404 → "Esta noticia no existe o fue eliminada"), y componentes `notices/NoticeCard` (con `NoticeCardSkeleton`), `notices/NoticePriorityBadge`, `notices/NoticeFormModal` (crear y editar; aviso de notificación al elegir Alta) y `notices/HighlightedNotice` (arriba del composer del Feed). `NotificationsContext` suma 1 si `unread_count` llega en `null` y resta `unread_removed` en los borrados masivos.
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` (con `test-helpers.js`; los cinco últimos usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
-1. **Grupos** (con chat grupal) ← siguiente; después Noticias, Calendario y Marketplace
-2. Recuperar contraseña y despliegue (Cloudinary, migraciones, variables de producción)
+Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mientras tanto se sigue con `sync()` y `npm run db:reset`.
+1. ~~Noticias~~ ✅
+2. **Calendario** ← siguiente
+3. Grupos / Equipos (con chat grupal)
+4. Marketplace (solo lo esencial)
+5. **28 de noviembre:** migraciones y despliegue (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
+6. Margen, datos de demostración y presentación (recuperar contraseña, P3, solo si sobra tiempo)
 
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
@@ -244,6 +264,9 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - El aviso flotante de notificaciones y el del chat usan la misma esquina: si llegan los dos a la vez, uno tapa al otro.
 - `message:new` no trae el username del remitente: `ChatContext` lo toma de las conversaciones ya cargadas o lo pide una vez con `GET /chat/conversations/:id`.
 - `notification:removed` no trae el tipo: `FriendRequestsContext` vuelve a pedir su contador con cualquier aviso quitado.
+- No se puede borrar un usuario que publicó noticias (`notices.user_id` es `RESTRICT`); los scripts de prueba borran antes sus noticias.
+- Con los avisos masivos (`unread_count: null`) el contador del frontend se calcula sumando y restando; si se desfasa, se corrige con el siguiente evento que traiga el número real o al recargar.
+- El aviso destacado del Feed no se actualiza en tiempo real: aparece al volver a entrar al Feed.
 - Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`).
 
 ## Cómo trabajar conmigo
@@ -301,9 +324,9 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - [P2] Chat grupal en tiempo real, con conteo de mensajes no leídos.
 
 ## 7. Noticias
-- [P2] Avisos oficiales con título, contenido y prioridad (baja, media o alta).
-- [P2] Solo Administrador y Administrativo pueden publicar, editar o eliminar noticias.
-- [P2] Todos los usuarios pueden leerlas; las de prioridad alta se destacan.
+- ✅ [P2] Avisos oficiales con título, contenido y prioridad (baja, media o alta).
+- ✅ [P2] Solo Administrador y Administrativo pueden publicar, editar o eliminar noticias.
+- ✅ [P2] Todos los usuarios pueden leerlas; las de prioridad alta se destacan.
 
 ## 8. Calendario
 - [P2] Eventos escolares globales con fecha, hora, lugar y categoría con color (los crean Administrador y Administrativo).

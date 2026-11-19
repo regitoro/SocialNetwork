@@ -12,13 +12,15 @@ const NOTIFICATION_TYPES = Object.freeze({
   MARKETPLACE_LIKE: 'marketplace_like', // TODO: marketplace
   MARKETPLACE_COMMENT: 'marketplace_comment', // TODO: marketplace
   EVENT: 'event', // TODO: calendario
-  NOTICE: 'notice', // TODO: noticias
+  NOTICE: 'notice', // reference_id = id de la noticia (solo las de prioridad alta, a todos los activos)
 });
 
 // Eventos de Socket.IO que el servidor emite al usuario (sala user:<id>)
 const NOTIFICATION_EVENTS = Object.freeze({
+  // unread_count: null cuando es un aviso masivo (notifyMany): el frontend suma 1
   NEW: 'notification:new', // { notification, unread_count }
-  REMOVED: 'notification:removed', // { ids, unread_count }
+  // unread_count: null en un borrado masivo (removeManyByReference): el frontend resta unread_removed
+  REMOVED: 'notification:removed', // { ids, unread_count, unread_removed? }
   COUNT: 'notification:count', // { unread_count }  (al marcar como leídas, para las otras pestañas)
 });
 

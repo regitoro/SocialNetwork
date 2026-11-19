@@ -3,8 +3,9 @@ import { useFeed } from '../hooks/useFeed.js'
 import PageHeader from '../components/PageHeader.jsx'
 import PostComposer from '../components/posts/PostComposer.jsx'
 import PostList from '../components/posts/PostList.jsx'
+import HighlightedNotice from '../components/notices/HighlightedNotice.jsx'
 
-// Feed general: composer arriba y publicaciones debajo con scroll infinito.
+// Feed general: aviso importante (si hay), composer y publicaciones debajo con scroll infinito.
 // Toda la lógica vive en useFeed; la lista (tarjetas, carga, error, vacío) en PostList.
 function Feed() {
   const feed = useFeed(postsApi.getFeed)
@@ -12,6 +13,7 @@ function Feed() {
   return (
     <>
       <PageHeader title="Feed" />
+      <HighlightedNotice />
       <PostComposer onSubmit={feed.createPost} />
       <div className="mt-6">
         <PostList feed={feed} />

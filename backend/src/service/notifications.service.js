@@ -1,8 +1,9 @@
-const { Op } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
+const sequelize = require('../libs/sequelize');
 const { Notification, User, Profile } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { emitToUser, runAfterCommit } = require('../libs/socket');
-const { NOTIFICATION_EVENTS } = require('../libs/notificationTypes');
+const { NOTIFICATION_TYPES, NOTIFICATION_EVENTS } = require('../libs/notificationTypes');
 const mediaService = require('./media.service');
 
 // Guarda las notificaciones y las emite en tiempo real. Los demás services llaman a notify / removeNotification
@@ -20,7 +21,25 @@ const actorInclude = () => ({
   include: [{ model: Profile, as: 'profile', attributes: ['avatar_id'], include: [mediaService.avatarInclude()] }],
 });
 
-// Formato único de respuesta (requiere el actor cargado con actorInclude)
+// Atributo calculado "preview": un texto corto del contenido al que apunta la notificación, en la MISMA
+// consulta (subconsulta por fila, sin una consulta extra por notificación). Por ahora solo:
+// - notice → título de la noticia
+// Los demás tipos → null. "Notification" es el alias de la tabla en el SQL que genera Sequelize.
+function previewAttribute() {
+  const noticeType = sequelize.escape(NOTIFICATION_TYPES.NOTICE);
+  return [
+    sequelize.literal(
+      `(CASE WHEN "Notification"."type" = ${noticeType}
+        THEN (SELECT nt.title FROM notices AS nt WHERE nt.id = "Notification"."reference_id") END)`
+    ),
+    'preview',
+  ];
+}
+
+// Opciones de consulta comunes: actor (con avatar) + preview
+const withDetails = () => ({ attributes: { include: [previewAttribute()] }, include: [actorInclude()] });
+
+// Formato único de respuesta (requiere el actor y el preview cargados con withDetails)
 function formatNotification(n) {
   return {
     id: n.id,
@@ -28,6 +47,7 @@ function formatNotification(n) {
     reference_id: n.reference_id,
     is_read: n.is_read,
     created_at: n.createdAt,
+    preview: n.get('preview') ?? null,
     actor: n.actor
       ? { id: n.actor.id, username: n.actor.username, avatar_url: mediaService.getAvatarUrl(n.actor.profile) }
       : null,
@@ -58,11 +78,40 @@ async function notify({ userId, actorId = null, type, referenceId = null }, { tr
   );
 
   runAfterCommit(transaction, async () => {
-    const full = await Notification.findByPk(notification.id, { include: [actorInclude()] });
+    const full = await Notification.findByPk(notification.id, withDetails());
     if (!full) return; // ya se borró (ej. quitó el like muy rápido): no hay nada que avisar
     await emitWithCount(userId, NOTIFICATION_EVENTS.NEW, { notification: formatNotification(full) });
   });
   return notification;
+}
+
+// La misma notificación para MUCHOS usuarios (ej. una noticia de prioridad alta a todos los activos).
+// - Inserta todas las filas en UNA sola consulta (bulkCreate).
+// - Al hacer commit emite notification:new a cada usuario SIN una consulta por usuario: el actor y el preview
+//   son iguales para todas, así que se cargan una vez. Por eso va unread_count: null (contarlo sería una
+//   consulta por usuario); el frontend suma 1 a su contador cuando llega null.
+// No se notifica al actor. Devuelve las filas creadas.
+async function notifyMany(userIds, { actorId = null, type, referenceId = null }, { transaction } = {}) {
+  const recipients = [...new Set(userIds)].filter((id) => id !== actorId);
+  if (recipients.length === 0) return [];
+
+  const rows = await Notification.bulkCreate(
+    recipients.map((userId) => ({ user_id: userId, actor_id: actorId, type, reference_id: referenceId })),
+    { transaction }
+  );
+
+  runAfterCommit(transaction, async () => {
+    const sample = await Notification.findByPk(rows[0].id, withDetails());
+    if (!sample) return; // ya se borraron (ej. se borró la noticia enseguida)
+    const shared = formatNotification(sample);
+    rows.forEach((row) =>
+      emitToUser(row.user_id, NOTIFICATION_EVENTS.NEW, {
+        notification: { ...shared, id: row.id, is_read: false, created_at: row.createdAt },
+        unread_count: null,
+      })
+    );
+  });
+  return rows;
 }
 
 // Borra las notificaciones que cumplan where y avisa (notification:removed) a cada usuario afectado
@@ -93,6 +142,33 @@ function removeNotificationsByReference({ types, referenceId }, { transaction } 
   return removeWhere({ type: types, reference_id: referenceId }, transaction);
 }
 
+// Igual que removeNotificationsByReference, pero para avisos que pueden tener MUCHOS destinatarios
+// (los de notifyMany): borra en UNA sola consulta (DELETE ... RETURNING) y no cuenta por usuario.
+// Emite notification:removed { ids, unread_count: null, unread_removed } (cuántas de esas ids no estaban
+// leídas): el frontend se las resta a su contador. Devuelve cuántas borró.
+async function removeManyByReference({ types, referenceId }, { transaction } = {}) {
+  const rows = await sequelize.query(
+    `DELETE FROM notifications WHERE type IN (:types) AND reference_id = :referenceId
+     RETURNING id, user_id, is_read`,
+    { replacements: { types, referenceId }, type: QueryTypes.SELECT, transaction }
+  );
+  if (rows.length === 0) return 0;
+
+  const byUser = new Map(); // user_id → { ids, unread_removed }
+  rows.forEach((row) => {
+    const entry = byUser.get(row.user_id) || { ids: [], unread_removed: 0 };
+    entry.ids.push(row.id);
+    if (!row.is_read) entry.unread_removed++;
+    byUser.set(row.user_id, entry);
+  });
+  runAfterCommit(transaction, () =>
+    byUser.forEach((entry, userId) =>
+      emitToUser(userId, NOTIFICATION_EVENTS.REMOVED, { ...entry, unread_count: null })
+    )
+  );
+  return rows.length;
+}
+
 // --- Consultas y "leídas" (endpoints) ---
 
 // De la más nueva a la más vieja: notificaciones con id < cursor → { notifications, nextCursor }
@@ -103,7 +179,7 @@ async function getNotifications(userId, { cursor, limit } = {}) {
 
   const rows = await Notification.findAll({
     where,
-    include: [actorInclude()],
+    ...withDetails(),
     order: [['id', 'DESC']],
     limit: size + 1, // uno de más para saber si hay otra página sin hacer un COUNT
   });
@@ -131,8 +207,10 @@ async function markAllAsRead(userId) {
 module.exports = {
   formatNotification,
   notify,
+  notifyMany,
   removeNotification,
   removeNotificationsByReference,
+  removeManyByReference,
   getNotifications,
   getUnreadCount,
   markAsRead,

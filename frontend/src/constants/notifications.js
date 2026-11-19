@@ -9,13 +9,13 @@ export const NOTIFICATION_TYPES = Object.freeze({
   MARKETPLACE_LIKE: 'marketplace_like',
   MARKETPLACE_COMMENT: 'marketplace_comment',
   EVENT: 'event',
-  NOTICE: 'notice',
+  NOTICE: 'notice', // reference_id = id de la noticia (preview = su título)
 })
 
 // Eventos de Socket.IO que manda el servidor
 export const NOTIFICATION_EVENTS = Object.freeze({
-  NEW: 'notification:new', // { notification, unread_count }
-  REMOVED: 'notification:removed', // { ids, unread_count }
+  NEW: 'notification:new', // { notification, unread_count } (unread_count null en avisos masivos: sumar 1)
+  REMOVED: 'notification:removed', // { ids, unread_count, unread_removed? } (null en borrados masivos: restar unread_removed)
   COUNT: 'notification:count', // { unread_count }
 })
 

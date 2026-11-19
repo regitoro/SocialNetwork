@@ -9,6 +9,7 @@ const NOTIFICATION_TABLE = 'notifications';
 // - like, comment     → id del post
 // - friend_request    → id de la solicitud (fila de friends)
 // - friend_accepted   → id del usuario que aceptó (igual a actor_id)
+// - notice            → id de la noticia
 // - los demás tipos se documentarán cuando existan sus módulos (chat, grupos, marketplace...)
 const NotificationSchema = {
   id: {

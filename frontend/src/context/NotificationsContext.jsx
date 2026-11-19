@@ -9,7 +9,8 @@ const NotificationsContext = createContext(null)
 // Estado ÚNICO de las notificaciones: lo comparten la campana, la página /notificaciones, el aviso flotante
 // y el título de la pestaña. Se monta en MainLayout (solo existe con sesión).
 // - La lista se pide por páginas a la API (useCursorList) y se mantiene al día con los eventos del socket.
-// - unreadCount siempre viene del servidor (cada evento trae el número real).
+// - unreadCount viene del servidor (cada evento trae el número real), salvo en los avisos masivos
+//   (ej. una noticia de prioridad alta): ahí unread_count llega en null y el número se ajusta aquí.
 export function NotificationsProvider({ children }) {
   const socket = useSocket()
   const list = useCursorList(notificationsApi.getNotifications, 'notifications')
@@ -30,13 +31,15 @@ export function NotificationsProvider({ children }) {
 
     const handleNew = ({ notification, unread_count }) => {
       setItems((prev) => (prev.some((n) => n.id === notification.id) ? prev : [notification, ...prev]))
-      setUnreadCount(unread_count)
+      // null = aviso masivo: el servidor no cuenta por usuario, así que se suma 1 aquí
+      setUnreadCount((count) => (unread_count === null ? count + 1 : unread_count))
       setIncoming(notification)
     }
-    // Se deshizo la acción (quitó el like, canceló la solicitud...): desaparece de la lista y del aviso
-    const handleRemoved = ({ ids, unread_count }) => {
+    // Se deshizo la acción (quitó el like, canceló la solicitud, se borró la noticia...): desaparece de la lista
+    // y del aviso. null = borrado masivo: se restan las que no estaban leídas (unread_removed).
+    const handleRemoved = ({ ids, unread_count, unread_removed = 0 }) => {
       setItems((prev) => prev.filter((n) => !ids.includes(n.id)))
-      setUnreadCount(unread_count)
+      setUnreadCount((count) => (unread_count === null ? Math.max(count - unread_removed, 0) : unread_count))
       setIncoming((current) => (current && ids.includes(current.id) ? null : current))
     }
     // Se marcaron como leídas en otra pestaña

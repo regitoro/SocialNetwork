@@ -13,6 +13,7 @@ const { Notification, NotificationSchema } = require('./notification.model');
 const { Conversation, ConversationSchema } = require('./conversation.model');
 const { Message, MessageSchema } = require('./message.model');
 const { Report, ReportSchema } = require('./report.model');
+const { Notice, NoticeSchema } = require('./notice.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -32,6 +33,7 @@ function setupModels(sequelize) {
   Conversation.init(ConversationSchema, Conversation.config(sequelize));
   Message.init(MessageSchema, Message.config(sequelize));
   Report.init(ReportSchema, Report.config(sequelize));
+  Notice.init(NoticeSchema, Notice.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -113,6 +115,10 @@ function setupModels(sequelize) {
   Report.belongsTo(User, { as: 'reporter', foreignKey: 'reporter_id', onDelete: 'CASCADE' });
   Report.belongsTo(User, { as: 'reportedUser', foreignKey: 'reported_user_id', onDelete: 'SET NULL' });
   Report.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewed_by', onDelete: 'SET NULL' });
+
+  // users 1 ─ N notices (el autor). RESTRICT: no se puede borrar un usuario que publicó noticias.
+  User.hasMany(Notice, { as: 'notices', foreignKey: 'user_id', onDelete: 'RESTRICT' });
+  Notice.belongsTo(User, { as: 'author', foreignKey: 'user_id', onDelete: 'RESTRICT' });
 }
 
 module.exports = {
@@ -132,4 +138,5 @@ module.exports = {
   Conversation,
   Message,
   Report,
+  Notice,
 };
