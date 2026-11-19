@@ -169,6 +169,10 @@ async function tests() {
   const adminPosts = await call('GET', `/groups/${workId}/posts`, admin.token);
   check('el Administrador ve las publicaciones de un grupo ajeno', adminPosts.status === 200 && adminPosts.data.posts.some((p) => p.id === postId));
   check('el Administrador no publica en un grupo ajeno → 403', (await groupPost(admin, workId, { content: 'hola' })).status === 403);
+  const adminView = await call('GET', `/posts/${postId}`, admin.token)
+  check('can_interact: false para el Administrador no miembro (en /posts/:id)', adminView.data?.post?.can_interact === false)
+  check('can_interact: true para un miembro', (await call('GET', `/posts/${postId}`, alumno2.token)).data?.post?.can_interact === true)
+  check('can_interact: true en el feed general', (await call('GET', '/posts?limit=5', alumno.token)).data.posts.every((p) => p.can_interact === true))
   check('el Administrador no da like en un grupo ajeno → 403', (await call('POST', `/posts/${postId}/like`, admin.token)).status === 403);
   check('el Administrador no comenta en un grupo ajeno → 403', (await call('POST', `/posts/${postId}/comments`, admin.token, { content: 'x' })).status === 403);
   check('un miembro da like', (await call('POST', `/posts/${postId}/like`, alumno2.token)).data?.liked === true);

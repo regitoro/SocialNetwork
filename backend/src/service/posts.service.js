@@ -147,6 +147,8 @@ const authorInclude = () => ({
 // Contadores calculados en la MISMA consulta del post (subconsultas), sin una consulta extra por post (N+1).
 // "Post" es el alias que Sequelize le da a la tabla posts en el SQL generado.
 // comments_count solo cuenta comentarios de autores activos (los de cuentas suspendidas no se ven).
+// can_interact: ¿userId puede dar like y comentar? Muro general → sí (si lo ve); grupo → solo sus miembros activos
+// (misma regla que assertCanInteract y can_post de getGroupPermissions; el Administrador no miembro solo lo ve).
 function postAttributes(userId) {
   const me = sequelize.escape(userId);
   return {
@@ -164,6 +166,10 @@ function postAttributes(userId) {
           `EXISTS (SELECT 1 FROM likes WHERE likes.post_id = "Post"."id" AND likes.user_id = ${me})`
         ),
         'liked_by_me',
+      ],
+      [
+        sequelize.literal(`("Post"."group_id" IS NULL OR ${activeMemberSql('"Post"."group_id"', userId)})`),
+        'can_interact',
       ],
     ],
   };
@@ -224,6 +230,7 @@ function formatPost(post, images = []) {
     likes_count: post.get('likes_count'),
     comments_count: post.get('comments_count'),
     liked_by_me: post.get('liked_by_me'),
+    can_interact: post.get('can_interact'), // false: el frontend deshabilita el like y los comentarios
     // Al crear, created_at y updated_at son iguales; solo cambian si se edita el post
     is_edited: post.updatedAt.getTime() !== post.createdAt.getTime(),
     created_at: post.createdAt,

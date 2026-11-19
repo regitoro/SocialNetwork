@@ -343,11 +343,7 @@ function GroupPosts({ groupId, permissions }) {
             title: 'Aún no hay publicaciones en el grupo',
             text: permissions.can_post ? 'Comparte lo primero con tu equipo.' : undefined,
           }}
-          cardProps={{
-            showGroup: false,
-            canModerate: permissions.can_manage_members,
-            readOnly: !permissions.can_post,
-          }}
+          cardProps={{ showGroup: false, canModerate: permissions.can_manage_members }}
         />
       </div>
     </>

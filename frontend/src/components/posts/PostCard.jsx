@@ -21,7 +21,8 @@ import PostImages from './PostImages.jsx'
 // Publicaciones de grupo (post.group):
 // - showGroup: muestra "en {grupo}" junto al autor (en la página del grupo no hace falta).
 // - canModerate: los admins del grupo también pueden borrarla (permissions.can_manage_members).
-// - readOnly: sin like ni comentar (el Administrador de la plataforma viendo un grupo como moderador).
+// post.can_interact (lo calcula el backend): false → sin like ni comentar, en cualquier página (ej. el
+// Administrador de la plataforma viendo un post de un grupo del que no es miembro).
 function PostCard({
   post,
   onLike,
@@ -31,7 +32,6 @@ function PostCard({
   initialShowComments = false,
   showGroup = true,
   canModerate = false,
-  readOnly = false,
 }) {
   const { user } = useAuth()
   const [editing, setEditing] = useState(false)
@@ -44,6 +44,7 @@ function PostCard({
   const authorPath = profilePath(post.author.username)
   const canEdit = canEditPost(user, post)
   const canDelete = canDeletePost(user, post, { canModerate })
+  const readOnly = post.can_interact === false
   // El nivel Amigos se muestra según la privacidad ACTUAL del autor (igual que la calcula el backend)
   const { icon: LevelIcon, label: levelLabel } = getLevelDisplay(post.level, post.author.is_private)
 

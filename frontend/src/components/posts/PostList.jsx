@@ -7,7 +7,7 @@ import PostSkeleton from './PostSkeleton.jsx'
 // La usan el feed y el perfil. feed: lo que devuelve useFeed(...).
 // empty (opcional): { icon, title, text } para el mensaje cuando no hay publicaciones.
 // onDeleted (opcional): se llama después de borrar un post (ej. el perfil baja su contador).
-// cardProps (opcional): props extra para cada PostCard (ej. en un grupo: showGroup, canModerate, readOnly).
+// cardProps (opcional): props extra para cada PostCard (ej. en un grupo: showGroup y canModerate).
 const DEFAULT_EMPTY = {
   icon: MessagesSquare,
   title: 'Aún no hay publicaciones',
