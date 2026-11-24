@@ -3,7 +3,9 @@ import { Camera, Loader2, Trash2, Undo2, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { getErrorMessage } from '../../api/axios.js'
 import * as usersApi from '../../api/users.js'
+import { MAX_IMAGE_SIZE_MB } from '../../constants/posts.js'
 import { MAX_BIO } from '../../constants/users.js'
+import { compressImage } from '../../utils/compressImage.js'
 import { IMAGE_ACCEPT, validateImageFile } from '../../utils/imageValidation.js'
 import Avatar from '../ui/Avatar.jsx'
 import Modal from '../ui/Modal.jsx'
@@ -92,7 +94,7 @@ function EditProfileForm({ onClose, onSaved }) {
     setError('')
     let updated = null // el último usuario que devolvió el backend
     try {
-      if (avatarFile) updated = await usersApi.setAvatar(avatarFile)
+      if (avatarFile) updated = await usersApi.setAvatar(await compressImage(avatarFile))
       else if (removeAvatar && user.avatar_url) updated = await usersApi.removeAvatar()
 
       const changes = {}
@@ -174,7 +176,7 @@ function EditProfileForm({ onClose, onSaved }) {
                   ? 'La foto se quitará al guardar.'
                   : avatarFile
                     ? 'Vista previa: la foto se subirá al guardar.'
-                    : 'JPEG, PNG o WEBP, máximo 5 MB.'}
+                    : `JPEG, PNG o WEBP, máximo ${MAX_IMAGE_SIZE_MB} MB.`}
               </p>
               {fileError && (
                 <p role="alert" className="text-sm text-red-600">

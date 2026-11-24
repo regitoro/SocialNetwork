@@ -42,6 +42,7 @@ function ProductForm({ product = null, onClose, onSaved }) {
   const [isAvailable, setIsAvailable] = useState(product?.is_available ?? true)
   const selection = useImageSelection(MAX_PRODUCT_IMAGES)
   const [saving, setSaving] = useState(false)
+  const [preparing, setPreparing] = useState(false) // comprimiendo las imágenes antes de subirlas
   const [error, setError] = useState('')
 
   const titleId = useId()
@@ -85,14 +86,22 @@ function ProductForm({ product = null, onClose, onSaved }) {
     setSaving(true)
     setError('')
     try {
-      const saved = isEditing
-        ? await marketplaceApi.updateProduct(product.id, changes)
-        : await marketplaceApi.createProduct(values, selection.files)
+      let saved
+      if (isEditing) {
+        saved = await marketplaceApi.updateProduct(product.id, changes)
+      } else {
+        // Las imágenes se comprimen antes de subirlas ("Preparando imágenes...")
+        setPreparing(true)
+        const files = await selection.prepareFiles()
+        setPreparing(false)
+        saved = await marketplaceApi.createProduct(values, files)
+      }
       onSaved(saved)
       onClose()
     } catch (err) {
       setError(getErrorMessage(err))
       setSaving(false)
+      setPreparing(false)
     }
   }
 
@@ -255,7 +264,7 @@ function ProductForm({ product = null, onClose, onSaved }) {
             className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            {saving ? 'Guardando...' : isEditing ? 'Guardar' : 'Publicar'}
+            {preparing ? 'Preparando imágenes...' : saving ? 'Guardando...' : isEditing ? 'Guardar' : 'Publicar'}
           </button>
         </footer>
       </form>

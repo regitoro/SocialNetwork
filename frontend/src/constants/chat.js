@@ -25,6 +25,10 @@ export const CHAT_KINDS = Object.freeze({
   GROUP: 'group', // chat de un grupo (pestaña "Chat" de /equipos/:id)
 })
 
+// Mensajes seguidos de la misma persona con menos de este tiempo entre ellos se agrupan (menos espacio y, en
+// el chat de grupo, el nombre solo en el primero y el avatar solo en el último)
+export const MESSAGE_GROUP_GAP_MS = 5 * 60 * 1000
+
 export const CHAT_PATH = '/chat'
 
 // Ruta de una conversación. Úsala siempre en lugar de escribir la URL a mano.

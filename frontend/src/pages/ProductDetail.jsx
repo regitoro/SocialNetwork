@@ -29,7 +29,7 @@ import Avatar from '../components/ui/Avatar.jsx'
 import ConfirmDialog from '../components/ui/ConfirmDialog.jsx'
 import DropdownMenu from '../components/ui/DropdownMenu.jsx'
 import FeedbackToast from '../components/ui/FeedbackToast.jsx'
-import ImageViewer from '../components/ui/ImageViewer.jsx'
+import ImageCarousel from '../components/ui/ImageCarousel.jsx'
 import ReportDialog from '../components/ui/ReportDialog.jsx'
 import CommentSection from '../components/posts/CommentSection.jsx'
 import InterestButton from '../components/marketplace/InterestButton.jsx'
@@ -54,7 +54,7 @@ function ProductDetail({ id }) {
   // status: loading | ready | not-found | error
   const [state, setState] = useState({ status: 'loading', product: null, error: '' })
   const [activeImage, setActiveImage] = useState(0)
-  const [viewerIndex, setViewerIndex] = useState(null)
+  const carouselRef = useRef(null)
   const [editing, setEditing] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [reporting, setReporting] = useState(false)
@@ -148,7 +148,6 @@ function ProductDetail({ id }) {
   const isSeller = canEditProduct(user, product)
   const canDelete = canDeleteProduct(user, product)
   const images = product.images
-  const shown = images[activeImage] ?? images[0]
 
   const setProduct = (updated) => setState((prev) => ({ ...prev, product: updated }))
   // Cambia solo algunos campos (el corazón y el contador de preguntas)
@@ -189,28 +188,29 @@ function ProductDetail({ id }) {
       {backButton}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        {/* Galería: imagen principal y miniaturas; al tocar la principal se abre el visor */}
+        {/* Galería: carrusel (deslizar, flechas y teclado; al tocar una imagen se abre el visor) y miniaturas */}
         <section aria-label="Imágenes del producto">
-          <button
-            type="button"
-            onClick={() => setViewerIndex(activeImage)}
-            aria-label="Ver imagen en grande"
-            className="relative block aspect-square w-full overflow-hidden rounded-xl bg-gray-100 sm:aspect-[4/3]"
+          <ImageCarousel
+            ref={carouselRef}
+            images={images}
+            alt={product.title}
+            fit="contain"
+            ratio={4 / 3}
+            onIndexChange={setActiveImage}
           >
-            <img src={shown.url} alt={product.title} className="size-full object-contain" />
             {!product.is_available && (
-              <span className="absolute top-3 left-3 rounded-md bg-gray-900/85 px-2.5 py-1 text-sm font-bold tracking-wide text-white uppercase">
+              <span className="pointer-events-none absolute top-3 left-3 rounded-md bg-gray-900/85 px-2.5 py-1 text-sm font-bold tracking-wide text-white uppercase">
                 Vendido
               </span>
             )}
-          </button>
+          </ImageCarousel>
           {images.length > 1 && (
             <ul className="mt-3 flex gap-2">
               {images.map((image, index) => (
                 <li key={image.id}>
                   <button
                     type="button"
-                    onClick={() => setActiveImage(index)}
+                    onClick={() => carouselRef.current?.goTo(index)}
                     aria-label={`Imagen ${index + 1}`}
                     aria-current={index === activeImage}
                     className={`block size-16 overflow-hidden rounded-lg sm:size-20 ${
@@ -361,7 +361,6 @@ function ProductDetail({ id }) {
         </section>
       </div>
 
-      {viewerIndex !== null && <ImageViewer images={images} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />}
       <ProductFormModal
         open={editing}
         product={product}
@@ -396,7 +395,7 @@ function ProductDetail({ id }) {
 function ProductDetailSkeleton() {
   return (
     <div aria-hidden="true" className="grid animate-pulse gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="aspect-square rounded-xl bg-gray-200 sm:aspect-[4/3]" />
+      <div className="aspect-[4/3] rounded-xl bg-gray-200" />
       <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
         <div className="h-8 w-32 rounded bg-gray-200" />
         <div className="h-5 w-3/4 rounded bg-gray-200" />

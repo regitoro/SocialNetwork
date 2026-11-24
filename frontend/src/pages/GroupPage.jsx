@@ -317,7 +317,8 @@ function GroupContent({ group, permissions, moderatorOnly, onMembersChange }) {
   )
 }
 
-// Publicaciones del grupo: el composer sin selector de nivel (si puedes publicar) y la lista con scroll infinito.
+// Publicaciones del grupo: el composer sin selector de nivel (solo los admins del grupo publican: can_post) y la
+// lista con scroll infinito. Los miembros normales ven un aviso en lugar del composer.
 // Reutiliza useFeed y PostList con las funciones del grupo.
 function GroupPosts({ groupId, permissions }) {
   const fetchPage = useCallback((options) => groupsApi.getGroupPosts(groupId, options), [groupId])
@@ -329,7 +330,10 @@ function GroupPosts({ groupId, permissions }) {
       {permissions.can_post && (
         <PostComposer onSubmit={feed.createPost} showLevel={false} placeholder="Escribe algo para el grupo..." />
       )}
-      <div className={permissions.can_post ? 'mt-6' : ''}>
+      {!permissions.can_post && permissions.is_member && (
+        <p className="text-center text-xs text-gray-500">Solo los administradores del grupo pueden publicar</p>
+      )}
+      <div className={permissions.can_post ? 'mt-6' : permissions.is_member ? 'mt-3' : ''}>
         <PostList
           feed={feed}
           empty={{

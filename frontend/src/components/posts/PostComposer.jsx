@@ -40,6 +40,7 @@ function PostComposer({
   const [chosenLevel, setChosenLevel] = useState(initialLevel)
   const levelName = chosenLevel ?? defaultLevel
   const [submitting, setSubmitting] = useState(false)
+  const [preparing, setPreparing] = useState(false) // comprimiendo las imágenes antes de subirlas
   const [progress, setProgress] = useState(null) // % de subida de las imágenes
   const [error, setError] = useState('')
 
@@ -62,6 +63,13 @@ function PostComposer({
     setSubmitting(true)
     setError('')
     try {
+      // Las imágenes se comprimen antes de subirlas ("Preparando imágenes...")
+      let files = []
+      if (!isEditing && selection.images.length > 0) {
+        setPreparing(true)
+        files = await selection.prepareFiles()
+        setPreparing(false)
+      }
       const level = levels.find((item) => item.name === levelName)
       // Al editar, el nivel solo se manda si cambió (así editar el texto de un post viejo no choca con
       // los permisos de nivel). Si los niveles no cargaron, el backend usa el nivel por defecto del rol.
@@ -69,9 +77,9 @@ function PostComposer({
       const data = {
         content: trimmed,
         ...(sendLevel && { level_id: level.id }),
-        ...(!isEditing && { files: selection.files }),
+        ...(!isEditing && { files }),
       }
-      const hasFiles = !isEditing && selection.files.length > 0
+      const hasFiles = files.length > 0
       await onSubmit(data, {
         onUploadProgress: hasFiles
           ? (event) => event.total && setProgress(Math.round((event.loaded / event.total) * 100))
@@ -86,6 +94,7 @@ function PostComposer({
       setError(getErrorMessage(err)) // las imágenes se quedan para poder reintentar
     } finally {
       setSubmitting(false)
+      setPreparing(false)
       setProgress(null)
     }
   }
@@ -96,7 +105,11 @@ function PostComposer({
   }
 
   // Mientras sube: "Subiendo 45%" si hay imágenes; si no, el texto normal
-  const busyLabel = progress !== null && progress < 100 ? `Subiendo ${progress}%` : submittingLabel
+  const busyLabel = preparing
+    ? 'Preparando imágenes...'
+    : progress !== null && progress < 100
+      ? `Subiendo ${progress}%`
+      : submittingLabel
 
   const form = (
     <form onSubmit={handleSubmit} className="min-w-0 flex-1" aria-busy={submitting}>

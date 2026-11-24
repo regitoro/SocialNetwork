@@ -5,7 +5,9 @@ const { HttpError } = require('./errors');
 // Los archivos quedan en memoria (req.files[i].buffer); quien los guarda es libs/storage.js.
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_IMAGE_SIZE_MB = 5;
+// Respaldo: el frontend comprime cada imagen (máximo 1600 px) antes de subirla, así que casi siempre llegan
+// muy por debajo. Este límite es para las que lleguen sin comprimir (p. ej. si el navegador no pudo leerlas).
+const MAX_IMAGE_SIZE_MB = 15;
 const MAX_IMAGE_SIZE = MAX_IMAGE_SIZE_MB * 1024 * 1024; // bytes
 
 const upload = multer({

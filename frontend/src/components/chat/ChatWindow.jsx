@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, Ban, Loader2, MessageCircleOff, MessagesSquare, RefreshCw } from 'lucide-react'
-import { CHAT_KINDS, CHAT_PATH, MESSAGE_STATUS } from '../../constants/chat.js'
+import { CHAT_KINDS, CHAT_PATH, MESSAGE_GROUP_GAP_MS, MESSAGE_STATUS } from '../../constants/chat.js'
 import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -18,6 +18,12 @@ const NEAR_BOTTOM_PX = 80 // "estás al final" si faltan menos de 80 px
 const LOAD_OLDER_PX = 120 // se piden los anteriores al acercarse a menos de 120 px del inicio
 
 // Botón "regresar a la lista" (solo en celular: en escritorio la lista está siempre a la izquierda)
+// ¿b sigue la racha de a? Mismo remitente, mismo día y menos de MESSAGE_GROUP_GAP_MS entre los dos
+function sameRun(a, b) {
+  if (!a || !b || a.sender_id !== b.sender_id || !isSameDay(a.created_at, b.created_at)) return false
+  return new Date(b.created_at) - new Date(a.created_at) < MESSAGE_GROUP_GAP_MS
+}
+
 function BackToList() {
   return (
     <Link to={CHAT_PATH} aria-label="Volver a las conversaciones" className="rounded-full p-2 text-gray-600 hover:bg-gray-100 lg:hidden">
@@ -233,15 +239,20 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
               </div>
             ))}
 
-          <div className="space-y-2">
+          <div className="-mt-3">
             {messages.map((m, index) => {
               const previous = messages[index - 1]
               const newDay = index === 0 || !isSameDay(previous.created_at, m.created_at)
               const isMine = m.sender_id === user.id
+              // Un mensaje con aviso debajo ("Enviado", "Reintentar") cierra su racha para que el aviso no quede
+              // entre dos burbujas pegadas
+              const footer = footerFor(m)
+              const isFirst = newDay || !sameRun(previous, m) || Boolean(footerFor(previous))
+              const isLast = Boolean(footer) || !sameRun(m, messages[index + 1])
               return (
                 <Fragment key={m.client_id ?? m.id}>
                   {newDay && (
-                    <p className="py-2 text-center">
+                    <p className="pt-5 pb-2 text-center">
                       <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
                         {formatDayLabel(m.created_at)}
                       </span>
@@ -250,10 +261,11 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
                   <MessageBubble
                     message={m}
                     isMine={isMine}
-                    footer={footerFor(m)}
-                    // Grupo: avatar y nombre en los mensajes ajenos (una sola vez si el mismo envía varios seguidos)
+                    footer={footer}
+                    isFirst={isFirst}
+                    isLast={isLast}
+                    // Grupo: nombre (primero de la racha) y avatar (último) en los mensajes ajenos
                     sender={isGroup && !isMine ? m.sender : undefined}
-                    showSender={newDay || previous.sender_id !== m.sender_id}
                     // Solo los mensajes de otros ya guardados (con id) se pueden reportar
                     onReport={!isMine && m.id ? () => setReportingId(m.id) : undefined}
                   />

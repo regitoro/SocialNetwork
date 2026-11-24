@@ -169,6 +169,13 @@ async function tests() {
   const adminPosts = await call('GET', `/groups/${workId}/posts`, admin.token);
   check('el Administrador ve las publicaciones de un grupo ajeno', adminPosts.status === 200 && adminPosts.data.posts.some((p) => p.id === postId));
   check('el Administrador no publica en un grupo ajeno → 403', (await groupPost(admin, workId, { content: 'hola' })).status === 403);
+  // Solo los admins del grupo publican (en los dos tipos); los miembros normales dan like, comentan y chatean
+  check('miembro normal → can_post false', (await permissionsOf(alumno2, workId)).can_post === false);
+  check('admin (no principal) → can_post true', (await permissionsOf(alumno, classId)).can_post === true);
+  const memberPost = await groupPost(alumno2, workId, { content: 'hola' });
+  check('un miembro normal no publica en un grupo de Trabajo → 403', memberPost.status === 403, memberPost.data?.message);
+  check('un miembro normal no publica en un grupo de Clase → 403', (await groupPost(alumno2, classId, { content: 'hola' })).status === 403);
+  check('un admin (no principal) publica en el grupo → 201', (await groupPost(admvo, classId, { content: 'Aviso del admin' })).status === 201);
   const adminView = await call('GET', `/posts/${postId}`, admin.token)
   check('can_interact: false para el Administrador no miembro (en /posts/:id)', adminView.data?.post?.can_interact === false)
   check('can_interact: true para un miembro', (await call('GET', `/posts/${postId}`, alumno2.token)).data?.post?.can_interact === true)
@@ -184,7 +191,7 @@ async function tests() {
   check('ni en el perfil del autor', !profile.data.posts.some((p) => p.id === postId));
 
   // Borrar posts del grupo: autor, admins del grupo o Administrador; no un miembro normal
-  const classPost = await groupPost(alumno2, classId, { content: 'Post en la clase' });
+  const classPost = await groupPost(docente, classId, { content: 'Post en la clase' });
   const otherPost = await groupPost(admvo, classId, { content: 'Otro post' });
   check('un miembro normal no borra posts ajenos → 403', (await call('DELETE', `/posts/${otherPost.data.post.id}`, alumno2.token)).status === 403);
   check('un admin del grupo borra un post ajeno → 204', (await call('DELETE', `/posts/${classPost.data.post.id}`, alumno.token)).status === 204);

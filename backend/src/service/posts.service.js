@@ -111,7 +111,8 @@ function assertCanView(viewer, post) {
   }
 }
 
-// Dar like y comentar en un post de grupo: solo sus miembros activos (can_post). El Administrador de la plataforma
+// Dar like y comentar en un post de grupo: todos sus miembros activos (aunque solo los admins publiquen, can_post).
+// El Administrador de la plataforma
 // lo ve como moderador, pero no participa. post: cargado con viewAttributes (getViewablePost).
 function assertCanInteract(post) {
   if (post.group_id && post.get('is_group_member') !== true) {
@@ -144,7 +145,7 @@ const authorInclude = () => ({
 // Contadores calculados en la MISMA consulta del post (subconsultas), sin una consulta extra por post (N+1):
 // likes_count, comments_count y liked_by_me vienen de libs/engagement.js (solo cuentan usuarios activos).
 // can_interact: ¿userId puede dar like y comentar? Muro general → sí (si lo ve); grupo → solo sus miembros activos
-// (misma regla que assertCanInteract y can_post de getGroupPermissions; el Administrador no miembro solo lo ve).
+// (misma regla que assertCanInteract; el Administrador no miembro solo lo ve).
 function postAttributes(userId) {
   return {
     include: [
@@ -388,7 +389,7 @@ function countVisiblePosts(viewer, authorId) {
 // content ya viene validado por el controller (null o texto de máximo MAX_POST_CONTENT).
 // files: imágenes recibidas por multer (máximo MAX_POST_IMAGES). Debe haber texto o al menos una imagen.
 // Sin level_id se usa el nivel por defecto del rol.
-// Con groupId: publicación del grupo; requiere can_post (miembro activo) y el nivel se IGNORA (se guarda Amigos
+// Con groupId: publicación del grupo; requiere can_post (admin del grupo) y el nivel se IGNORA (se guarda Amigos
 // internamente; la visibilidad la decide el grupo).
 async function createPost(user, { content, level_id, groupId, files = [] }) {
   if (!content && files.length === 0) {
@@ -399,7 +400,7 @@ async function createPost(user, { content, level_id, groupId, files = [] }) {
   if (groupId) {
     const { permissions } = await groupsService.loadGroupContext(user, groupId);
     if (!permissions.can_post) {
-      throw new HttpError(403, 'Solo los miembros del grupo pueden publicar en él');
+      throw new HttpError(403, 'Solo los administradores del grupo pueden publicar');
     }
     level = await Level.findOne({ where: { name: LEVELS.AMIGOS } });
     if (!level) {

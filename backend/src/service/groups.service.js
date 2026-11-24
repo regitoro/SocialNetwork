@@ -47,8 +47,9 @@ const isPlatformAdmin = (user) => user.role === ROLES.ADMINISTRADOR;
 
 // Qué puede hacer user en group. membership: SU fila de group_members ({ status, role }) o null.
 // - Admin principal (created_by): edita y borra el grupo, nombra y quita admins; no puede salir.
-// - Admins: gestionan miembros (agregar, aprobar, rechazar y expulsar a miembros normales) y borran
-//   publicaciones del grupo.
+// - Admins (incluido el principal): son los ÚNICOS que publican, gestionan miembros (agregar, aprobar, rechazar
+//   y expulsar a miembros normales) y borran publicaciones del grupo.
+// - Miembros normales: ven el contenido, dan like, comentan y usan el chat, pero no publican.
 // - Administrador de la plataforma: todo lo anterior en cualquier grupo, y ve publicaciones y eventos aunque no
 //   sea miembro (como moderador), pero SIN chat y sin publicar.
 // - Eventos: admins del grupo con rol Docente o Administrativo, o el Administrador de la plataforma.
@@ -64,7 +65,7 @@ function getGroupPermissions(user, group, membership) {
     is_platform_admin: platformAdmin,
     can_view_content: isMember || platformAdmin,
     can_view_chat: isMember,
-    can_post: isMember,
+    can_post: isAdmin, // solo los admins del grupo publican; los miembros dan like, comentan y chatean
     can_edit_group: isOwner || platformAdmin,
     can_delete_group: isOwner || platformAdmin,
     can_manage_members: isAdmin || platformAdmin,

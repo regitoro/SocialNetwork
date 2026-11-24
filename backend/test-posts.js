@@ -308,10 +308,17 @@ async function main() {
   check('archivo que dice ser PNG pero no lo es → 400 (lo detecta sharp)', falso.status === 400, falso.data.message);
   check('al fallar, no quedan archivos huérfanos en uploads/', uploadsCount() === archivosAntesDisfrazado);
 
-  const enorme = { name: 'enorme.jpg', type: 'image/jpeg', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) };
+  // Límite de multer: 15 MB (respaldo; el frontend comprime antes de subir)
+  const enorme = { name: 'enorme.jpg', type: 'image/jpeg', buffer: Buffer.alloc(15 * 1024 * 1024 + 1) };
   const grande = await call('POST', '/posts', ana.token, postForm({ content: 'pesada', files: [enorme] }));
-  show('POST /posts con un archivo de más de 5 MB', grande);
-  check('archivo de más de 5 MB → 400', grande.status === 400);
+  show('POST /posts con un archivo de más de 15 MB', grande);
+  check('archivo de más de 15 MB → 400', grande.status === 400 && grande.data.message.includes('15 MB'), grande.data.message);
+
+  // Una imagen real de más de 5 MB (ruido aleatorio en PNG, casi no se comprime) ya se acepta y sharp la reduce
+  const noise = await sharp(require('crypto').randomBytes(2400 * 1000 * 3), { raw: { width: 2400, height: 1000, channels: 3 } }).png().toBuffer();
+  const pesada = { name: 'pesada.png', type: 'image/png', buffer: noise };
+  const mediana = await call('POST', '/posts', ana.token, postForm({ content: 'pesada pero válida', files: [pesada] }));
+  check(`imagen real de ${(noise.length / 1024 / 1024).toFixed(1)} MB (más de 5 MB) → 201`, noise.length > 5 * 1024 * 1024 && mediana.status === 201, mediana.data?.message);
 
   const campoMalo = await call('POST', '/posts', ana.token, postForm({ content: 'campo', files: [png] }, 'foto'));
   check('imágenes en un campo con otro nombre → 400', campoMalo.status === 400, campoMalo.data.message);

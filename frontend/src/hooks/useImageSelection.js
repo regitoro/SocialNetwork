@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { compressImages } from '../utils/compressImage.js'
 import { validateImageFile } from '../utils/imageValidation.js'
 
 // Imágenes elegidas antes de subirlas: valida tipo, tamaño y cantidad, y crea las miniaturas.
 // Cada imagen: { id, file, url } — url es una URL temporal (URL.createObjectURL) que apunta al archivo
 // en la memoria del navegador. Hay que liberarla (revokeObjectURL) cuando ya no se usa.
-// → { images, files, error, add, remove, clear }
+// prepareFiles(): comprime las elegidas (compressImage) justo antes de subirlas → Promise<File[]>.
+// → { images, error, add, remove, clear, prepareFiles }
 export function useImageSelection(max) {
   const [images, setImages] = useState([])
   const [error, setError] = useState('')
@@ -60,5 +62,7 @@ export function useImageSelection(max) {
     setError('')
   }, [])
 
-  return { images, files: images.map((image) => image.file), error, add, remove, clear }
+  const prepareFiles = useCallback(() => compressImages(images.map((image) => image.file)), [images])
+
+  return { images, error, add, remove, clear, prepareFiles }
 }
