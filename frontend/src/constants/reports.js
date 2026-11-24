@@ -1,15 +1,16 @@
-import { FileText, MessageCircle, MessageSquareText, MessagesSquare, UserRound } from 'lucide-react'
+import { FileText, MessageCircle, MessageSquareText, MessagesSquare, ShoppingBag, UserRound } from 'lucide-react'
 
 // Mismos valores que el backend (libs/reports.js). Úsalos siempre desde aquí, nunca escritos a mano.
 
-// Qué se puede reportar. Marketplace existe en el backend pero aún responde 400.
+// Qué se puede reportar. marketplace_comment existe en el backend pero aún responde 400.
 export const REPORT_TARGETS = Object.freeze({
   POST: 'post',
   COMMENT: 'comment',
   USER: 'user',
   MESSAGE: 'message',
   GROUP_MESSAGE: 'group_message',
-  // TODO: marketplace_post y marketplace_comment cuando exista el Marketplace
+  MARKETPLACE_POST: 'marketplace_post',
+  // TODO: marketplace_comment cuando existan los comentarios del Marketplace
 })
 
 // Motivos del reporte (valor del backend → texto y color en la interfaz)
@@ -37,6 +38,7 @@ export const TARGET_OPTIONS = [
   { value: REPORT_TARGETS.USER, label: 'Usuario', icon: UserRound },
   { value: REPORT_TARGETS.MESSAGE, label: 'Mensaje', icon: MessageCircle },
   { value: REPORT_TARGETS.GROUP_MESSAGE, label: 'Mensaje de grupo', icon: MessagesSquare },
+  { value: REPORT_TARGETS.MARKETPLACE_POST, label: 'Producto', icon: ShoppingBag },
 ]
 
 export const REPORT_STATUS = Object.freeze({

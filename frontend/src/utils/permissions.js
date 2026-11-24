@@ -24,6 +24,18 @@ export function canReport(user, item) {
   return !isAuthor(user, item)
 }
 
+// Marketplace (assertCanManageProduct en marketplace.service): editar → solo el vendedor; borrar → el vendedor o
+// un Administrador
+const isSeller = (user, product) => product.seller.id === user.id
+
+export function canEditProduct(user, product) {
+  return isSeller(user, product)
+}
+
+export function canDeleteProduct(user, product) {
+  return isSeller(user, product) || isAdmin(user)
+}
+
 // Publicar noticias: Administrador y Administrativo
 export function canCreateNotice(user) {
   return NOTICE_PUBLISHER_ROLES.includes(user.role)

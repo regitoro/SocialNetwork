@@ -126,9 +126,10 @@ async function tests() {
   check('a ti mismo → 400', self.status === 400, self.data?.message);
   const dup = await report(beto, REPORT_TARGETS.POST, postId);
   check('reporte duplicado → 409', dup.status === 409 && dup.data.message === 'Ya reportaste este contenido', dup.data?.message);
-  const market = await report(beto, REPORT_TARGETS.MARKETPLACE_POST, 1);
+  // Los productos ya se reportan (test-marketplace.js); los comentarios del Marketplace todavía no
+  const market = await report(beto, REPORT_TARGETS.MARKETPLACE_COMMENT, 1);
   check(
-    'tipo marketplace_post → 400 "aún no disponible"',
+    'tipo marketplace_comment → 400 "aún no disponible"',
     market.status === 400 && market.data.message === 'Este tipo de reporte aún no está disponible'
   );
   check('tipo inventado → 400', (await report(beto, 'pizza', 1)).status === 400);

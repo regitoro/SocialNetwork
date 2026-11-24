@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, Ban, Loader2, MessageCircleOff, MessagesSquare, RefreshCw } from 'lucide-react'
 import { CHAT_KINDS, CHAT_PATH, MESSAGE_STATUS } from '../../constants/chat.js'
 import { REPORT_TARGETS } from '../../constants/reports.js'
@@ -12,6 +12,7 @@ import Avatar from '../ui/Avatar.jsx'
 import ReportDialog from '../ui/ReportDialog.jsx'
 import MessageBubble from './MessageBubble.jsx'
 import MessageInput from './MessageInput.jsx'
+import ProductBar from './ProductBar.jsx'
 
 const NEAR_BOTTOM_PX = 80 // "estás al final" si faltan menos de 80 px
 const LOAD_OLDER_PX = 120 // se piden los anteriores al acercarse a menos de 120 px del inicio
@@ -30,6 +31,8 @@ function BackToList() {
 //   "escribiendo...", "Enviado"/"Visto" y aviso si ya no puedes escribirle.
 // - kind=CHAT_KINDS.GROUP, chatId=id del grupo (pestaña "Chat" de /equipos/:id): sin encabezado (lo pone la
 //   página del grupo) y cada mensaje ajeno muestra el avatar y el nombre de quien lo envió.
+// Marketplace: si la conversación tiene marketplace_post, arriba de los mensajes va la barra del producto. Si se
+// llega con location.state.draft (botón "Contactar al vendedor"), ese texto queda escrito en la caja, sin enviar.
 // Los datos viven en useChatMessages; aquí solo se maneja el scroll y se pinta.
 function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
   const isGroup = kind === CHAT_KINDS.GROUP
@@ -40,6 +43,14 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
   const scrollActionRef = useRef(null)
   const [showNewButton, setShowNewButton] = useState(false)
   const [reportingId, setReportingId] = useState(null) // id del mensaje que se va a reportar
+  // Borrador que manda "Contactar al vendedor". Se lee una sola vez y se quita del historial: así al recargar o
+  // volver a esta conversación no se vuelve a escribir.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [draft] = useState(() => (isGroup ? '' : (location.state?.draft ?? '')))
+  useEffect(() => {
+    if (location.state?.draft) navigate(location.pathname, { replace: true, state: null })
+  }, [location.state, location.pathname, navigate])
 
   const isNearBottom = () => {
     const el = scrollRef.current
@@ -182,6 +193,7 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
           </Link>
         </header>
       )}
+      {!isGroup && conversation.marketplace_post && <ProductBar product={conversation.marketplace_post} />}
 
       <div className="relative min-h-0 flex-1">
         <div ref={scrollRef} onScroll={handleScroll} className="h-full overflow-y-auto px-3 py-4 sm:px-4">
@@ -271,7 +283,7 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
       )}
 
       {canWrite ? (
-        <MessageInput onSend={chat.send} onTyping={chat.emitTyping} />
+        <MessageInput onSend={chat.send} onTyping={chat.emitTyping} initialValue={draft} />
       ) : (
         <p className="flex items-center justify-center gap-2 border-t border-gray-200 bg-gray-50 p-4 text-center text-sm text-gray-600">
           <Ban className="size-4 shrink-0" aria-hidden="true" />

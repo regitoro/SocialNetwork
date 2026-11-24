@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { NavLink } from 'react-router-dom'
-import { MessageCircle, RefreshCw } from 'lucide-react'
+import { MessageCircle, RefreshCw, Tag } from 'lucide-react'
 import * as chatApi from '../../api/chat.js'
 import { CHAT_EVENTS, chatPath } from '../../constants/chat.js'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -167,8 +167,15 @@ function ConversationItem({ conversation, isMine, unreadCount }) {
         <Avatar name={other.username} src={other.avatar_url} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <p className={`truncate text-sm ${unread ? 'font-bold text-gray-900' : 'font-semibold text-gray-900'}`}>
-              {other.username}
+            <p className={`flex min-w-0 items-center gap-1 text-sm ${unread ? 'font-bold text-gray-900' : 'font-semibold text-gray-900'}`}>
+              <span className="truncate">{other.username}</span>
+              {/* Conversación sobre un producto del Marketplace */}
+              {conversation.marketplace_post && (
+                <span title={`Sobre: ${conversation.marketplace_post.title}`} className="shrink-0">
+                  <Tag className="size-3.5 text-gray-400" aria-hidden="true" />
+                  <span className="sr-only">(sobre un producto del Marketplace)</span>
+                </span>
+              )}
             </p>
             {last && (
               <time

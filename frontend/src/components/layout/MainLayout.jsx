@@ -3,6 +3,7 @@ import { Outlet, useMatch } from 'react-router-dom'
 import { CHAT_PATH } from '../../constants/chat.js'
 import { GROUPS_PATH } from '../../constants/groups.js'
 import { CALENDAR_PATH } from '../../constants/calendar.js'
+import { MARKETPLACE_PATH } from '../../constants/marketplace.js'
 import { ChatProvider } from '../../context/ChatContext.jsx'
 import { FriendRequestsProvider } from '../../context/FriendRequestsContext.jsx'
 import { NotificationsProvider } from '../../context/NotificationsContext.jsx'
@@ -26,10 +27,12 @@ function MainLayout() {
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
   // El chat ocupa todo el alto disponible y es más ancho (dos paneles); las demás páginas, una columna centrada
   const isChat = Boolean(useMatch(`${CHAT_PATH}/*`))
-  // El panel de administración (tabla de usuarios) y el calendario (mes + panel lateral) necesitan más ancho
+  // El panel de administración (tabla de usuarios) y el calendario (mes + panel lateral) necesitan más ancho.
   const isAdmin = Boolean(useMatch('/admin'))
   const isCalendar = Boolean(useMatch(CALENDAR_PATH))
-  const isWide = isAdmin || isCalendar
+  // El Marketplace (cuadrícula de productos y detalle con galería) también
+  const isMarketplace = Boolean(useMatch(`${MARKETPLACE_PATH}/*`))
+  const isWide = isAdmin || isCalendar || isMarketplace
   // La página de un grupo es un poco más ancha (pestañas y chat)
   const isGroup = Boolean(useMatch(`${GROUPS_PATH}/:id`))
 

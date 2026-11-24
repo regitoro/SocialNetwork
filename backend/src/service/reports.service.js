@@ -16,6 +16,7 @@ const chatService = require('./chat.service');
 const groupsService = require('./groups.service');
 const usersService = require('./users.service');
 const adminService = require('./admin.service');
+const marketplaceService = require('./marketplace.service');
 
 // Reportes: cualquier usuario reporta lo que puede ver; un Administrador los revisa (rutas en /admin).
 
@@ -34,6 +35,7 @@ const imagesLabel = (count) => `${count} ${count === 1 ? 'imagen' : 'imágenes'}
 // - message: user debe participar en la conversación.
 // - group_message: user debe ser miembro activo del grupo (el Administrador ve solo el mensaje reportado).
 // - user: el perfil debe estar activo.
+// - marketplace_post: el producto debe verse (vendedor activo); snapshot con título, precio y descripción.
 // Si no existe o no se puede ver → 404 (no se revela que existe). Si es de user → 400.
 async function resolveReportTarget(user, type, id) {
   let target;
@@ -68,7 +70,10 @@ async function resolveReportTarget(user, type, id) {
       target = { reportedUserId: message.user_id, snapshot: message.content };
       break;
     }
-    // TODO: marketplace_post y marketplace_comment cuando exista el Marketplace
+    case REPORT_TARGETS.MARKETPLACE_POST:
+      target = await marketplaceService.getReportTarget(user, id);
+      break;
+    // TODO: marketplace_comment cuando existan los comentarios del Marketplace
     default:
       throw new HttpError(400, NOT_AVAILABLE);
   }
@@ -175,6 +180,7 @@ const TARGET_EXISTS_SQL = `CASE "Report"."target_type"
   WHEN '${REPORT_TARGETS.USER}' THEN EXISTS (SELECT 1 FROM users WHERE users.id = "Report"."target_id")
   WHEN '${REPORT_TARGETS.MESSAGE}' THEN EXISTS (SELECT 1 FROM messages WHERE messages.id = "Report"."target_id")
   WHEN '${REPORT_TARGETS.GROUP_MESSAGE}' THEN EXISTS (SELECT 1 FROM group_messages AS gmsg WHERE gmsg.id = "Report"."target_id")
+  WHEN '${REPORT_TARGETS.MARKETPLACE_POST}' THEN EXISTS (SELECT 1 FROM marketplace_posts AS mp WHERE mp.id = "Report"."target_id")
   ELSE false
 END`;
 
@@ -210,6 +216,8 @@ function buildTargetLink(report) {
       return `/posts/${report.get('comment_post_id')}`;
     case REPORT_TARGETS.USER:
       return report.reportedUser ? `/u/${report.reportedUser.username}` : null;
+    case REPORT_TARGETS.MARKETPLACE_POST:
+      return `/marketplace/${report.target_id}`;
     default:
       return null; // mensajes (privados y de grupo): el administrador solo ve el mensaje reportado, nunca el chat
   }
@@ -281,6 +289,8 @@ async function deleteTarget(admin, report) {
         return await chatService.deleteMessage(admin, report.target_id);
       case REPORT_TARGETS.GROUP_MESSAGE:
         return await groupsService.deleteGroupMessage(admin, report.target_id);
+      case REPORT_TARGETS.MARKETPLACE_POST:
+        return await marketplaceService.deleteProduct(admin, report.target_id);
       case REPORT_TARGETS.USER:
         throw new HttpError(400, 'A un usuario no se le puede eliminar el contenido: usa "Suspender usuario"');
       default:

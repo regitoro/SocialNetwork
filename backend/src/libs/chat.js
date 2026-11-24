@@ -62,29 +62,31 @@ function toId(value, label) {
 // - reply: true → dentro de una conversación que YA existe también puede contestar si SU PROPIA cuenta es
 //   pública (o sea, si el otro sí podría escribirle a él). Así una cuenta pública puede responderle a una
 //   privada que le escribió, pero nadie puede INICIAR un chat con una cuenta privada que no es su amiga.
+// - Marketplace: también si la conversación es (o va a ser) para contactar a un vendedor, aunque no sean amigos y
+//   la cuenta sea privada. Sigue funcionando aunque después el producto se venda o se borre (ya se inició).
 // receptorColumn: referencia SQL escrita en el código (ej. un id numérico o '"Conversation"."receptor_id"').
-// TODO: permitir contactar al vendedor desde el Marketplace (aunque su cuenta sea privada)
-function canMessageSql(senderId, receptorColumn, { reply = false } = {}) {
+// viaMarketplace: true, false o una condición SQL escrita en el código (ej. '"Conversation"."from_marketplace"').
+function canMessageSql(senderId, receptorColumn, { reply = false, viaMarketplace = false } = {}) {
   const me = toId(senderId, 'canMessageSql: senderId');
   const replyClause = reply
     ? `OR EXISTS (SELECT 1 FROM profiles AS sp WHERE sp.user_id = ${me} AND sp.is_private = false)`
     : '';
+  const marketplaceClause = viaMarketplace === true ? 'OR true' : viaMarketplace ? `OR ${viaMarketplace}` : '';
   return `(${receptorColumn} <> ${me} AND EXISTS (
     SELECT 1 FROM users AS ru
     LEFT JOIN profiles AS rp ON rp.user_id = ru.id
     WHERE ru.id = ${receptorColumn} AND ru.is_active = true
-      AND (rp.is_private = false OR ${areFriendsSql('ru.id', me)} ${replyClause})
+      AND (rp.is_private = false OR ${areFriendsSql('ru.id', me)} ${replyClause} ${marketplaceClause})
   ))`;
 }
 
 // La misma regla para dos usuarios concretos → Promise<boolean>. Una sola consulta.
 // reply: ver canMessageSql (crear una conversación usa false; enviar dentro de una que ya existe, true).
-async function canMessage(userAId, userBId, { reply = false, transaction } = {}) {
+// viaMarketplace (boolean): contactar a un vendedor, o una conversación con from_marketplace.
+async function canMessage(userAId, userBId, { reply = false, viaMarketplace = false, transaction } = {}) {
   const other = toId(userBId, 'canMessage: userBId');
-  const [row] = await sequelize.query(`SELECT ${canMessageSql(userAId, other, { reply })} AS allowed`, {
-    type: QueryTypes.SELECT,
-    transaction,
-  });
+  const sql = canMessageSql(userAId, other, { reply, viaMarketplace: Boolean(viaMarketplace) });
+  const [row] = await sequelize.query(`SELECT ${sql} AS allowed`, { type: QueryTypes.SELECT, transaction });
   return row.allowed === true;
 }
 

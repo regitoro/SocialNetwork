@@ -5,10 +5,11 @@ dotenv.config({ quiet: true });
 
 const bcrypt = require('bcryptjs');
 const sequelize = require('./sequelize');
-const { Role, User, Profile, Level, CalendarCategory } = require('../models');
+const { Role, User, Profile, Level, CalendarCategory, MarketplaceCategory } = require('../models');
 const { ROLES } = require('./roles');
 const { LEVELS } = require('./levels');
 const { DEFAULT_CATEGORIES, CATEGORY_COLORS } = require('./calendar');
+const { DEFAULT_MARKETPLACE_CATEGORIES } = require('./marketplace');
 
 // Orden exacto: Alumno debe quedar con id 1 (default de users.role_id)
 const ROLE_ORDER = [ROLES.ALUMNO, ROLES.DOCENTE, ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR];
@@ -80,6 +81,14 @@ async function seedCalendarCategories(admin) {
   }
 }
 
+// Categorías iniciales del Marketplace (por nombre: si ya existe, no se toca)
+async function seedMarketplaceCategories() {
+  for (const name of DEFAULT_MARKETPLACE_CATEGORIES) {
+    const [, created] = await MarketplaceCategory.findOrCreate({ where: { name } });
+    console.log(`  Categoría del marketplace ${name} ${created ? 'creada' : 'ya existía'}`);
+  }
+}
+
 // Siembra todo, en orden. No abre ni cierra la conexión: eso lo hace quien la llama.
 async function runSeed() {
   console.log('Sembrando datos...');
@@ -87,7 +96,7 @@ async function runSeed() {
   await seedCatalog(Level, LEVEL_ORDER, 'Nivel');
   const admin = await seedAdmin(roles[ROLES.ADMINISTRADOR]);
   await seedCalendarCategories(admin);
-  // TODO: categorías del marketplace cuando exista ese módulo
+  await seedMarketplaceCategories();
   console.log('Seed terminado.');
 }
 

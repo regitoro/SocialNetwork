@@ -12,9 +12,10 @@ const TITLES = {
   [REPORT_TARGETS.USER]: 'Reportar usuario',
   [REPORT_TARGETS.MESSAGE]: 'Reportar mensaje',
   [REPORT_TARGETS.GROUP_MESSAGE]: 'Reportar mensaje',
+  [REPORT_TARGETS.MARKETPLACE_POST]: 'Reportar producto',
 }
 
-// Diálogo reutilizable para reportar un post, comentario, usuario o mensaje.
+// Diálogo reutilizable para reportar un post, comentario, usuario, mensaje o producto.
 // Siempre va montado (el padre solo cambia open): así el aviso de "Gracias..." sigue visible después de cerrar.
 // <ReportDialog open={reporting} targetType={REPORT_TARGETS.POST} targetId={post.id} onClose={() => setReporting(false)} />
 function ReportDialog({ open, targetType, targetId, onClose }) {

@@ -5,6 +5,8 @@ const { HttpError } = require('../libs/errors');
 const { ROLES } = require('../libs/roles');
 const { emitToUser, runAfterCommit } = require('../libs/socket');
 const { CHAT_EVENTS, canMessage, canMessageSql, formatChatMessage } = require('../libs/chat');
+const { getImageUrl } = require('../libs/storage');
+const { toPrice } = require('../libs/marketplace');
 const usersService = require('./users.service');
 
 // Chat privado uno a uno. Los mensajes se ENVÍAN por la API (validación, transacción, respuesta con el
@@ -39,6 +41,18 @@ function formatMessage(m) {
   return { ...formatChatMessage(m, m.sender_id), conversation_id: m.conversation_id, is_read: m.is_read };
 }
 
+// Producto del Marketplace desde el que se contactó (JSON de la subconsulta de conversationQuery), o null
+function formatMarketplacePost(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    price: toPrice(row.price),
+    image_url: row.image_path ? getImageUrl(row.image_path) : null,
+    is_available: row.is_available,
+  };
+}
+
 // Conversación cargada con conversationQuery (otro usuario y datos calculados en la misma consulta)
 function formatConversation(c, userId) {
   const last = c.get('last_message'); // JSON de la subconsulta, o null si no hay mensajes
@@ -50,6 +64,7 @@ function formatConversation(c, userId) {
       : null,
     unread_count: c.get('unread_count'),
     can_message: c.get('can_message'),
+    marketplace_post: formatMarketplacePost(c.get('marketplace_post')),
     updated_at: c.updatedAt,
   };
 }
@@ -82,7 +97,27 @@ function conversationQuery(userId) {
           'unread_count',
         ],
         // reply: true → dentro de una conversación existente también se puede contestar (ver libs/chat.js)
-        [sequelize.literal(canMessageSql(userId, otherId, { reply: true })), 'can_message'],
+        // from_marketplace: la conversación se inició para contactar a un vendedor (ver libs/chat.js)
+        [
+          sequelize.literal(
+            canMessageSql(userId, otherId, { reply: true, viaMarketplace: '"Conversation"."from_marketplace"' })
+          ),
+          'can_message',
+        ],
+        // Producto desde el que se contactó, con su primera imagen (null si no hay o se borró)
+        [
+          sequelize.literal(`(
+            SELECT json_build_object(
+              'id', mp.id, 'title', mp.title, 'price', mp.price, 'is_available', mp.is_available,
+              'image_path', (
+                SELECT i.image_path FROM marketplace_images AS mi JOIN images AS i ON i.id = mi.image_id
+                WHERE mi.marketplace_post_id = mp.id ORDER BY mi.id ASC LIMIT 1
+              )
+            )
+            FROM marketplace_posts AS mp WHERE mp.id = "Conversation"."marketplace_post_id"
+          )`),
+          'marketplace_post',
+        ],
       ],
     },
     include: [userInclude('sender'), userInclude('receptor')],
@@ -149,7 +184,10 @@ function getConversation(userId, conversationId) {
 // La conversación entre userId y otherUserId (en cualquier sentido). Si no existe, la crea, pero solo si
 // userId puede escribirle (canMessage). Si ya existe se devuelve aunque ya no se pueda escribir: el
 // historial se puede leer. → { conversation, created }
-async function getOrCreateConversation(userId, otherUserId) {
+// marketplacePostId: contactar al vendedor de ese producto (marketplace.service ya revisó que está disponible y
+// que el vendedor está activo). Se permite aunque no sean amigos: la conversación queda con from_marketplace y,
+// si ya existía sin producto, se le asigna este.
+async function getOrCreateConversation(userId, otherUserId, { marketplacePostId = null } = {}) {
   if (userId === otherUserId) {
     throw new HttpError(400, 'No puedes iniciar una conversación contigo mismo');
   }
@@ -172,14 +210,30 @@ async function getOrCreateConversation(userId, otherUserId) {
       },
       transaction,
     });
-    if (existing) return { id: existing.id, created: false };
+    if (existing) {
+      if (marketplacePostId) {
+        await existing.update(
+          { from_marketplace: true, marketplace_post_id: existing.marketplace_post_id ?? marketplacePostId },
+          { transaction }
+        );
+      }
+      return { id: existing.id, created: false };
+    }
 
     const other = await User.findOne({ where: { id: otherUserId, is_active: true }, attributes: ['id'], transaction });
     if (!other) throw new HttpError(404, 'Usuario no encontrado');
-    if (!(await canMessage(userId, otherUserId, { transaction }))) {
+    if (!(await canMessage(userId, otherUserId, { viaMarketplace: Boolean(marketplacePostId), transaction }))) {
       throw new HttpError(403, 'No puedes enviar mensajes a este usuario');
     }
-    const conversation = await Conversation.create({ sender_id: userId, receptor_id: otherUserId }, { transaction });
+    const conversation = await Conversation.create(
+      {
+        sender_id: userId,
+        receptor_id: otherUserId,
+        marketplace_post_id: marketplacePostId,
+        from_marketplace: Boolean(marketplacePostId),
+      },
+      { transaction }
+    );
     return { id: conversation.id, created: true };
   });
 
@@ -230,7 +284,8 @@ async function sendMessage(userId, conversationId, content, clientId = null) {
     const conversation = await findParticipantConversation(userId, conversationId, transaction);
     receptorId = otherIdOf(conversation, userId);
     // Se revisa en CADA mensaje: si dejaron de ser amigos (o se suspendió la cuenta), ya no se puede
-    if (!(await canMessage(userId, receptorId, { reply: true, transaction }))) {
+    const viaMarketplace = conversation.from_marketplace; // se inició para contactar a un vendedor
+    if (!(await canMessage(userId, receptorId, { reply: true, viaMarketplace, transaction }))) {
       throw new HttpError(403, CANT_MESSAGE);
     }
 

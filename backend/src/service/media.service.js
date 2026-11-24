@@ -1,7 +1,7 @@
-const { Image, PostImage, Profile } = require('../models');
+const { Image, PostImage, Profile, MarketplaceImage } = require('../models');
 const storage = require('../libs/storage');
 
-// Dominio media: imágenes reutilizables (posts, avatar y, más adelante, álbumes y Marketplace).
+// Dominio media: imágenes reutilizables (posts, avatar, Marketplace y, más adelante, álbumes).
 // Este service maneja las FILAS de images; los ARCHIVOS los maneja libs/storage.js.
 
 // --- Avatar (lo usan auth, users y posts para armar sus respuestas) ---
@@ -58,14 +58,15 @@ async function deleteImagesIfUnused(imageIds, transaction) {
   const ids = (imageIds || []).filter(Boolean);
   if (ids.length === 0) return;
 
-  const [inPosts, asAvatar] = await Promise.all([
+  const [inPosts, asAvatar, inProducts] = await Promise.all([
     PostImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction }),
     Profile.findAll({ where: { avatar_id: ids }, attributes: ['avatar_id'], transaction }),
-    // TODO: revisar también marketplace_images cuando exista el Marketplace
+    MarketplaceImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction }),
   ]);
   const used = new Set([
     ...inPosts.map((row) => row.image_id),
     ...asAvatar.map((row) => row.avatar_id),
+    ...inProducts.map((row) => row.image_id),
   ]);
 
   const unusedIds = ids.filter((id) => !used.has(id));

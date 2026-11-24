@@ -17,7 +17,8 @@
     "test:reports": "node test-reports.js",
     "test:notices": "node test-notices.js",
     "test:groups": "node test-groups.js",
-    "test:calendar": "node test-calendar.js"
+    "test:calendar": "node test-calendar.js",
+    "test:marketplace": "node test-marketplace.js"
   },
   "keywords": [],
   "author": "",

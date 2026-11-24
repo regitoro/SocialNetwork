@@ -7,6 +7,7 @@ import { CHAT_PATH } from './constants/chat.js'
 import { NOTICES_PATH } from './constants/notices.js'
 import { GROUPS_PATH } from './constants/groups.js'
 import { CALENDAR_PATH } from './constants/calendar.js'
+import { MARKETPLACE_PATH } from './constants/marketplace.js'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
 import LoadingScreen from './components/LoadingScreen.jsx'
@@ -16,6 +17,7 @@ import Register from './pages/Register.jsx'
 import Recover from './pages/Recover.jsx'
 import Feed from './pages/Feed.jsx'
 import Marketplace from './pages/Marketplace.jsx'
+import ProductDetail from './pages/ProductDetail.jsx'
 import Notices from './pages/Notices.jsx'
 import NoticeDetail from './pages/NoticeDetail.jsx'
 import Calendar from './pages/Calendar.jsx'
@@ -60,7 +62,8 @@ function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<MainLayout />}>
             <Route path="/feed" element={<Feed />} />
-            <Route path="/marketplace" element={<Marketplace />} />
+            <Route path={MARKETPLACE_PATH} element={<Marketplace />} />
+            <Route path={`${MARKETPLACE_PATH}/:id`} element={<ProductDetail />} />
             <Route path={NOTICES_PATH} element={<Notices />} />
             <Route path={`${NOTICES_PATH}/:id`} element={<NoticeDetail />} />
             <Route path={CALENDAR_PATH} element={<Calendar />} />

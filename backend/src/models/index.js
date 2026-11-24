@@ -20,6 +20,9 @@ const { GroupMessage, GroupMessageSchema } = require('./group_message.model');
 const { CalendarCategory, CalendarCategorySchema } = require('./calendar_category.model');
 const { SchoolEvent, SchoolEventSchema } = require('./school_event.model');
 const { UserCalendar, UserCalendarSchema } = require('./user_calendar.model');
+const { MarketplaceCategory, MarketplaceCategorySchema } = require('./marketplace_category.model');
+const { MarketplacePost, MarketplacePostSchema } = require('./marketplace_post.model');
+const { MarketplaceImage, MarketplaceImageSchema } = require('./marketplace_image.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -46,6 +49,9 @@ function setupModels(sequelize) {
   CalendarCategory.init(CalendarCategorySchema, CalendarCategory.config(sequelize));
   SchoolEvent.init(SchoolEventSchema, SchoolEvent.config(sequelize));
   UserCalendar.init(UserCalendarSchema, UserCalendar.config(sequelize));
+  MarketplaceCategory.init(MarketplaceCategorySchema, MarketplaceCategory.config(sequelize));
+  MarketplacePost.init(MarketplacePostSchema, MarketplacePost.config(sequelize));
+  MarketplaceImage.init(MarketplaceImageSchema, MarketplaceImage.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -173,6 +179,37 @@ function setupModels(sequelize) {
   UserCalendar.belongsTo(User, { as: 'user', foreignKey: 'user_id', onDelete: 'CASCADE' });
   SchoolEvent.hasMany(UserCalendar, { as: 'calendarEntries', foreignKey: 'event_id', onDelete: 'CASCADE' });
   UserCalendar.belongsTo(SchoolEvent, { as: 'event', foreignKey: 'event_id', onDelete: 'CASCADE' });
+
+  // users 1 ─ N marketplace_posts (el usuario de un producto se llama "seller")
+  User.hasMany(MarketplacePost, { as: 'products', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  MarketplacePost.belongsTo(User, { as: 'seller', foreignKey: 'user_id', onDelete: 'CASCADE' });
+
+  // marketplace_categories 1 ─ N marketplace_posts (RESTRICT: no se borra una categoría con productos)
+  MarketplaceCategory.hasMany(MarketplacePost, { as: 'products', foreignKey: 'category_id', onDelete: 'RESTRICT' });
+  MarketplacePost.belongsTo(MarketplaceCategory, { as: 'category', foreignKey: 'category_id', onDelete: 'RESTRICT' });
+
+  // marketplace_posts N ─ N images a través de marketplace_images
+  MarketplacePost.belongsToMany(Image, {
+    through: MarketplaceImage,
+    as: 'images',
+    foreignKey: 'marketplace_post_id',
+    otherKey: 'image_id',
+  });
+  Image.belongsToMany(MarketplacePost, {
+    through: MarketplaceImage,
+    as: 'products',
+    foreignKey: 'image_id',
+    otherKey: 'marketplace_post_id',
+  });
+  // Acceso directo a la tabla intermedia (para cargar las imágenes de varios productos en una sola consulta)
+  MarketplacePost.hasMany(MarketplaceImage, { as: 'productImages', foreignKey: 'marketplace_post_id', onDelete: 'CASCADE' });
+  MarketplaceImage.belongsTo(MarketplacePost, { as: 'product', foreignKey: 'marketplace_post_id', onDelete: 'CASCADE' });
+  MarketplaceImage.belongsTo(Image, { as: 'image', foreignKey: 'image_id', onDelete: 'CASCADE' });
+  Image.hasMany(MarketplaceImage, { as: 'productImages', foreignKey: 'image_id', onDelete: 'CASCADE' });
+
+  // marketplace_posts 1 ─ N conversations (desde qué producto se contactó; al borrarlo queda en null)
+  MarketplacePost.hasMany(Conversation, { as: 'conversations', foreignKey: 'marketplace_post_id', onDelete: 'SET NULL' });
+  Conversation.belongsTo(MarketplacePost, { as: 'marketplacePost', foreignKey: 'marketplace_post_id', onDelete: 'SET NULL' });
 }
 
 module.exports = {
@@ -199,4 +236,7 @@ module.exports = {
   CalendarCategory,
   SchoolEvent,
   UserCalendar,
+  MarketplaceCategory,
+  MarketplacePost,
+  MarketplaceImage,
 };

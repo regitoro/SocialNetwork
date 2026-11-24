@@ -10,8 +10,9 @@ const MAX_HEIGHT = 128 // px: unas 5 líneas; después aparece scroll dentro de 
 // - Muestra un contador al acercarse al límite de caracteres.
 // - onSend(content): recibe el texto ya sin espacios sobrantes. No espera la respuesta (el envío es optimista).
 // - onTyping(): avisa "escribiendo...", como máximo una vez cada TYPING_THROTTLE_MS.
-function MessageInput({ onSend, onTyping }) {
-  const [value, setValue] = useState('')
+// - initialValue (opcional): texto ya escrito al abrir (ej. "Hola, me interesa tu producto..."); no se envía solo.
+function MessageInput({ onSend, onTyping, initialValue = '' }) {
+  const [value, setValue] = useState(initialValue)
   const textareaRef = useRef(null)
   const lastTypingRef = useRef(0)
   useAutoResize(textareaRef, value, MAX_HEIGHT)

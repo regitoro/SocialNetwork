@@ -131,7 +131,7 @@ Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección 
 | Escribir a otro usuario | Según `canMessage` | Según `canMessage` | Según `canMessage` | Según `canMessage` |
 | Borrar un mensaje ajeno | ❌ | ❌ | ❌ | ✅ (desde los reportes) |
 | **Reportes y administración** | | | | |
-| Reportar post, comentario, usuario, mensaje o mensaje de grupo (no lo propio) | ✅ | ✅ | ✅ | ✅ |
+| Reportar post, comentario, usuario, mensaje, mensaje de grupo o producto (no lo propio) | ✅ | ✅ | ✅ | ✅ |
 | Revisar reportes y aplicar acciones | ❌ | ❌ | ❌ | ✅ (menos los reportes sobre sí mismo: los revisan los demás administradores) |
 | Panel `/admin`: estadísticas, cambiar roles, suspender o reactivar | ❌ | ❌ | ❌ | ✅ (no a sí mismo ni al último administrador activo) |
 | **Grupos** | | | | |
@@ -161,6 +161,13 @@ Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección 
 | Ver eventos de grupo | Automático si es miembro activo | Automático si es miembro activo | Automático si es miembro activo | Automático si es miembro activo; en otros grupos, como moderador |
 | Tareas personales | Solo las suyas | Solo las suyas | Solo las suyas | Solo las suyas |
 | Crear, editar o borrar categorías | ❌ | ❌ | ✅ | ✅ |
+| **Marketplace** | | | | |
+| Ver productos (no los de vendedores suspendidos) | ✅ | ✅ | ✅ | ✅ |
+| Publicar un producto | ✅ | ✅ | ✅ | ✅ |
+| Editar un producto (y marcarlo como vendido o disponible) | Solo los suyos | Solo los suyos | Solo los suyos | Solo los suyos |
+| Borrar un producto | Solo los suyos | Solo los suyos | Solo los suyos | Cualquiera (aunque el vendedor esté suspendido) |
+| Contactar al vendedor (producto disponible, no propio) | ✅ | ✅ | ✅ | ✅ |
+| Reportar un producto (no el propio) | ✅ | ✅ | ✅ | ✅ |
 
 "Admin principal" = el creador del grupo (`user_groups.created_by`).
 
@@ -303,6 +310,78 @@ Ref: user_calendar.event_id > school_events.id [delete: cascade]
 - `CalendarView` recibe la función de carga (`fetchItems`) y las acciones (`onItemClick`, `onDateClick`) como props; no se duplica el componente.
 - Por eso Grupos va **antes** que Calendario: los eventos de grupo dependen de los grupos.
 
+### Marketplace
+Tablas (sintaxis dbdiagram.io), tal como están en los modelos:
+```
+Table marketplace_categories {
+  id int [pk, increment]
+  name varchar(100) [unique, not null]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table marketplace_posts {
+  id int [pk, increment]
+  user_id int [not null]
+  category_id int [not null]
+  title varchar(200) [not null]
+  description text [null]
+  price decimal(10,2) [not null, default: 0]   // 0 = gratis
+  is_available boolean [not null, default: true]   // false = vendido o no disponible
+  created_at timestamp
+  updated_at timestamp
+  indexes { category_id  is_available  created_at }
+}
+
+Table marketplace_images {
+  id int [pk, increment]
+  marketplace_post_id int [not null]
+  image_id int [not null]
+  created_at timestamp
+  updated_at timestamp
+  indexes { (marketplace_post_id, image_id) [unique] }
+}
+
+// Cambio en una tabla existente:
+Table conversations {
+  ...
+  marketplace_post_id int [null]   // la conversación se inició desde este producto (null si se borró)
+  from_marketplace boolean [not null, default: false]   // se inició para contactar a un vendedor; nunca vuelve a false
+}
+
+Ref: marketplace_posts.user_id > users.id [delete: cascade]
+Ref: marketplace_posts.category_id > marketplace_categories.id [delete: restrict]
+Ref: marketplace_images.marketplace_post_id > marketplace_posts.id [delete: cascade]
+Ref: marketplace_images.image_id > images.id [delete: cascade]
+Ref: conversations.marketplace_post_id > marketplace_posts.id [delete: set null]
+```
+- `from_marketplace` no estaba en el esquema original: se agregó porque `marketplace_post_id` queda en `null` al borrar el producto y la conversación debe seguir funcionando.
+
+**Reglas**
+- **Publicar:** cualquier rol. Título con `trim` de 3 a 200, descripción opcional (máximo 2000, conserva los saltos de línea), precio de 0 a 999,999.99 con máximo 2 decimales (0 = gratis), categoría existente y **de 1 a 4 imágenes** (`uploadImages` + `media.createImages` en una transacción, igual que los posts).
+- **Editar** (título, descripción, precio, categoría y disponibilidad): solo el vendedor. Las imágenes no se editan.
+- **Borrar:** el vendedor o un `Administrador` (este, aunque el vendedor esté suspendido). Después, `deleteImagesIfUnused` (que ya revisa `marketplace_images`).
+- **Ver:** todos los usuarios con sesión. Los productos de usuarios suspendidos no los ve nadie (404 en el detalle).
+- Permisos en **una sola función** `assertCanManageProduct(user, product, action)` (`PRODUCT_ACTIONS`: `edit`, `delete`) en `marketplace.service.js`.
+- **Contactar al vendedor** (`contactSeller`): el producto debe verse y estar disponible (vendido → 400) y no puede ser tuyo (400). Reutiliza `chatService.getOrCreateConversation(userId, sellerId, { marketplacePostId })`: si ya hay una conversación entre los dos se reutiliza (se marca `from_marketplace` y se le asigna `marketplace_post_id` si no tenía uno); si no, se crea con los dos campos.
+- `canMessage` / `canMessageSql` (`libs/chat.js`) reciben `viaMarketplace` (booleano o condición SQL): además de amigos y cuentas públicas, se permite si la conversación tiene `from_marketplace` (aunque el producto ya se haya vendido o borrado). Nunca a uno mismo ni a un suspendido.
+- Precio: Sequelize devuelve los `decimal` como texto; se convierte con `toPrice` (`libs/marketplace.js`). `formatPriceText` lo escribe en pesos ("Gratis" si es 0) para el snapshot de los reportes.
+
+**Implementación**
+- Constantes en `libs/marketplace.js` (y `frontend/src/constants/marketplace.js`): límites, `MIN_IMAGES` / `MAX_IMAGES`, `MAX_PRICE`, `DEFAULT_PAGE_SIZE` (12) / `MAX_PAGE_SIZE` (48), `PRODUCT_SORTS` (`recent`, `price_asc`, `price_desc`) y `DEFAULT_MARKETPLACE_CATEGORIES` (las siembra el seed: Libros y apuntes, Electrónica, Útiles escolares, Ropa y accesorios, Comida, Servicios y asesorías, y Otros).
+- `formatProduct(p, images)` → `{ id, title, description, price, is_free, is_available, category: { id, name }, images: [{ id, url }], seller: { id, username, role, avatar_url }, is_edited, created_at }`. Las imágenes de toda la página se cargan con una sola consulta (`loadImagesByProduct`).
+- Endpoints (`/marketplace`, todos con `authenticate`): `GET /categories`, `GET /?q=&category_id=&min_price=&max_price=&sort=&include_sold=false&seller=me&page=&limit=` (por página → `{ products, total, page, total_pages }`; por defecto solo los disponibles; `seller=me` = los tuyos, incluidos los vendidos; `q` con `ILIKE` en título y descripción), `GET /:id`, `POST /` (multipart, campo `images`, 201), `PATCH /:id` (solo lo que cambió), `DELETE /:id` (204) y `POST /:id/contact` → `{ conversation_id }`.
+- Chat: la bandeja y la conversación incluyen `marketplace_post: { id, title, price, image_url, is_available } | null` (subconsulta en la misma consulta).
+- Reportes: `marketplace_post` ya se puede reportar (`getReportTarget`: snapshot con título, precio, descripción e imágenes; `target_link` → `/marketplace/:id`; `delete_content` reutiliza `deleteProduct`). `marketplace_comment` sigue con `TODO` (Parte 3).
+- La descripción se guarda con saltos de línea `\n` (en multipart el navegador los manda como `\r\n`; el controller los normaliza).
+
+**Frontend**
+- `/marketplace` (`pages/Marketplace.jsx`): pestañas "Explorar" y "Mis publicaciones" (`?tab=mias`). Los filtros y la página viven en la URL (`q`, `categoria`, `min`, `max`, `orden`, `vendidos=1`, `pagina`) con `useUrlFilters`: cambiar un filtro usa `replace` y regresa a la página 1; cambiar de página agrega una entrada al historial. Búsqueda y rango de precio con `useDebounce`. En celular, los filtros van en un panel que se abre con el botón "Filtros".
+- `marketplace/ProductGrid` (cuadrícula de 2 columnas en celular, 3 en tablet y 4 en escritorio, con skeletons, vacío "No hay productos con estos filtros", error y `Pagination`; la usan las dos pestañas con `usePageQuery`), `marketplace/ProductCard` (imagen cuadrada con `loading="lazy"`, etiqueta "Vendido", precio, título en 2 líneas, categoría y tiempo relativo; `actions` opcional), `marketplace/ProductFilters` y `marketplace/ProductFormModal` (crear con `ImagePicker` de 1 a 4 imágenes; editar sin cambiar las imágenes y con el interruptor "Disponible"; "Gratis" pone el precio en 0). Al publicar se abre el detalle.
+- `/marketplace/:id` (`pages/ProductDetail.jsx`): galería con miniaturas e `ImageViewer`, precio, estado, categoría, descripción con saltos de línea, tarjeta del vendedor, "Contactar al vendedor" (deshabilitado si está vendido; lleva a `/chat/:id` con `state.draft` = "Hola, me interesa tu producto: {título}", sin enviarlo), acciones del vendedor (vendido o disponible, editar, eliminar) y Eliminar para el `Administrador`, "Reportar" en el menú "⋯" y 404 "Este producto no existe o fue eliminado". "Volver" regresa con el historial (y así conserva los filtros).
+- Chat: `ChatWindow` muestra `chat/ProductBar` (miniatura, título, precio y "Vendido") si la conversación tiene `marketplace_post`, y pasa el borrador a `MessageInput` (`initialValue`; se quita del historial para que no se repita). `ConversationList` marca con un icono de etiqueta las conversaciones de un producto.
+- Reutilizables nuevos: `utils/formatPrice.js` (`Intl.NumberFormat('es-MX', MXN)`, 0 → "Gratis"), `hooks/useMarketplaceCategories` (una sola petición compartida), `canEditProduct` / `canDeleteProduct` (`utils/permissions.js`), `constants/marketplace.js` (`productPath`, `contactDraft`, `SORT_OPTIONS`...). `MainLayout` da más ancho a `/marketplace`. `REPORT_TARGETS.MARKETPLACE_POST` en `constants/reports.js` y `ReportDialog` ("Reportar producto").
+
 ### Niveles de publicación
 | Nivel | Quién puede usarlo | Quién lo ve |
 |---|---|---|
@@ -358,7 +437,8 @@ Ref: user_calendar.event_id > school_events.id [delete: cascade]
 - **Quién puede escribir:** la regla vive solo en `canMessage` / `canMessageSql` (`libs/chat.js`, reutiliza `areFriendsSql`). Nunca a uno mismo ni a un suspendido.
   - **Iniciar** una conversación: el otro es tu amigo o tiene cuenta pública.
   - **Enviar** dentro de una que ya existe (`reply: true`): además puedes contestar si TU cuenta es pública. Así una cuenta pública le responde a una privada que le escribió, pero nadie inicia un chat con una cuenta privada que no es su amiga.
-  - Se valida al crear la conversación y en **cada** mensaje. Si ya no se cumple, el historial se lee pero enviar → 403 "Ya no puedes enviar mensajes a este usuario". `TODO`: contactar al vendedor desde el Marketplace.
+  - **Marketplace:** también se puede si la conversación tiene `from_marketplace` (se inició para contactar a un vendedor), aunque no sean amigos y la cuenta sea privada (ver "Marketplace").
+  - Se valida al crear la conversación y en **cada** mensaje. Si ya no se cumple, el historial se lee pero enviar → 403 "Ya no puedes enviar mensajes a este usuario".
 - Una sola conversación por pareja (índice único + búsqueda en ambos sentidos con bloqueo por pareja). Solo los dos participantes la ven; cualquier otro → 404.
 - Mensajes con `trim`, de 1 a 2000 caracteres (`MAX_MESSAGE_LENGTH`). **No crean filas en `notifications`.**
 - Los mensajes se **envían por la API** y llegan por socket. Eventos (`CHAT_EVENTS`): `message:new` `{ message, conversation_id, client_id }` a los dos usuarios; `message:read` `{ conversation_id, reader_id }` al remitente; `chat:unread-count` `{ unread_count }` (conversaciones con no leídos); `chat:typing` (cliente → `{ conversation_id }`; servidor → `{ conversation_id, user_id }`, manejado en `controller/chat.socket.js` con caché en memoria por socket).
@@ -399,7 +479,7 @@ Ref: reports.reported_user_id > users.id [delete: set null]
 Ref: reports.reviewed_by > users.id [delete: set null]
 ```
 - Constantes (`libs/reports.js` y `frontend/src/constants/reports.js`): `REPORT_TARGETS`, `REPORT_CATEGORIES` (en la interfaz: Spam, Acoso, Contenido inapropiado, Información falsa y Otro, cada una con su color), `REPORT_STATUS`, `REPORT_ACTIONS`, `REPORT_EVENTS`, `MAX_REPORT_DETAILS` (500).
-- Por ahora solo `post`, `comment`, `user`, `message` y `group_message`; los del Marketplace → 400 "Este tipo de reporte aún no está disponible" (`TODO` en `resolveReportTarget`). Un `group_message` solo lo reportan los miembros activos del grupo (`findMemberMessage`); `delete_content` usa `deleteGroupMessage`.
+- Por ahora `post`, `comment`, `user`, `message`, `group_message` y `marketplace_post`; `marketplace_comment` → 400 "Este tipo de reporte aún no está disponible" (`TODO` en `resolveReportTarget`). Un `group_message` solo lo reportan los miembros activos del grupo (`findMemberMessage`); `delete_content` usa `deleteGroupMessage`.
 - `resolveReportTarget(user, type, id)` (`reports.service.js`) es la **única** que busca el objetivo, valida que se puede ver y devuelve `{ reportedUserId, snapshot }`: posts con `getViewablePost`, comentarios con `getViewableComment` (según su post y con autor activo), mensajes con `findParticipantMessage` (solo participantes), usuarios activos. Si no → 404. Lo propio → 400. Duplicado → 409 "Ya reportaste este contenido". `reported_user_id` y `target_snapshot` nunca vienen del cliente. Snapshot: texto del post + `[N imágenes]`, el comentario, el mensaje, o `Usuario: <username>` + `Bio: <bio>`.
 - Endpoints: `POST /reports { target_type, target_id, category, details? }` (201). Administrador (montados en `admin.router`, heredan `authorize`): `GET /admin/reports?status=&type=&category=&page=&limit=` (por página, `pending` por defecto, más reciente primero; `same_target_count`, `target_exists` y el post del comentario en la misma consulta; `target_link`: `/posts/:id` para posts y comentarios, `/u/:username` para usuarios, `null` para mensajes o si ya no existe), `GET /admin/reports/pending-count`, `PATCH /admin/reports/:id { action }` → `{ report, resolved_count, pending_count }` (si ya no está pendiente → 409). `GET /admin/stats` agrega `pending_reports`.
 - Acciones: `dismiss` → descartado; `review` → revisado; `delete_content` → reutiliza `deletePost` / `deleteComment` / `deleteMessage` como Administrador (si ya no existe, solo lo marca revisado; sobre un usuario → 400); `suspend_user` → reutiliza `adminService.setStatus` (respeta `assertCanManageUser`). **Cada acción resuelve todos los pendientes del mismo contenido** con `reviewed_by` y `reviewed_at`.
@@ -443,21 +523,27 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - Calendario: calendario personal (eventos escolares agregados, eventos de mis grupos y tareas), eventos escolares con categorías de colores, eventos de grupo con notificación a los miembros, tareas personales y administración de categorías.
   - Backend: dominio `calendar` (modelos `calendar_category`, `school_event` y `user_calendar`, `libs/calendar.js`, service, controller y `calendar.router.js` en `/calendar`). El seed crea las categorías iniciales. El tipo de notificación `event` lleva `preview` = `{ title, group, date }`.
   - Frontend: `api/calendar.js`, `constants/calendar.js`, `utils/calendarDates.js` (`today()` con `America/Mexico_City`, `addDays`, `formatDateLabel`, `formatItemWhen`; fechas siempre como texto), página `Calendar` (`/calendario?tab=&date=`, reemplaza la página vacía; pestañas "Mi calendario" con filtros guardados en `localStorage`, leyenda y "Próximos 7 días", "Calendario institucional" y "Categorías"), y componentes `calendar/CalendarView` (FullCalendar en español, semana en lunes, mes en escritorio y lista en celular, pide solo el rango visible; el `end` de los eventos de varios días se manda un día después porque es exclusivo; eventos en bloque sólido y tareas con borde y casilla; `ref.updateItem`), `calendar/EventDetailModal` (`onUpdated` opcional), `calendar/EventFormModal` (escolar y de grupo), `calendar/TaskFormModal` (con color), `calendar/UpcomingList`, `calendar/InstitutionalCalendar`, `calendar/CategoriesTab` (paleta de categorías), `calendar/ColorPicker`, hook `useCalendarColors`, `calendar/GroupCalendar` (pestaña "Calendario" de `GroupPage`) y `calendar/UpcomingEvents` ("Próximos eventos" en el Feed). Estilos de FullCalendar en `index.css`; `MainLayout` da más ancho a `/calendario`. Notificación `event`: "{actor} programó {título} en {grupo}" → `/calendario?date=…`.
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` (con `test-helpers.js`; los siete últimos usan `socket.io-client`).
+- Marketplace (lo esencial): publicar productos con 1 a 4 imágenes, editar, marcar como vendido, borrar, explorar con búsqueda, categorías, rango de precio, orden y paginación, contactar al vendedor por el chat (aunque su cuenta sea privada) y reportar productos.
+  - Backend: dominio `marketplace` (modelos `marketplace_category`, `marketplace_post` y `marketplace_image`, `libs/marketplace.js`, service, controller y `marketplace.router.js` en `/marketplace`); columnas `conversations.marketplace_post_id` y `from_marketplace` (requirió `npm run db:reset`); `canMessage` con `viaMarketplace`; `marketplace_post` en los reportes; `deleteImagesIfUnused` revisa `marketplace_images`; el seed crea las categorías.
+  - Frontend: ver "Marketplace → Frontend".
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` (con `test-helpers.js`; de `test:notifications` a `test:calendar` usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
 Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mientras tanto se sigue con `sync()` y `npm run db:reset`.
 1. ~~Noticias~~ ✅
 2. ~~Grupos / Equipos~~ ✅
 3. ~~Calendario~~ ✅
-4. **Marketplace** (solo lo esencial) ← siguiente
+4. ~~Marketplace~~ ✅ (lo esencial). Opcional: likes ("Me interesa") y comentarios (preguntas al vendedor) ← siguiente, si da tiempo antes del 28
 5. **28 de noviembre:** migraciones y despliegue (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
 6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña, P3, solo si sobra tiempo)
 
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
-- TODOs en el código: `marketplace_images` en `media.service.js`; contactar al vendedor en `libs/chat.js`; textos de los tipos de notificación que aún no se usan en `utils/notificationText.js`; reportes de `marketplace_post` y `marketplace_comment` en `resolveReportTarget` (y en `constants/reports.js`); categorías del marketplace en el seed.
+- TODOs en el código: textos de los tipos de notificación que aún no se usan en `utils/notificationText.js` (`message`, `marketplace_like`, `marketplace_comment`); reportes de `marketplace_comment` en `resolveReportTarget` (y en `constants/reports.js`); `MARKETPLACE_LIKE` y `MARKETPLACE_COMMENT` en `libs/notificationTypes.js`.
+- Una conversación que ya tenía un producto conserva el primero aunque se contacte al mismo vendedor por otro (la barra del chat muestra el primero).
+- Las imágenes de un producto no se pueden cambiar después de publicarlo (regla acordada); para cambiarlas hay que borrarlo y publicarlo de nuevo.
+- La lista del Marketplace no se actualiza en tiempo real: un producto nuevo o vendido se ve al volver a cargar la página.
 - El índice único de `reports` impide volver a reportar lo mismo aunque el reporte anterior ya se haya resuelto (por ejemplo, a un usuario que reincide).
 - Borrar un mensaje desde un reporte no cambia `updated_at` de la conversación (la bandeja no se reordena).
 - La lista de reportes no se recarga sola con `report:new`: el botón "Actualizar" cambia a "Hay reportes nuevos · Mostrar" (solo con el filtro de pendientes y sin otros filtros).
@@ -547,15 +633,15 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - ✅ [P3] Vista mensual con FullCalendar.
 
 ## 9. Marketplace
-- [P2] Publicar productos con título, descripción, precio, categoría y hasta 4 imágenes.
-- [P2] Marcar un producto como vendido o no disponible.
-- [P2] Filtrar por categoría.
+- ✅ [P2] Publicar productos con título, descripción, precio, categoría y hasta 4 imágenes.
+- ✅ [P2] Marcar un producto como vendido o no disponible.
+- ✅ [P2] Filtrar por categoría.
 - [P3] Likes y comentarios en los productos.
-- [P3] Contactar al vendedor por el chat.
+- ✅ [P3] Contactar al vendedor por el chat.
 
 ## 10. Moderación y administración
 - ✅ [P1] Panel de administración: listar usuarios, cambiar roles y suspender o reactivar cuentas.
-- ✅ [P2] Reportar publicaciones, comentarios, mensajes o usuarios (productos: cuando exista el Marketplace).
+- ✅ [P2] Reportar publicaciones, comentarios, mensajes, usuarios o productos del Marketplace.
 - ✅ [P2] El Administrador revisa los reportes y los marca como revisados o descartados.
 
 ## 11. Requisitos no funcionales
