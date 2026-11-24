@@ -10,7 +10,8 @@ const SKELETONS = 8
 // - Primera carga: skeletons. Cambio de página o de filtros: se sigue viendo la anterior, más tenue.
 // - Vacío: emptyText (y emptyAction, opcional). Error: mensaje con "Reintentar".
 // renderActions(product) (opcional): botones debajo de cada tarjeta. onPageChange(page): cambiar de página.
-function ProductGrid({ data, loading, error, onRetry, onPageChange, renderActions, emptyText, emptyAction }) {
+// onProductChange(id, cambios) (opcional): muestra el corazón "Me interesa" y actualiza solo esa tarjeta.
+function ProductGrid({ data, loading, error, onRetry, onPageChange, renderActions, onProductChange, emptyText, emptyAction }) {
   if (error) {
     return (
       <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
@@ -54,7 +55,12 @@ function ProductGrid({ data, loading, error, onRetry, onPageChange, renderAction
       </p>
       <div className={`${GRID_CLASS} transition-opacity ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
         {data.products.map((product) => (
-          <ProductCard key={product.id} product={product} actions={renderActions?.(product)} />
+          <ProductCard
+            key={product.id}
+            product={product}
+            actions={renderActions?.(product)}
+            onChange={onProductChange && ((changes) => onProductChange(product.id, changes))}
+          />
         ))}
       </div>
       <Pagination page={data.page} totalPages={data.total_pages} onChange={onPageChange} disabled={loading} />

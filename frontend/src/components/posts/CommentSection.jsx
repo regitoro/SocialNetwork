@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Flag, SendHorizontal, Trash2 } from 'lucide-react'
-import * as postsApi from '../../api/posts.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useAutoResize } from '../../hooks/useAutoResize.js'
 import { MAX_COMMENT_CONTENT } from '../../constants/posts.js'
-import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
-import { canDeleteComment, canReport } from '../../utils/permissions.js'
+import { canReport } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
@@ -21,10 +19,30 @@ function mergeComments(current, incoming) {
   return [...byId.values()].sort((a, b) => a.id - b.id)
 }
 
-// Comentarios de un post. Se monta al abrir la sección, así que carga bajo demanda.
-// onCountChange(total) avisa el número real de comentarios que devolvió el servidor.
-// readOnly: solo se leen (sin caja para comentar), p. ej. el Administrador viendo un grupo como moderador.
-function CommentSection({ post, onCountChange, readOnly = false }) {
+// Comentarios reutilizables: los de un post (PostCard) y las preguntas de un producto (ProductDetail).
+// Se monta al abrir la sección, así que carga bajo demanda. No conoce ninguna API: la recibe.
+// - targetId: id del post o del producto.
+// - api: { list(targetId, { cursor }), add(targetId, content), remove(commentId) } (postCommentsApi en api/posts.js,
+//   productCommentsApi en api/marketplace.js).
+// - canDelete(comment): si se muestra "Eliminar" (el backend es quien valida). reportType: REPORT_TARGETS del comentario.
+// - onCountChange(total): el número real de comentarios que devolvió el servidor.
+// - readOnly: solo se leen (sin caja), p. ej. el Administrador viendo un grupo como moderador.
+// - closedMessage (opcional): en lugar de la caja se muestra este texto (ej. "Este producto ya no acepta preguntas").
+// - authorBadge(comment) (opcional): insignia junto al nombre (ej. "Vendedor").
+// - placeholder, emptyText, maxLength: textos y límite de cada uso.
+function CommentSection({
+  targetId,
+  api,
+  canDelete,
+  reportType,
+  onCountChange,
+  readOnly = false,
+  closedMessage = null,
+  authorBadge,
+  placeholder = 'Escribe un comentario...',
+  emptyText = 'Sé el primero en comentar.',
+  maxLength = MAX_COMMENT_CONTENT,
+}) {
   const { user } = useAuth()
 
   const [comments, setComments] = useState([])
@@ -58,20 +76,20 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
   // cancelled: si se cierra la sección antes de que responda, se ignora la respuesta.
   useEffect(() => {
     let cancelled = false
-    postsApi.getComments(post.id).then(
+    api.list(targetId).then(
       (data) => !cancelled && applyPage(undefined, data),
       (err) => !cancelled && applyError(err),
     )
     return () => {
       cancelled = true
     }
-  }, [post.id, applyPage, applyError])
+  }, [api, targetId, applyPage, applyError])
 
   // "Ver más comentarios" (cursor = último id) y "Reintentar"
   const load = (cursor) => {
     setLoading(true)
     setLoadError('')
-    postsApi.getComments(post.id, { cursor }).then((data) => applyPage(cursor, data), applyError)
+    api.list(targetId, { cursor }).then((data) => applyPage(cursor, data), applyError)
   }
 
   const trimmed = content.trim()
@@ -83,7 +101,7 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
     setSending(true)
     setSendError('')
     try {
-      const { comment, comments_count } = await postsApi.addComment(post.id, trimmed)
+      const { comment, comments_count } = await api.add(targetId, trimmed)
       setComments((prev) => mergeComments(prev, [comment]))
       onCountChange(comments_count)
       setContent('')
@@ -101,7 +119,7 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
 
   // Lo llama ConfirmDialog; si lanza error, el modal lo muestra
   const confirmDelete = async () => {
-    const { comments_count } = await postsApi.deleteComment(toDelete.id)
+    const { comments_count } = await api.remove(toDelete.id)
     setComments((prev) => prev.filter((comment) => comment.id !== toDelete.id))
     onCountChange(comments_count)
   }
@@ -122,12 +140,15 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
               </Link>
               <div className="min-w-0 flex-1">
                 <div className="rounded-2xl bg-white px-3 py-2 shadow-sm">
-                  <Link
-                    to={profilePath(comment.author.username)}
-                    className="text-sm font-semibold text-gray-900 hover:underline"
-                  >
-                    {comment.author.username}
-                  </Link>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <Link
+                      to={profilePath(comment.author.username)}
+                      className="text-sm font-semibold text-gray-900 hover:underline"
+                    >
+                      {comment.author.username}
+                    </Link>
+                    {authorBadge?.(comment)}
+                  </span>
                   <p className="text-sm break-words whitespace-pre-wrap text-gray-800">
                     {comment.content}
                   </p>
@@ -136,7 +157,7 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
                   <time dateTime={comment.created_at} title={formatDateTime(comment.created_at)}>
                     {timeAgo(comment.created_at)}
                   </time>
-                  {canDeleteComment(user, comment, post) && (
+                  {canDelete(comment) && (
                     <button
                       type="button"
                       onClick={() => setToDelete(comment)}
@@ -189,10 +210,14 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
       )}
 
       {!loading && !loadError && comments.length === 0 && (
-        <p className="py-1 text-sm text-gray-500">{readOnly ? 'Aún no hay comentarios.' : 'Sé el primero en comentar.'}</p>
+        <p className="py-1 text-sm text-gray-500">{readOnly || closedMessage ? 'Aún no hay comentarios.' : emptyText}</p>
       )}
 
-      {!readOnly && (
+      {!readOnly && closedMessage && (
+        <p className="mt-3 rounded-lg bg-gray-100 px-3 py-2 text-center text-sm text-gray-600">{closedMessage}</p>
+      )}
+
+      {!readOnly && !closedMessage && (
         <form onSubmit={handleSubmit} className="mt-3 flex items-start gap-2">
           <Avatar name={user.username} src={user.avatar_url} />
           <div className="min-w-0 flex-1">
@@ -207,8 +232,8 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
                 value={content}
                 onChange={(event) => setContent(event.target.value)}
                 onKeyDown={handleKeyDown}
-                maxLength={MAX_COMMENT_CONTENT}
-                placeholder="Escribe un comentario..."
+                maxLength={maxLength}
+                placeholder={placeholder}
                 className="min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-gray-400"
               />
               <button
@@ -222,7 +247,7 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
             </div>
             {content.length > 0 && (
               <p className="mt-1 px-3 text-right text-xs text-gray-400">
-                {content.length}/{MAX_COMMENT_CONTENT}
+                {content.length}/{maxLength}
               </p>
             )}
             {sendError && <p className="mt-1 px-3 text-sm text-red-600">{sendError}</p>}
@@ -240,7 +265,7 @@ function CommentSection({ post, onCountChange, readOnly = false }) {
       {/* targetId se conserva al cerrar (solo cambia open) para que el aviso de "Gracias" no pierda su contexto */}
       <ReportDialog
         open={toReport !== null}
-        targetType={REPORT_TARGETS.COMMENT}
+        targetType={reportType}
         targetId={toReport}
         onClose={() => setToReport(null)}
       />

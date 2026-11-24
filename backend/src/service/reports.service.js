@@ -36,6 +36,7 @@ const imagesLabel = (count) => `${count} ${count === 1 ? 'imagen' : 'imágenes'}
 // - group_message: user debe ser miembro activo del grupo (el Administrador ve solo el mensaje reportado).
 // - user: el perfil debe estar activo.
 // - marketplace_post: el producto debe verse (vendedor activo); snapshot con título, precio y descripción.
+// - marketplace_comment: la pregunta debe verse (autor activo y producto visible); snapshot = su texto.
 // Si no existe o no se puede ver → 404 (no se revela que existe). Si es de user → 400.
 async function resolveReportTarget(user, type, id) {
   let target;
@@ -73,7 +74,9 @@ async function resolveReportTarget(user, type, id) {
     case REPORT_TARGETS.MARKETPLACE_POST:
       target = await marketplaceService.getReportTarget(user, id);
       break;
-    // TODO: marketplace_comment cuando existan los comentarios del Marketplace
+    case REPORT_TARGETS.MARKETPLACE_COMMENT:
+      target = await marketplaceService.getCommentReportTarget(user, id);
+      break;
     default:
       throw new HttpError(400, NOT_AVAILABLE);
   }
@@ -172,7 +175,7 @@ async function createReport(user, { target_type, target_id, category, details })
 // Datos calculados en la MISMA consulta (subconsultas por fila, sin una consulta extra por reporte):
 // - same_target_count: cuántos reportes tiene el mismo contenido.
 // - target_exists: si el contenido sigue existiendo.
-// - comment_post_id: post del comentario (para su enlace).
+// - comment_post_id: post del comentario (para su enlace); comment_product_id: producto de la pregunta.
 // "Report" es el alias de la tabla reports en el SQL que genera Sequelize.
 const TARGET_EXISTS_SQL = `CASE "Report"."target_type"
   WHEN '${REPORT_TARGETS.POST}' THEN EXISTS (SELECT 1 FROM posts WHERE posts.id = "Report"."target_id")
@@ -181,6 +184,7 @@ const TARGET_EXISTS_SQL = `CASE "Report"."target_type"
   WHEN '${REPORT_TARGETS.MESSAGE}' THEN EXISTS (SELECT 1 FROM messages WHERE messages.id = "Report"."target_id")
   WHEN '${REPORT_TARGETS.GROUP_MESSAGE}' THEN EXISTS (SELECT 1 FROM group_messages AS gmsg WHERE gmsg.id = "Report"."target_id")
   WHEN '${REPORT_TARGETS.MARKETPLACE_POST}' THEN EXISTS (SELECT 1 FROM marketplace_posts AS mp WHERE mp.id = "Report"."target_id")
+  WHEN '${REPORT_TARGETS.MARKETPLACE_COMMENT}' THEN EXISTS (SELECT 1 FROM marketplace_comments AS mc WHERE mc.id = "Report"."target_id")
   ELSE false
 END`;
 
@@ -200,6 +204,12 @@ const reportAttributes = (admin) => ({
       ),
       'comment_post_id',
     ],
+    [
+      sequelize.literal(
+        `(SELECT mc.marketplace_post_id FROM marketplace_comments AS mc WHERE "Report"."target_type" = '${REPORT_TARGETS.MARKETPLACE_COMMENT}' AND mc.id = "Report"."target_id")`
+      ),
+      'comment_product_id',
+    ],
   ],
 });
 
@@ -218,6 +228,8 @@ function buildTargetLink(report) {
       return report.reportedUser ? `/u/${report.reportedUser.username}` : null;
     case REPORT_TARGETS.MARKETPLACE_POST:
       return `/marketplace/${report.target_id}`;
+    case REPORT_TARGETS.MARKETPLACE_COMMENT:
+      return `/marketplace/${report.get('comment_product_id')}`;
     default:
       return null; // mensajes (privados y de grupo): el administrador solo ve el mensaje reportado, nunca el chat
   }
@@ -291,6 +303,8 @@ async function deleteTarget(admin, report) {
         return await groupsService.deleteGroupMessage(admin, report.target_id);
       case REPORT_TARGETS.MARKETPLACE_POST:
         return await marketplaceService.deleteProduct(admin, report.target_id);
+      case REPORT_TARGETS.MARKETPLACE_COMMENT:
+        return await marketplaceService.deleteComment(admin, report.target_id);
       case REPORT_TARGETS.USER:
         throw new HttpError(400, 'A un usuario no se le puede eliminar el contenido: usa "Suspender usuario"');
       default:

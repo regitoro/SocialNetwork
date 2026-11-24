@@ -1,7 +1,7 @@
 const marketplaceService = require('../service/marketplace.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
-const { readPositiveInt, readOptionalPositiveInt } = require('../libs/validators');
-const { MIN_TITLE, MAX_TITLE, MAX_DESCRIPTION, MAX_PRICE, PRODUCT_SORTS } = require('../libs/marketplace');
+const { readPositiveInt, readOptionalPositiveInt, readPagination } = require('../libs/validators');
+const { MIN_TITLE, MAX_TITLE, MAX_DESCRIPTION, MAX_PRICE, MAX_COMMENT, PRODUCT_SORTS } = require('../libs/marketplace');
 
 // --- Validaciones (lanzan 400 con un mensaje claro) ---
 // POST /marketplace llega como multipart/form-data: todos los campos vienen como TEXTO ('150.50', 'true').
@@ -47,6 +47,14 @@ function readFlag(value, label) {
   throw new HttpError(400, `${label} debe ser true o false`);
 }
 
+// Pregunta al vendedor: con trim, de 1 a MAX_COMMENT caracteres
+function readComment(value) {
+  const content = typeof value === 'string' ? value.trim() : '';
+  if (!content) throw new HttpError(400, 'El comentario no puede estar vacío');
+  if (content.length > MAX_COMMENT) throw new HttpError(400, `El comentario debe tener máximo ${MAX_COMMENT} caracteres`);
+  return content;
+}
+
 const readCategoryId = (value) => readPositiveInt(value, 'La categoría');
 const readId = (req) => readPositiveInt(req.params.id, 'El id');
 
@@ -57,13 +65,14 @@ const listCategories = asyncHandler(async (req, res) => {
   res.json({ categories: await marketplaceService.listCategories() });
 });
 
-// GET /marketplace?q=&category_id=&min_price=&max_price=&sort=&include_sold=&seller=me&page=&limit=
+// GET /marketplace?q=&category_id=&min_price=&max_price=&sort=&include_sold=&seller=me&liked=me&page=&limit=
 // → { products, total, page, total_pages }
 const listProducts = asyncHandler(async (req, res) => {
   const { query } = req;
   const sort = query.sort || PRODUCT_SORTS.RECENT;
   if (!Object.values(PRODUCT_SORTS).includes(sort)) throw new HttpError(400, 'El orden no es válido');
   if (query.seller !== undefined && query.seller !== 'me') throw new HttpError(400, 'seller solo acepta "me"');
+  if (query.liked !== undefined && query.liked !== 'me') throw new HttpError(400, 'liked solo acepta "me"');
   const minPrice = readOptionalPrice(query.min_price, 'El precio mínimo');
   const maxPrice = readOptionalPrice(query.max_price, 'El precio máximo');
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
@@ -80,6 +89,7 @@ const listProducts = asyncHandler(async (req, res) => {
       sort,
       includeSold: readFlag(query.include_sold, 'include_sold'),
       sellerMe: query.seller === 'me',
+      likedMe: query.liked === 'me',
       page: readOptionalPositiveInt(query.page, 'La página') ?? 1,
       limit: readOptionalPositiveInt(query.limit, 'El límite'),
     })
@@ -134,6 +144,30 @@ const contactSeller = asyncHandler(async (req, res) => {
   res.json(await marketplaceService.contactSeller(req.user, readId(req)));
 });
 
+// --- "Me interesa" y preguntas al vendedor ---
+
+// POST /marketplace/:id/like → { liked, likes_count } (da o quita el "Me interesa")
+const toggleLike = asyncHandler(async (req, res) => {
+  res.json(await marketplaceService.toggleLike(req.user, readId(req)));
+});
+
+// GET /marketplace/:id/comments?cursor=&limit= → { comments, nextCursor } (del más antiguo al más nuevo)
+const getComments = asyncHandler(async (req, res) => {
+  res.json(await marketplaceService.getComments(req.user, readId(req), readPagination(req.query)));
+});
+
+// POST /marketplace/:id/comments { content } → 201 { comment, comments_count }
+const addComment = asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  res.status(201).json(await marketplaceService.addComment(req.user, readId(req), readComment(body.content)));
+});
+
+// DELETE /marketplace/comments/:commentId → { comments_count }
+const deleteComment = asyncHandler(async (req, res) => {
+  const commentId = readPositiveInt(req.params.commentId, 'El id del comentario');
+  res.json(await marketplaceService.deleteComment(req.user, commentId));
+});
+
 module.exports = {
   listCategories,
   listProducts,
@@ -142,4 +176,8 @@ module.exports = {
   updateProduct,
   deleteProduct,
   contactSeller,
+  toggleLike,
+  getComments,
+  addComment,
+  deleteComment,
 };

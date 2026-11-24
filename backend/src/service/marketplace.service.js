@@ -1,9 +1,19 @@
 const { Op } = require('sequelize');
 const sequelize = require('../libs/sequelize');
-const { MarketplacePost, MarketplaceCategory, MarketplaceImage, Image, User } = require('../models');
+const {
+  MarketplacePost,
+  MarketplaceCategory,
+  MarketplaceImage,
+  MarketplaceLike,
+  MarketplaceComment,
+  Image,
+  User,
+} = require('../models');
 const { HttpError } = require('../libs/errors');
 const { ROLES } = require('../libs/roles');
 const { getImageUrl } = require('../libs/storage');
+const { createEngagement } = require('../libs/engagement');
+const { NOTIFICATION_TYPES, MARKETPLACE_NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const {
   MIN_IMAGES,
   MAX_IMAGES,
@@ -16,13 +26,18 @@ const {
 const mediaService = require('./media.service');
 const usersService = require('./users.service');
 const chatService = require('./chat.service');
+const notificationsService = require('./notifications.service');
 
 // Marketplace: productos (y servicios) que publica cualquier rol, con de 1 a 4 imágenes.
 // - Ver: todos los usuarios con sesión; los productos de vendedores suspendidos no los ve nadie (quedan en la BD).
 // - Editar: solo el vendedor. Borrar: el vendedor o un Administrador. Reglas SOLO en assertCanManageProduct.
 // - Contactar al vendedor: reutiliza el chat (getOrCreateConversation con marketplacePostId).
+// - "Me interesa" (likes) y preguntas al vendedor (comentarios): la lógica es la de los posts (libs/engagement.js);
+//   aquí solo van las reglas del Marketplace (el vendedor no se da like; solo se pregunta si está disponible).
 
 const PRODUCT_ACTIONS = Object.freeze({ EDIT: 'edit', DELETE: 'delete' });
+const DEFAULT_COMMENTS_PAGE_SIZE = 10;
+const MAX_COMMENTS_PAGE_SIZE = 30;
 
 // --- Permisos (las reglas viven solo aquí) ---
 
@@ -53,6 +68,16 @@ const sellerInclude = ({ visibleOnly = true } = {}) => ({
   include: usersService.userIncludes(),
 });
 const categoryInclude = () => ({ model: MarketplaceCategory, as: 'category', attributes: ['id', 'name'] });
+// Autor de una pregunta (con rol y avatar; is_active: los de cuentas suspendidas no se ven)
+const commentAuthorInclude = () => ({
+  model: User,
+  as: 'author',
+  attributes: ['id', 'username', 'is_active'],
+  include: usersService.userIncludes(),
+});
+
+// likes_count, comments_count y liked_by_me en la MISMA consulta (subconsultas de libs/engagement.js)
+const productAttributes = (userId) => ({ include: engagement.countAttributes(userId) });
 
 const ORDERS = {
   [PRODUCT_SORTS.RECENT]: [['createdAt', 'DESC'], ['id', 'DESC']],
@@ -80,6 +105,7 @@ async function loadImagesByProduct(productIds) {
 // --- Formato de respuesta (único) ---
 
 // images: [{ id, url }] ya cargadas con loadImagesByProduct. price como NÚMERO (Sequelize lo da como texto).
+// Los conteos requieren productAttributes en la consulta.
 function formatProduct(p, images = []) {
   const price = toPrice(p.price);
   return {
@@ -92,8 +118,22 @@ function formatProduct(p, images = []) {
     category: p.category ? { id: p.category.id, name: p.category.name } : null,
     images,
     seller: usersService.formatUserSummary(p.seller),
+    likes_count: p.get('likes_count'),
+    comments_count: p.get('comments_count'),
+    liked_by_me: p.get('liked_by_me'),
     is_edited: p.updatedAt.getTime() !== p.createdAt.getTime(),
     created_at: p.createdAt,
+  };
+}
+
+// Una pregunta al vendedor (requiere commentAuthorInclude). Misma forma que los comentarios de los posts.
+function formatComment(c) {
+  return {
+    id: c.id,
+    marketplace_post_id: c.marketplace_post_id,
+    content: c.content,
+    author: usersService.formatUserSummary(c.author),
+    created_at: c.createdAt,
   };
 }
 
@@ -105,34 +145,43 @@ async function listCategories() {
   return rows.map((c) => ({ id: c.id, name: c.name }));
 }
 
-// Producto (modelo, con vendedor y categoría) que user puede ver, o 404
-async function getViewableProduct(user, id, { transaction } = {}) {
-  const product = await MarketplacePost.findByPk(id, { include: [sellerInclude(), categoryInclude()], transaction });
+// Producto (modelo, con vendedor y categoría) que user puede ver, o 404. withCounts: con los conteos para
+// formatProduct (para revisar permisos no hacen falta).
+async function getViewableProduct(user, id, { withCounts = false } = {}) {
+  const product = await MarketplacePost.findByPk(id, {
+    attributes: withCounts ? productAttributes(user.id) : undefined,
+    include: [sellerInclude(), categoryInclude()],
+  });
   if (!product) throw new HttpError(404, 'Producto no encontrado');
   return product;
 }
 
-async function formatOne(product) {
+// GET /marketplace/:id (con conteos e imágenes)
+async function getProduct(user, id) {
+  const product = await getViewableProduct(user, id, { withCounts: true });
   const images = await loadImagesByProduct([product.id]);
   return formatProduct(product, images.get(product.id));
 }
 
-// GET /marketplace/:id
-async function getProduct(user, id) {
-  return formatOne(await getViewableProduct(user, id));
-}
-
 // GET /marketplace: filtros ya validados por el controller. Paginación por PÁGINA.
 // - Por defecto solo los disponibles; includeSold también los vendidos.
-// - sellerMe: los de user, incluidos los vendidos.
+// - sellerMe: los de user, incluidos los vendidos. likedMe: los que user guardó ("Me interesa"), incluidos los
+//   vendidos (el frontend los marca).
+// likes_count, comments_count y liked_by_me van en la misma consulta de la página.
 // - q: busca en título y descripción (ILIKE, con los comodines escapados).
 // Tres consultas: COUNT, la página (vendedor y categoría por join, 1 a 1) y las imágenes de la página.
 // → { products, total, page, total_pages }
-async function listProducts(user, { q, categoryId, minPrice, maxPrice, sort = PRODUCT_SORTS.RECENT, includeSold = false, sellerMe = false, page = 1, limit } = {}) {
+async function listProducts(user, { q, categoryId, minPrice, maxPrice, sort = PRODUCT_SORTS.RECENT, includeSold = false, sellerMe = false, likedMe = false, page = 1, limit } = {}) {
   const size = Math.min(limit || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
   const where = {};
   if (sellerMe) where.user_id = user.id;
-  else if (!includeSold) where.is_available = true;
+  else if (likedMe) {
+    where[Op.and] = [
+      sequelize.literal(
+        `EXISTS (SELECT 1 FROM marketplace_likes AS ml WHERE ml.marketplace_post_id = "MarketplacePost"."id" AND ml.user_id = ${sequelize.escape(user.id)})`
+      ),
+    ];
+  } else if (!includeSold) where.is_available = true;
   if (categoryId) where.category_id = categoryId;
   if (minPrice !== undefined || maxPrice !== undefined) {
     where.price = {
@@ -149,6 +198,7 @@ async function listProducts(user, { q, categoryId, minPrice, maxPrice, sort = PR
     MarketplacePost.count({ where, include: [{ ...sellerInclude(), include: [], attributes: [] }] }),
     MarketplacePost.findAll({
       where,
+      attributes: productAttributes(user.id),
       include: [sellerInclude(), categoryInclude()],
       order: ORDERS[sort],
       limit: size,
@@ -224,7 +274,15 @@ async function deleteProduct(user, id) {
   const imageIds = (
     await MarketplaceImage.findAll({ where: { marketplace_post_id: product.id }, attributes: ['image_id'] })
   ).map((row) => row.image_id);
-  await product.destroy(); // marketplace_images en cascada; conversations.marketplace_post_id → null
+  await sequelize.transaction(async (transaction) => {
+    // marketplace_images, likes y preguntas en cascada; conversations.marketplace_post_id → null
+    await product.destroy({ transaction });
+    // reference_id no es FK (no hay cascada): se quitan a mano los avisos que apuntaban a este producto
+    await notificationsService.removeNotificationsByReference(
+      { types: MARKETPLACE_NOTIFICATION_TYPES, referenceId: product.id },
+      { transaction }
+    );
+  });
 
   // Ya se borró: si limpiar las imágenes falla, se registra pero la respuesta sigue siendo éxito
   try {
@@ -248,6 +306,65 @@ async function contactSeller(user, id) {
   return { conversation_id: conversation.id };
 }
 
+// --- "Me interesa" y preguntas al vendedor (lógica compartida con los posts en libs/engagement.js) ---
+
+// Pregunta que user puede ver: su autor está activo y su producto se ve (vendedor activo). Si no, 404.
+async function getViewableComment(user, commentId) {
+  const comment = await MarketplaceComment.findByPk(commentId, {
+    include: [
+      { model: MarketplacePost, as: 'product', attributes: ['id', 'user_id'], include: [{ ...sellerInclude(), include: [] }] },
+      { model: User, as: 'author', attributes: ['id', 'is_active'] },
+    ],
+  });
+  if (!comment || !comment.author.is_active || !comment.product) throw new HttpError(404, 'Comentario no encontrado');
+  return comment;
+}
+
+// Un Administrador borra cualquier pregunta (aunque ya no la vea, ej. una reportada); los demás, solo las que ven
+async function findCommentToDelete(user, commentId) {
+  if (user.role !== ROLES.ADMINISTRADOR) return getViewableComment(user, commentId);
+  const comment = await MarketplaceComment.findByPk(commentId, {
+    include: [{ model: MarketplacePost, as: 'product', attributes: ['id', 'user_id'] }],
+  });
+  if (!comment) throw new HttpError(404, 'Comentario no encontrado');
+  return comment;
+}
+
+const engagement = createEngagement({
+  Like: MarketplaceLike,
+  Comment: MarketplaceComment,
+  foreignKey: 'marketplace_post_id',
+  likesTable: 'marketplace_likes',
+  commentsTable: 'marketplace_comments',
+  modelAlias: 'MarketplacePost',
+  types: { like: NOTIFICATION_TYPES.MARKETPLACE_LIKE, comment: NOTIFICATION_TYPES.MARKETPLACE_COMMENT },
+  notifications: notificationsService,
+  authorInclude: commentAuthorInclude,
+  formatComment,
+  getTarget: getViewableProduct,
+  ownerIdOf: (product) => product.user_id,
+  // "Me interesa": cualquiera que lo vea, menos el vendedor (aunque esté vendido: sirve para guardarlo)
+  assertCanLike: (user, product) => {
+    if (product.user_id === user.id) throw new HttpError(400, 'No puedes guardar tu propio producto');
+  },
+  // Preguntar: solo mientras está disponible (las anteriores se siguen viendo)
+  assertCanComment: (user, product) => {
+    if (!product.is_available) throw new HttpError(400, 'Este producto ya no está disponible');
+  },
+  findCommentToDelete,
+  commentOwnerIdOf: (comment) => comment.product.user_id,
+  pageSize: (limit) => Math.min(limit || DEFAULT_COMMENTS_PAGE_SIZE, MAX_COMMENTS_PAGE_SIZE),
+});
+
+// → { liked, likes_count }
+const toggleLike = (user, id) => engagement.toggleLike(user, id);
+// Del más antiguo al más nuevo → { comments, nextCursor }
+const getComments = (user, id, pagination) => engagement.getComments(user, id, pagination);
+// content ya validado (1 a MAX_COMMENT) → { comment, comments_count }
+const addComment = (user, id, content) => engagement.addComment(user, id, content);
+// Su autor, el vendedor o un Administrador → { comments_count }
+const deleteComment = (user, commentId) => engagement.deleteComment(user, commentId);
+
 // --- Reportes ---
 
 // Para reports.service: el producto que user puede ver → { reportedUserId, snapshot } (título, precio,
@@ -266,6 +383,12 @@ async function getReportTarget(user, id) {
   return { reportedUserId: product.user_id, snapshot };
 }
 
+// Para reports.service: la pregunta que user puede ver → { reportedUserId, snapshot }
+async function getCommentReportTarget(user, commentId) {
+  const comment = await getViewableComment(user, commentId);
+  return { reportedUserId: comment.user_id, snapshot: comment.content };
+}
+
 module.exports = {
   PRODUCT_ACTIONS,
   assertCanManageProduct,
@@ -278,5 +401,10 @@ module.exports = {
   updateProduct,
   deleteProduct,
   contactSeller,
+  toggleLike,
+  getComments,
+  addComment,
+  deleteComment,
   getReportTarget,
+  getCommentReportTarget,
 };

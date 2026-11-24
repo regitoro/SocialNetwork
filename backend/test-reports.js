@@ -126,12 +126,8 @@ async function tests() {
   check('a ti mismo → 400', self.status === 400, self.data?.message);
   const dup = await report(beto, REPORT_TARGETS.POST, postId);
   check('reporte duplicado → 409', dup.status === 409 && dup.data.message === 'Ya reportaste este contenido', dup.data?.message);
-  // Los productos ya se reportan (test-marketplace.js); los comentarios del Marketplace todavía no
-  const market = await report(beto, REPORT_TARGETS.MARKETPLACE_COMMENT, 1);
-  check(
-    'tipo marketplace_comment → 400 "aún no disponible"',
-    market.status === 400 && market.data.message === 'Este tipo de reporte aún no está disponible'
-  );
+  // Productos y preguntas del Marketplace: se prueban a fondo en test-marketplace.js
+  check('pregunta del Marketplace que no existe → 404', (await report(beto, REPORT_TARGETS.MARKETPLACE_COMMENT, 999999999)).status === 404);
   check('tipo inventado → 400', (await report(beto, 'pizza', 1)).status === 400);
   check('categoría inválida → 400', (await call('POST', '/reports', beto.token, { target_type: 'post', target_id: postId, category: 'feo' })).status === 400);
   check('details de más de 500 → 400', (await report(carla, REPORT_TARGETS.POST, postId, 'spam', 'x'.repeat(501))).status === 400);

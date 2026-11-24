@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BadgeCheck, Flag, Heart, MessageCircle, Pencil, Trash2, UsersRound } from 'lucide-react'
+import { postCommentsApi } from '../../api/posts.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { groupPath } from '../../constants/groups.js'
 import { getLevelDisplay } from '../../constants/levels.js'
 import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
-import { canDeletePost, canEditPost, canReport } from '../../utils/permissions.js'
+import { canDeleteComment, canDeletePost, canEditPost, canReport } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
@@ -183,7 +184,16 @@ function PostCard({
         {likeError && <p className="ml-2 text-xs text-red-600">{likeError}</p>}
       </footer>
 
-      {showComments && <CommentSection post={post} onCountChange={handleCommentsCount} readOnly={readOnly} />}
+      {showComments && (
+        <CommentSection
+          targetId={post.id}
+          api={postCommentsApi}
+          canDelete={(comment) => canDeleteComment(user, comment, post)}
+          reportType={REPORT_TARGETS.COMMENT}
+          onCountChange={handleCommentsCount}
+          readOnly={readOnly}
+        />
+      )}
 
       <ConfirmDialog
         open={confirmingDelete}

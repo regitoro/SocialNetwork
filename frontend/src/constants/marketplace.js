@@ -11,6 +11,7 @@ export const MAX_PRODUCT_DESCRIPTION = 2000
 export const MIN_PRODUCT_IMAGES = 1
 export const MAX_PRODUCT_IMAGES = 4
 export const MAX_PRICE = 999999.99
+export const MAX_PRODUCT_COMMENT = 500 // preguntas al vendedor
 export const PRODUCTS_PAGE_SIZE = 12
 
 // Orden de la lista (GET /marketplace?sort=)

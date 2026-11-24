@@ -1,17 +1,29 @@
 import { Link } from 'react-router-dom'
 import { ImageOff } from 'lucide-react'
 import { productPath } from '../../constants/marketplace.js'
+import { useAuth } from '../../context/AuthContext.jsx'
 import { formatPrice } from '../../utils/formatPrice.js'
 import { timeAgo } from '../../utils/timeAgo.js'
+import InterestButton from './InterestButton.jsx'
 
 // Tarjeta de un producto en la cuadrícula: primera imagen (cuadrada), precio destacado, título en máximo 2 líneas,
 // categoría y hace cuánto se publicó. Los vendidos llevan la etiqueta "Vendido" sobre la imagen.
 // actions (opcional): botones debajo de la tarjeta, fuera del enlace (ej. "Marcar como vendido" en Mis publicaciones).
-function ProductCard({ product, actions }) {
+// onChange(cambios) (opcional): con él aparece el corazón "Me interesa" en la esquina de la imagen (nunca en tus
+// propios productos); recibe { liked_by_me, likes_count } para actualizar solo esta tarjeta.
+function ProductCard({ product, actions, onChange }) {
+  const { user } = useAuth()
   const cover = product.images[0]
+  const showInterest = Boolean(onChange) && product.seller.id !== user.id
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+    <article className="relative flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+      {/* Fuera del enlace: tocar el corazón no abre el producto */}
+      {showInterest && (
+        <div className="absolute top-2 right-2 z-10">
+          <InterestButton product={product} onChange={onChange} />
+        </div>
+      )}
       <Link to={productPath(product.id)} className="group flex flex-1 flex-col">
         <div className="relative aspect-square bg-gray-100">
           {cover ? (

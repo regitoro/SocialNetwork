@@ -1,11 +1,12 @@
 // Prueba de extremo a extremo del Marketplace: API /api/marketplace (publicar con imágenes, validaciones,
-// filtros, orden y paginación, editar, vendido, borrar), contactar al vendedor por el chat, reportes y vendedores
-// suspendidos.
+// filtros, orden y paginación, editar, vendido, borrar), contactar al vendedor por el chat, "Me interesa" y
+// preguntas al vendedor (con sus notificaciones), reportes y vendedores suspendidos.
 // Requisitos: el backend corriendo (npm run dev) y el seed aplicado (npm run seed).
 // Uso: npm run test:marketplace
 // Crea usuarios temporales y al final los borra (sus productos y conversaciones se borran en cascada).
 const { ROLES } = require('./src/libs/roles');
 const { REPORT_TARGETS, REPORT_ACTIONS } = require('./src/libs/reports');
+const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
 const { DEFAULT_MARKETPLACE_CATEGORIES } = require('./src/libs/marketplace');
 const { call, check, show, createUser, loginAdmin, multipartForm, makeImage, fileExists, suffix, run } = require('./test-helpers');
 
@@ -164,12 +165,103 @@ async function main() {
   check('un Administrador borra un producto ajeno → 204', (await call('DELETE', `/marketplace/${p4.id}`, admin.token)).status === 204);
   check('y se borraron sus archivos', !fileExists(p4.images[0].url));
 
+  await engagementTests({ seller, buyer, other, admin, byName });
+
   // --- Vendedor suspendido ---
   check('antes de suspenderlo, su producto se ve', (await call('GET', `/marketplace/${p5.id}`, buyer.token)).status === 200);
   await call('PATCH', `/admin/users/${seller2.user.id}/status`, admin.token, { is_active: false });
   check('los productos de un suspendido no aparecen en la lista', !ids(await list(buyer, { include_sold: 'true' })).includes(p5.id));
   check('ni en el detalle → 404', (await call('GET', `/marketplace/${p5.id}`, buyer.token)).status === 404);
   check('ni se puede contactar → 404', (await call('POST', `/marketplace/${p5.id}/contact`, buyer.token)).status === 404);
+}
+
+// "Me interesa" (likes) y preguntas al vendedor (comentarios), con sus notificaciones, conteos y reportes
+async function engagementTests({ seller, buyer, other, admin, byName }) {
+  const title = `Lámpara de escritorio ${TOKEN}`;
+  const product = (await publish(seller, { title, price: '300', category_id: byName('Otros') })).data.product;
+  check('un producto nuevo empieza con 0 likes y 0 preguntas', product.likes_count === 0 && product.comments_count === 0 && product.liked_by_me === false);
+  const like = (user) => call('POST', `/marketplace/${product.id}/like`, user.token);
+  const comment = (user, content) => call('POST', `/marketplace/${product.id}/comments`, user.token, { content });
+  const comments = async (user) => (await call('GET', `/marketplace/${product.id}/comments`, user.token)).data?.comments ?? [];
+  const sellerNotifications = async (type) =>
+    (await call('GET', '/notifications?limit=30', seller.token)).data.notifications.filter((n) => n.type === type && n.reference_id === product.id);
+
+  // --- Me interesa ---
+  const first = await like(buyer);
+  check('dar "Me interesa" → { liked: true, likes_count: 1 }', first.data?.liked === true && first.data.likes_count === 1, JSON.stringify(first.data));
+  check('quitarlo → { liked: false, likes_count: 0 }', (await like(buyer)).data?.liked === false);
+  const again = await like(buyer);
+  check('darlo otra vez → liked', again.data?.liked === true && again.data.likes_count === 1);
+  const likeNotifications = await sellerNotifications(NOTIFICATION_TYPES.MARKETPLACE_LIKE);
+  check('like, quitar y like de nuevo → UNA sola notificación al vendedor', likeNotifications.length === 1, `hay ${likeNotifications.length}`);
+  check('la notificación trae el título del producto como preview', likeNotifications[0]?.preview === title, likeNotifications[0]?.preview);
+  check('el vendedor no puede darse "Me interesa" → 400', (await like(seller)).status === 400);
+  check('"Me interesa" de un producto que no existe → 404', (await call('POST', '/marketplace/999999999/like', buyer.token)).status === 404);
+  await like(other);
+
+  // --- Preguntas ---
+  const c1 = await comment(buyer, '  ¿Todavía funciona bien?  ');
+  check('preguntar → 201 con trim y comments_count', c1.status === 201 && c1.data.comment.content === '¿Todavía funciona bien?' && c1.data.comments_count === 1);
+  check('la pregunta trae su autor', c1.data.comment.author?.id === buyer.user.id);
+  const c2 = await comment(seller, 'Sí, como nueva');
+  const c3 = await comment(other, '¿Aceptas cambio?');
+  const c4 = await comment(buyer, '¿Dónde la entregas?');
+  check('el vendedor también responde → comments_count 4', c4.data?.comments_count === 4 && c2.status === 201 && c3.status === 201);
+  check('pregunta vacía → 400', (await comment(buyer, '   ')).status === 400);
+  check('pregunta de más de 500 caracteres → 400', (await comment(buyer, 'x'.repeat(501))).status === 400);
+  const commentNotifications = await sellerNotifications(NOTIFICATION_TYPES.MARKETPLACE_COMMENT);
+  check('el vendedor recibe marketplace_comment por las preguntas ajenas (no por las suyas)', commentNotifications.length === 3, `hay ${commentNotifications.length}`);
+  const listed = await comments(buyer);
+  check('GET comments: del más antiguo al más nuevo', JSON.stringify(listed.map((c) => c.id)) === JSON.stringify([c1, c2, c3, c4].map((r) => r.data.comment.id)));
+
+  // --- Conteos en el listado y en el detalle ---
+  const inList = (await call('GET', `/marketplace?${new URLSearchParams({ q: title })}`, buyer.token)).data.products[0];
+  check('el listado trae likes_count, comments_count y liked_by_me', inList?.likes_count === 2 && inList.comments_count === 4 && inList.liked_by_me === true, JSON.stringify(inList && { l: inList.likes_count, c: inList.comments_count, m: inList.liked_by_me }));
+  const forSeller = (await call('GET', `/marketplace/${product.id}`, seller.token)).data.product;
+  check('el detalle trae los conteos (liked_by_me false para el vendedor)', forSeller.likes_count === 2 && forSeller.comments_count === 4 && forSeller.liked_by_me === false);
+
+  // --- Borrar preguntas: el autor, el vendedor o un Administrador ---
+  const idOf = (response) => response.data.comment.id;
+  check('otro usuario borra una pregunta ajena → 403', (await call('DELETE', `/marketplace/comments/${idOf(c1)}`, other.token)).status === 403);
+  const byAuthor = await call('DELETE', `/marketplace/comments/${idOf(c4)}`, buyer.token);
+  check('su autor la borra → 200 { comments_count: 3 }', byAuthor.status === 200 && byAuthor.data.comments_count === 3);
+  check('el vendedor borra una pregunta ajena → 200', (await call('DELETE', `/marketplace/comments/${idOf(c3)}`, seller.token)).data?.comments_count === 2);
+  check('un Administrador borra cualquiera → 200', (await call('DELETE', `/marketplace/comments/${idOf(c2)}`, admin.token)).data?.comments_count === 1);
+
+  // --- Guardados (liked=me) ---
+  let saved = await call('GET', '/marketplace?liked=me', buyer.token);
+  check('liked=me devuelve los guardados', JSON.stringify(ids(saved)) === JSON.stringify([product.id]));
+  check('liked inválido → 400', (await call('GET', '/marketplace?liked=todos', buyer.token)).status === 400);
+
+  // --- Vendido: ya no se pregunta, pero lo anterior se sigue viendo ---
+  await call('PATCH', `/marketplace/${product.id}`, seller.token, { is_available: false });
+  const closed = await comment(buyer, '¿Me la apartas?');
+  check('preguntar en un producto vendido → 400', closed.status === 400 && closed.data.message === 'Este producto ya no está disponible', closed.data?.message);
+  check('las preguntas anteriores se siguen viendo', (await comments(buyer)).length === 1);
+  saved = await call('GET', '/marketplace?liked=me', buyer.token);
+  check('liked=me incluye los vendidos (marcados como tal)', saved.data.products[0]?.id === product.id && saved.data.products[0].is_available === false);
+  check('a un vendido se le puede seguir quitando o dando "Me interesa"', (await like(buyer)).status === 200 && (await like(buyer)).data?.liked === true);
+
+  // --- Reportar una pregunta ---
+  const report = await call('POST', '/reports', other.token, { target_type: REPORT_TARGETS.MARKETPLACE_COMMENT, target_id: idOf(c1), category: 'spam' });
+  check('reportar una pregunta del Marketplace → 201', report.status === 201, report.data?.message);
+  check('reportar tu propia pregunta → 400', (await call('POST', '/reports', buyer.token, { target_type: REPORT_TARGETS.MARKETPLACE_COMMENT, target_id: idOf(c1), category: 'spam' })).status === 400);
+  const pending = (await call('GET', '/admin/reports?type=marketplace_comment', admin.token)).data.reports.find((r) => r.id === report.data.report.id);
+  check('el reporte lleva a /marketplace/:id y guarda el texto', pending?.target_link === `/marketplace/${product.id}` && pending.target_snapshot === '¿Todavía funciona bien?');
+  const resolved = await call('PATCH', `/admin/reports/${report.data.report.id}`, admin.token, { action: REPORT_ACTIONS.DELETE_CONTENT });
+  check('delete_content borra la pregunta', resolved.status === 200 && (await comments(buyer)).length === 0);
+
+  // --- Likes y preguntas de una cuenta suspendida no se ven ---
+  await call('PATCH', `/marketplace/${product.id}`, seller.token, { is_available: true });
+  await comment(other, 'Pregunta de una cuenta que se va a suspender');
+  await call('PATCH', `/admin/users/${other.user.id}/status`, admin.token, { is_active: false });
+  const afterSuspension = (await call('GET', `/marketplace/${product.id}`, buyer.token)).data.product;
+  check('no se cuentan sus likes ni sus preguntas', afterSuspension.likes_count === 1 && afterSuspension.comments_count === 0, JSON.stringify({ l: afterSuspension.likes_count, c: afterSuspension.comments_count }));
+  check('ni aparecen sus preguntas', (await comments(buyer)).length === 0);
+
+  // Borrar el producto borra sus notificaciones (reference_id no es FK)
+  await call('DELETE', `/marketplace/${product.id}`, seller.token);
+  check('borrar el producto borra sus notificaciones', (await sellerNotifications(NOTIFICATION_TYPES.MARKETPLACE_LIKE)).length === 0 && (await sellerNotifications(NOTIFICATION_TYPES.MARKETPLACE_COMMENT)).length === 0);
 }
 
 run(main);

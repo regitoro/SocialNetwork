@@ -9,6 +9,7 @@ const MAX_CATEGORY_NAME = 100;
 const MIN_IMAGES = 1;
 const MAX_IMAGES = 4;
 const MAX_PRICE = 999999.99; // cabe en decimal(10,2); 0 = gratis
+const MAX_COMMENT = 500; // preguntas al vendedor (marketplace_comments.content)
 const DEFAULT_PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 48;
 
@@ -50,6 +51,7 @@ module.exports = {
   MIN_IMAGES,
   MAX_IMAGES,
   MAX_PRICE,
+  MAX_COMMENT,
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
   PRODUCT_SORTS,

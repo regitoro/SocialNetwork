@@ -9,8 +9,8 @@ const NOTIFICATION_TYPES = Object.freeze({
   FRIEND_ACCEPTED: 'friend_accepted', // reference_id = id del usuario que aceptó
   MESSAGE: 'message', // TODO: chat
   GROUP_INVITE: 'group_invite', // reference_id = id del grupo (un admin te agregó directamente)
-  MARKETPLACE_LIKE: 'marketplace_like', // TODO: marketplace
-  MARKETPLACE_COMMENT: 'marketplace_comment', // TODO: marketplace
+  MARKETPLACE_LIKE: 'marketplace_like', // reference_id = id del producto (al vendedor: "le interesa tu producto")
+  MARKETPLACE_COMMENT: 'marketplace_comment', // reference_id = id del producto (al vendedor: una pregunta)
   EVENT: 'event', // reference_id = id del evento de grupo (a los miembros del grupo al crearlo)
   NOTICE: 'notice', // reference_id = id de la noticia (solo las de prioridad alta, a todos los activos)
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (a sus admins; actor = quien pide entrar)
@@ -24,6 +24,12 @@ const GROUP_NOTIFICATION_TYPES = Object.freeze([
   NOTIFICATION_TYPES.GROUP_JOIN_ACCEPTED,
 ]);
 
+// Tipos cuyo reference_id es el id de un producto del Marketplace (su preview es el título del producto)
+const MARKETPLACE_NOTIFICATION_TYPES = Object.freeze([
+  NOTIFICATION_TYPES.MARKETPLACE_LIKE,
+  NOTIFICATION_TYPES.MARKETPLACE_COMMENT,
+]);
+
 // Eventos de Socket.IO que el servidor emite al usuario (sala user:<id>)
 const NOTIFICATION_EVENTS = Object.freeze({
   // unread_count: null cuando es un aviso masivo (notifyMany): el frontend suma 1
@@ -33,4 +39,4 @@ const NOTIFICATION_EVENTS = Object.freeze({
   COUNT: 'notification:count', // { unread_count }  (al marcar como leídas, para las otras pestañas)
 });
 
-module.exports = { NOTIFICATION_TYPES, GROUP_NOTIFICATION_TYPES, NOTIFICATION_EVENTS };
+module.exports = { NOTIFICATION_TYPES, GROUP_NOTIFICATION_TYPES, MARKETPLACE_NOTIFICATION_TYPES, NOTIFICATION_EVENTS };

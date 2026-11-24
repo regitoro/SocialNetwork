@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Compass, Plus, RotateCcw, Search, SlidersHorizontal, Store } from 'lucide-react'
+import { CheckCircle2, Compass, Heart, Plus, RotateCcw, Search, SlidersHorizontal, Store } from 'lucide-react'
 import * as marketplaceApi from '../api/marketplace.js'
 import { getErrorMessage } from '../api/axios.js'
 import { PRODUCT_SORTS, PRODUCTS_PAGE_SIZE, MAX_PRODUCT_TITLE, productPath } from '../constants/marketplace.js'
@@ -14,11 +14,17 @@ import ProductFilters from '../components/marketplace/ProductFilters.jsx'
 import ProductFormModal from '../components/marketplace/ProductFormModal.jsx'
 import ProductGrid from '../components/marketplace/ProductGrid.jsx'
 
-const TAB_IDS = Object.freeze({ EXPLORE: 'explorar', MINE: 'mias' })
+const TAB_IDS = Object.freeze({ EXPLORE: 'explorar', SAVED: 'guardados', MINE: 'mias' })
 const TABS = [
   { id: TAB_IDS.EXPLORE, label: 'Explorar', icon: Compass },
+  { id: TAB_IDS.SAVED, label: 'Guardados', icon: Heart },
   { id: TAB_IDS.MINE, label: 'Mis publicaciones', icon: Store },
 ]
+
+// Cambia UN producto de la página ya cargada (ej. el corazón) sin volver a pedirla.
+// updateData: la de usePageQuery → onProductChange(id, cambios) para ProductGrid.
+const patchProduct = (updateData) => (id, changes) =>
+  updateData((data) => ({ ...data, products: data.products.map((p) => (p.id === id ? { ...p, ...changes } : p)) }))
 
 // Nombres de los parámetros de la URL (en español, como el resto de las rutas)
 const PARAMS = Object.freeze({
@@ -86,8 +92,10 @@ function useUrlFilters() {
   return { searchParams, setSearchParams, filters, update }
 }
 
-// Página /marketplace (?tab=mias para "Mis publicaciones"; los filtros y la página también van en la URL).
-// - Explorar: cuadrícula con búsqueda, categorías, rango de precio, orden y "Mostrar vendidos".
+// Página /marketplace (?tab=guardados o ?tab=mias; los filtros y la página también van en la URL).
+// - Explorar: cuadrícula con búsqueda, categorías, rango de precio, orden y "Mostrar vendidos". Corazón "Me interesa"
+//   en las tarjetas que no son tuyas.
+// - Guardados: los productos a los que les diste "Me interesa" (liked=me), incluidos los vendidos.
 // - Mis publicaciones: tus productos, incluidos los vendidos, con "Marcar como vendido" / "Disponible de nuevo".
 // "Vender algo" abre ProductFormModal; al publicar te lleva al detalle del producto.
 function Marketplace() {
@@ -95,7 +103,8 @@ function Marketplace() {
   const navigate = useNavigate()
   const url = useUrlFilters()
   const [creating, setCreating] = useState(false)
-  const tab = url.searchParams.get(PARAMS.TAB) === TAB_IDS.MINE ? TAB_IDS.MINE : TAB_IDS.EXPLORE
+  const requestedTab = url.searchParams.get(PARAMS.TAB)
+  const tab = Object.values(TAB_IDS).includes(requestedTab) ? requestedTab : TAB_IDS.EXPLORE
 
   return (
     <>
@@ -118,14 +127,12 @@ function Marketplace() {
         label="Secciones del Marketplace"
         tabs={TABS}
         active={tab}
-        onChange={(id) => url.setSearchParams(id === TAB_IDS.MINE ? { [PARAMS.TAB]: id } : {})}
+        onChange={(id) => url.setSearchParams(id === TAB_IDS.EXPLORE ? {} : { [PARAMS.TAB]: id })}
       />
 
-      {tab === TAB_IDS.EXPLORE ? (
-        <ExploreTab filters={url.filters} update={url.update} />
-      ) : (
-        <MyProductsTab page={url.filters.page} update={url.update} onCreate={() => setCreating(true)} />
-      )}
+      {tab === TAB_IDS.EXPLORE && <ExploreTab filters={url.filters} update={url.update} />}
+      {tab === TAB_IDS.SAVED && <SavedTab page={url.filters.page} update={url.update} />}
+      {tab === TAB_IDS.MINE && <MyProductsTab page={url.filters.page} update={url.update} onCreate={() => setCreating(true)} />}
 
       <ProductFormModal open={creating} onClose={() => setCreating(false)} onSaved={(product) => navigate(productPath(product.id))} />
     </>
@@ -232,6 +239,7 @@ function ExploreTab({ filters, update }) {
           error={query.error}
           onRetry={query.retry}
           onPageChange={(next) => update({ page: next })}
+          onProductChange={patchProduct(query.updateData)}
           emptyText={hasFilters ? 'No hay productos con estos filtros' : 'Todavía no hay productos a la venta'}
           emptyAction={
             hasFilters && (
@@ -243,6 +251,23 @@ function ExploreTab({ filters, update }) {
         />
       </div>
     </div>
+  )
+}
+
+// Los productos que guardaste con "Me interesa" (liked=me, incluidos los vendidos). Si le quitas el corazón a uno,
+// se queda en la página hasta que la vuelvas a cargar (así puedes deshacerlo).
+function SavedTab({ page, update }) {
+  const query = usePageQuery(marketplaceApi.getProducts, { likedMe: true, page, limit: PRODUCTS_PAGE_SIZE })
+  return (
+    <ProductGrid
+      data={query.data}
+      loading={query.loading}
+      error={query.error}
+      onRetry={query.retry}
+      onPageChange={(next) => update({ page: next })}
+      onProductChange={patchProduct(query.updateData)}
+      emptyText="Aún no guardas ningún producto. Toca el corazón de uno que te interese."
+    />
   )
 }
 

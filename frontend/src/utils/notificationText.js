@@ -2,6 +2,7 @@ import { NOTIFICATION_TYPES, NOTIFICATIONS_PATH } from '../constants/notificatio
 import { calendarPath } from '../constants/calendar.js'
 import { groupPath } from '../constants/groups.js'
 import { noticePath } from '../constants/notices.js'
+import { productPath } from '../constants/marketplace.js'
 import { postPath } from '../constants/posts.js'
 import { profilePath } from '../constants/users.js'
 
@@ -15,6 +16,8 @@ import { profilePath } from '../constants/users.js'
 //   - actorLink: perfil de quien la provocó, o null.
 // Nombre del grupo de una notificación de grupo (si el grupo ya no existe, preview llega en null)
 const groupName = (notification) => notification.preview ?? 'un grupo'
+// Título del producto de una notificación del Marketplace (preview; null si el producto ya no existe)
+const productTitle = (notification) => notification.preview ?? 'un producto'
 
 export function getNotificationInfo(notification) {
   const { type, reference_id: referenceId, actor } = notification
@@ -64,8 +67,13 @@ export function getNotificationInfo(notification) {
         calendarPath(event?.date),
       )
     }
+    // Marketplace: preview = título del producto (lo manda el backend)
+    case NOTIFICATION_TYPES.MARKETPLACE_LIKE:
+      return build('A ', ` le interesa tu producto ${productTitle(notification)}`, productPath(referenceId))
+    case NOTIFICATION_TYPES.MARKETPLACE_COMMENT:
+      return build('', ` preguntó sobre tu producto ${productTitle(notification)}`, productPath(referenceId))
     default: {
-      // TODO: textos de los tipos que todavía no se usan (mensajes, marketplace)
+      // TODO: texto del tipo "message" (los mensajes del chat no crean notificaciones por ahora)
       const text = 'Tienes una notificación nueva'
       return { text, link: NOTIFICATIONS_PATH, parts: { before: text, name: null, after: '' }, actorLink: null }
     }

@@ -67,3 +67,6 @@ export async function getPost(id) {
   const { data } = await api.get(`/posts/${id}`)
   return data.post
 }
+
+// Las funciones de los comentarios con la forma que pide CommentSection
+export const postCommentsApi = { list: getComments, add: addComment, remove: deleteComment }

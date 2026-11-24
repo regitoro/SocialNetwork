@@ -372,8 +372,52 @@ Ref: conversations.marketplace_post_id > marketplace_posts.id [delete: set null]
 - `formatProduct(p, images)` → `{ id, title, description, price, is_free, is_available, category: { id, name }, images: [{ id, url }], seller: { id, username, role, avatar_url }, is_edited, created_at }`. Las imágenes de toda la página se cargan con una sola consulta (`loadImagesByProduct`).
 - Endpoints (`/marketplace`, todos con `authenticate`): `GET /categories`, `GET /?q=&category_id=&min_price=&max_price=&sort=&include_sold=false&seller=me&page=&limit=` (por página → `{ products, total, page, total_pages }`; por defecto solo los disponibles; `seller=me` = los tuyos, incluidos los vendidos; `q` con `ILIKE` en título y descripción), `GET /:id`, `POST /` (multipart, campo `images`, 201), `PATCH /:id` (solo lo que cambió), `DELETE /:id` (204) y `POST /:id/contact` → `{ conversation_id }`.
 - Chat: la bandeja y la conversación incluyen `marketplace_post: { id, title, price, image_url, is_available } | null` (subconsulta en la misma consulta).
-- Reportes: `marketplace_post` ya se puede reportar (`getReportTarget`: snapshot con título, precio, descripción e imágenes; `target_link` → `/marketplace/:id`; `delete_content` reutiliza `deleteProduct`). `marketplace_comment` sigue con `TODO` (Parte 3).
+- Reportes: `marketplace_post` ya se puede reportar (`getReportTarget`: snapshot con título, precio, descripción e imágenes; `target_link` → `/marketplace/:id`; `delete_content` reutiliza `deleteProduct`). `marketplace_comment`: ver "Me interesa y preguntas".
 - La descripción se guarda con saltos de línea `\n` (en multipart el navegador los manda como `\r\n`; el controller los normaliza).
+
+**"Me interesa" y preguntas al vendedor** (likes y comentarios del Marketplace)
+```
+Table marketplace_likes {
+  id int [pk, increment]
+  user_id int [not null]
+  marketplace_post_id int [not null]
+  created_at timestamp
+  updated_at timestamp
+  indexes { (user_id, marketplace_post_id) [unique] }
+}
+
+Table marketplace_comments {
+  id int [pk, increment]
+  user_id int [not null]
+  marketplace_post_id int [not null]
+  content varchar(500) [not null]
+  created_at timestamp
+  updated_at timestamp
+  indexes { marketplace_post_id }
+}
+
+Ref: marketplace_likes.user_id > users.id [delete: cascade]
+Ref: marketplace_likes.marketplace_post_id > marketplace_posts.id [delete: cascade]
+Ref: marketplace_comments.user_id > users.id [delete: cascade]
+Ref: marketplace_comments.marketplace_post_id > marketplace_posts.id [delete: cascade]
+```
+- **Like = "Me interesa" / guardar:** lo da cualquiera que vea el producto, menos el vendedor (400); también en uno vendido. Los guardados se listan con `GET /marketplace?liked=me` (incluidos los vendidos).
+- **Comentarios = preguntas públicas al vendedor:** las hace cualquiera que vea el producto, **solo si está disponible** (vendido → 400 "Este producto ya no está disponible"); las anteriores se siguen viendo. Texto con `trim`, de 1 a 500 (`MAX_COMMENT`). Las borran su autor, el vendedor o un `Administrador` (este, cualquiera, aunque ya no la vea).
+- Los likes y comentarios de usuarios suspendidos no se ven ni se cuentan.
+- `formatProduct` agrega `likes_count`, `comments_count` y `liked_by_me`, calculados en la misma consulta del listado y del detalle.
+- Endpoints: `POST /marketplace/:id/like` → `{ liked, likes_count }`; `GET /marketplace/:id/comments` (cursor, del más antiguo al más nuevo); `POST /marketplace/:id/comments` → 201 `{ comment, comments_count }`; `DELETE /marketplace/comments/:commentId` → `{ comments_count }`. `comment` = `{ id, marketplace_post_id, content, author: { id, username, role, avatar_url }, created_at }`.
+- Notificaciones al vendedor (`notify` / `removeNotification`, `reference_id` = id del producto, `preview` = título; `MARKETPLACE_NOTIFICATION_TYPES` en `libs/notificationTypes.js`): `marketplace_like` (quitar el like borra el aviso: no se acumulan) y `marketplace_comment`. Borrar el producto borra sus avisos.
+- Reportes: `marketplace_comment` (`getCommentReportTarget`: snapshot = el texto; `target_link` → `/marketplace/:id` de su producto; `delete_content` reutiliza `deleteComment`). Con esto ya se pueden reportar todos los tipos.
+
+**Lógica compartida con los posts (`libs/engagement.js`)**
+- `createEngagement(config)` recibe los modelos del like y del comentario, la llave foránea, los nombres de las tablas, el alias de la tabla principal, los tipos de notificación y las funciones de permisos (`getTarget`, `ownerIdOf`, `assertCanLike`, `assertCanComment`, `findCommentToDelete`, `commentOwnerIdOf`, `pageSize`), y devuelve `countAttributes`, `countLikes`, `countComments`, `toggleLike`, `getComments`, `addComment` y `deleteComment`.
+- `posts.service` y `marketplace.service` la configuran una vez cada uno con sus reglas (en los posts: `getViewablePost` y `assertCanInteract`; en el Marketplace: el vendedor no se da like y solo se pregunta si está disponible). No hay código de likes ni comentarios copiado.
+- Cambio de comportamiento al unificar: el `likes_count` de los **posts** ya tampoco cuenta los likes de cuentas suspendidas (antes solo `comments_count` los excluía).
+- Frontend:
+  - `marketplace/InterestButton`: corazón "Me interesa" optimista (como el like de los posts; ignora respuestas viejas y revierte si falla), en la esquina de la imagen de `ProductCard` (`variant="overlay"`, fuera del enlace) y en `ProductDetail` (`variant="full"`, con "A N personas les interesa"). Nunca en tus propios productos. La cuadrícula actualiza solo esa tarjeta (`onProductChange` → `updateData`).
+  - Pestaña **"Guardados"** en `/marketplace` (`?tab=guardados`, `liked=me`). Si le quitas el corazón a uno, se queda en la página hasta recargarla (así se puede deshacer).
+  - `posts/CommentSection` es genérico: recibe `targetId`, `api` (`{ list, add, remove }`: `postCommentsApi` en `api/posts.js`, `productCommentsApi` en `api/marketplace.js`), `canDelete(comment)`, `reportType`, `closedMessage`, `authorBadge(comment)`, `placeholder`, `emptyText` y `maxLength`. Lo usan `PostCard` y "Preguntas al vendedor" en `ProductDetail` (insignia "Vendedor"; si está vendido: "Este producto ya no acepta preguntas"; "Reportar" en las ajenas con `REPORT_TARGETS.MARKETPLACE_COMMENT`). `canDeleteProductComment` en `utils/permissions.js`.
+  - `notificationText.js`: `marketplace_like` ("A {actor} le interesa tu producto {título}") y `marketplace_comment` ("{actor} preguntó sobre tu producto {título}") → `/marketplace/:id`.
 
 **Frontend**
 - `/marketplace` (`pages/Marketplace.jsx`): pestañas "Explorar" y "Mis publicaciones" (`?tab=mias`). Los filtros y la página viven en la URL (`q`, `categoria`, `min`, `max`, `orden`, `vendidos=1`, `pagina`) con `useUrlFilters`: cambiar un filtro usa `replace` y regresa a la página 1; cambiar de página agrega una entrada al historial. Búsqueda y rango de precio con `useDebounce`. En celular, los filtros van en un panel que se abre con el botón "Filtros".
@@ -479,7 +523,7 @@ Ref: reports.reported_user_id > users.id [delete: set null]
 Ref: reports.reviewed_by > users.id [delete: set null]
 ```
 - Constantes (`libs/reports.js` y `frontend/src/constants/reports.js`): `REPORT_TARGETS`, `REPORT_CATEGORIES` (en la interfaz: Spam, Acoso, Contenido inapropiado, Información falsa y Otro, cada una con su color), `REPORT_STATUS`, `REPORT_ACTIONS`, `REPORT_EVENTS`, `MAX_REPORT_DETAILS` (500).
-- Por ahora `post`, `comment`, `user`, `message`, `group_message` y `marketplace_post`; `marketplace_comment` → 400 "Este tipo de reporte aún no está disponible" (`TODO` en `resolveReportTarget`). Un `group_message` solo lo reportan los miembros activos del grupo (`findMemberMessage`); `delete_content` usa `deleteGroupMessage`.
+- Se pueden reportar todos los tipos: `post`, `comment`, `user`, `message`, `group_message`, `marketplace_post` y `marketplace_comment`. Un `group_message` solo lo reportan los miembros activos del grupo (`findMemberMessage`); `delete_content` usa `deleteGroupMessage`.
 - `resolveReportTarget(user, type, id)` (`reports.service.js`) es la **única** que busca el objetivo, valida que se puede ver y devuelve `{ reportedUserId, snapshot }`: posts con `getViewablePost`, comentarios con `getViewableComment` (según su post y con autor activo), mensajes con `findParticipantMessage` (solo participantes), usuarios activos. Si no → 404. Lo propio → 400. Duplicado → 409 "Ya reportaste este contenido". `reported_user_id` y `target_snapshot` nunca vienen del cliente. Snapshot: texto del post + `[N imágenes]`, el comentario, el mensaje, o `Usuario: <username>` + `Bio: <bio>`.
 - Endpoints: `POST /reports { target_type, target_id, category, details? }` (201). Administrador (montados en `admin.router`, heredan `authorize`): `GET /admin/reports?status=&type=&category=&page=&limit=` (por página, `pending` por defecto, más reciente primero; `same_target_count`, `target_exists` y el post del comentario en la misma consulta; `target_link`: `/posts/:id` para posts y comentarios, `/u/:username` para usuarios, `null` para mensajes o si ya no existe), `GET /admin/reports/pending-count`, `PATCH /admin/reports/:id { action }` → `{ report, resolved_count, pending_count }` (si ya no está pendiente → 409). `GET /admin/stats` agrega `pending_reports`.
 - Acciones: `dismiss` → descartado; `review` → revisado; `delete_content` → reutiliza `deletePost` / `deleteComment` / `deleteMessage` como Administrador (si ya no existe, solo lo marca revisado; sobre un usuario → 400); `suspend_user` → reutiliza `adminService.setStatus` (respeta `assertCanManageUser`). **Cada acción resuelve todos los pendientes del mismo contenido** con `reviewed_by` y `reviewed_at`.
@@ -523,9 +567,10 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - Calendario: calendario personal (eventos escolares agregados, eventos de mis grupos y tareas), eventos escolares con categorías de colores, eventos de grupo con notificación a los miembros, tareas personales y administración de categorías.
   - Backend: dominio `calendar` (modelos `calendar_category`, `school_event` y `user_calendar`, `libs/calendar.js`, service, controller y `calendar.router.js` en `/calendar`). El seed crea las categorías iniciales. El tipo de notificación `event` lleva `preview` = `{ title, group, date }`.
   - Frontend: `api/calendar.js`, `constants/calendar.js`, `utils/calendarDates.js` (`today()` con `America/Mexico_City`, `addDays`, `formatDateLabel`, `formatItemWhen`; fechas siempre como texto), página `Calendar` (`/calendario?tab=&date=`, reemplaza la página vacía; pestañas "Mi calendario" con filtros guardados en `localStorage`, leyenda y "Próximos 7 días", "Calendario institucional" y "Categorías"), y componentes `calendar/CalendarView` (FullCalendar en español, semana en lunes, mes en escritorio y lista en celular, pide solo el rango visible; el `end` de los eventos de varios días se manda un día después porque es exclusivo; eventos en bloque sólido y tareas con borde y casilla; `ref.updateItem`), `calendar/EventDetailModal` (`onUpdated` opcional), `calendar/EventFormModal` (escolar y de grupo), `calendar/TaskFormModal` (con color), `calendar/UpcomingList`, `calendar/InstitutionalCalendar`, `calendar/CategoriesTab` (paleta de categorías), `calendar/ColorPicker`, hook `useCalendarColors`, `calendar/GroupCalendar` (pestaña "Calendario" de `GroupPage`) y `calendar/UpcomingEvents` ("Próximos eventos" en el Feed). Estilos de FullCalendar en `index.css`; `MainLayout` da más ancho a `/calendario`. Notificación `event`: "{actor} programó {título} en {grupo}" → `/calendario?date=…`.
-- Marketplace (lo esencial): publicar productos con 1 a 4 imágenes, editar, marcar como vendido, borrar, explorar con búsqueda, categorías, rango de precio, orden y paginación, contactar al vendedor por el chat (aunque su cuenta sea privada) y reportar productos.
+- Marketplace: publicar productos con 1 a 4 imágenes, editar, marcar como vendido, borrar, explorar con búsqueda, categorías, rango de precio, orden y paginación, contactar al vendedor por el chat (aunque su cuenta sea privada), "Me interesa" con pestaña "Guardados", preguntas públicas al vendedor con notificaciones, y reportar productos y preguntas.
   - Backend: dominio `marketplace` (modelos `marketplace_category`, `marketplace_post` y `marketplace_image`, `libs/marketplace.js`, service, controller y `marketplace.router.js` en `/marketplace`); columnas `conversations.marketplace_post_id` y `from_marketplace` (requirió `npm run db:reset`); `canMessage` con `viaMarketplace`; `marketplace_post` en los reportes; `deleteImagesIfUnused` revisa `marketplace_images`; el seed crea las categorías.
-  - Frontend: ver "Marketplace → Frontend".
+  - Likes y preguntas: modelos `marketplace_like` y `marketplace_comment`; la lógica de likes y comentarios se extrajo de `posts.service` a `libs/engagement.js` (la usan posts y Marketplace); notificaciones `marketplace_like` y `marketplace_comment` con el título como `preview`.
+  - Frontend: ver "Marketplace → Frontend" y "Me interesa y preguntas al vendedor".
 - `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` (con `test-helpers.js`; de `test:notifications` a `test:calendar` usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
@@ -533,14 +578,16 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 1. ~~Noticias~~ ✅
 2. ~~Grupos / Equipos~~ ✅
 3. ~~Calendario~~ ✅
-4. ~~Marketplace~~ ✅ (lo esencial). Opcional: likes ("Me interesa") y comentarios (preguntas al vendedor) ← siguiente, si da tiempo antes del 28
-5. **28 de noviembre:** migraciones y despliegue (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
+4. ~~Marketplace~~ ✅ (con likes "Me interesa" y preguntas al vendedor)
+5. **28 de noviembre:** migraciones y despliegue ← siguiente (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
 6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña, P3, solo si sobra tiempo)
 
 ### Deuda técnica conocida
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
-- TODOs en el código: textos de los tipos de notificación que aún no se usan en `utils/notificationText.js` (`message`, `marketplace_like`, `marketplace_comment`); reportes de `marketplace_comment` en `resolveReportTarget` (y en `constants/reports.js`); `MARKETPLACE_LIKE` y `MARKETPLACE_COMMENT` en `libs/notificationTypes.js`.
+- TODOs en el código: texto del tipo de notificación `message` en `utils/notificationText.js` (los mensajes del chat no crean notificaciones) y `MESSAGE` en `libs/notificationTypes.js`.
+- Borrar una pregunta del Marketplace no borra su aviso `marketplace_comment` (`reference_id` es el producto), igual que en los comentarios de los posts.
+- Las preguntas del Marketplace y el contador de "Me interesa" no se actualizan en tiempo real: se ven al volver a abrir el producto (sí llega la notificación al vendedor).
 - Una conversación que ya tenía un producto conserva el primero aunque se contacte al mismo vendedor por otro (la barra del chat muestra el primero).
 - Las imágenes de un producto no se pueden cambiar después de publicarlo (regla acordada); para cambiarlas hay que borrarlo y publicarlo de nuevo.
 - La lista del Marketplace no se actualiza en tiempo real: un producto nuevo o vendido se ve al volver a cargar la página.
@@ -636,7 +683,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - ✅ [P2] Publicar productos con título, descripción, precio, categoría y hasta 4 imágenes.
 - ✅ [P2] Marcar un producto como vendido o no disponible.
 - ✅ [P2] Filtrar por categoría.
-- [P3] Likes y comentarios en los productos.
+- ✅ [P3] Likes y comentarios en los productos.
 - ✅ [P3] Contactar al vendedor por el chat.
 
 ## 10. Moderación y administración

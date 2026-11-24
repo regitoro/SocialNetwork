@@ -36,6 +36,11 @@ export function canDeleteProduct(user, product) {
   return isSeller(user, product) || isAdmin(user)
 }
 
+// Borrar una pregunta del Marketplace: su autor, el vendedor o un Administrador (como en los posts)
+export function canDeleteProductComment(user, comment, product) {
+  return isAuthor(user, comment) || isSeller(user, product) || isAdmin(user)
+}
+
 // Publicar noticias: Administrador y Administrativo
 export function canCreateNotice(user) {
   return NOTICE_PUBLISHER_ROLES.includes(user.role)

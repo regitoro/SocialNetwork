@@ -23,6 +23,8 @@ const { UserCalendar, UserCalendarSchema } = require('./user_calendar.model');
 const { MarketplaceCategory, MarketplaceCategorySchema } = require('./marketplace_category.model');
 const { MarketplacePost, MarketplacePostSchema } = require('./marketplace_post.model');
 const { MarketplaceImage, MarketplaceImageSchema } = require('./marketplace_image.model');
+const { MarketplaceLike, MarketplaceLikeSchema } = require('./marketplace_like.model');
+const { MarketplaceComment, MarketplaceCommentSchema } = require('./marketplace_comment.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -52,6 +54,8 @@ function setupModels(sequelize) {
   MarketplaceCategory.init(MarketplaceCategorySchema, MarketplaceCategory.config(sequelize));
   MarketplacePost.init(MarketplacePostSchema, MarketplacePost.config(sequelize));
   MarketplaceImage.init(MarketplaceImageSchema, MarketplaceImage.config(sequelize));
+  MarketplaceLike.init(MarketplaceLikeSchema, MarketplaceLike.config(sequelize));
+  MarketplaceComment.init(MarketplaceCommentSchema, MarketplaceComment.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -207,6 +211,19 @@ function setupModels(sequelize) {
   MarketplaceImage.belongsTo(Image, { as: 'image', foreignKey: 'image_id', onDelete: 'CASCADE' });
   Image.hasMany(MarketplaceImage, { as: 'productImages', foreignKey: 'image_id', onDelete: 'CASCADE' });
 
+  // marketplace_posts 1 ─ N marketplace_likes / users 1 ─ N marketplace_likes ("Me interesa")
+  MarketplacePost.hasMany(MarketplaceLike, { as: 'likes', foreignKey: 'marketplace_post_id', onDelete: 'CASCADE' });
+  MarketplaceLike.belongsTo(MarketplacePost, { as: 'product', foreignKey: 'marketplace_post_id', onDelete: 'CASCADE' });
+  User.hasMany(MarketplaceLike, { as: 'productLikes', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  MarketplaceLike.belongsTo(User, { as: 'user', foreignKey: 'user_id', onDelete: 'CASCADE' });
+
+  // marketplace_posts 1 ─ N marketplace_comments / users 1 ─ N marketplace_comments (el usuario se llama "author",
+  // como en los comentarios de los posts)
+  MarketplacePost.hasMany(MarketplaceComment, { as: 'comments', foreignKey: 'marketplace_post_id', onDelete: 'CASCADE' });
+  MarketplaceComment.belongsTo(MarketplacePost, { as: 'product', foreignKey: 'marketplace_post_id', onDelete: 'CASCADE' });
+  User.hasMany(MarketplaceComment, { as: 'productComments', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  MarketplaceComment.belongsTo(User, { as: 'author', foreignKey: 'user_id', onDelete: 'CASCADE' });
+
   // marketplace_posts 1 ─ N conversations (desde qué producto se contactó; al borrarlo queda en null)
   MarketplacePost.hasMany(Conversation, { as: 'conversations', foreignKey: 'marketplace_post_id', onDelete: 'SET NULL' });
   Conversation.belongsTo(MarketplacePost, { as: 'marketplacePost', foreignKey: 'marketplace_post_id', onDelete: 'SET NULL' });
@@ -239,4 +256,6 @@ module.exports = {
   MarketplaceCategory,
   MarketplacePost,
   MarketplaceImage,
+  MarketplaceLike,
+  MarketplaceComment,
 };

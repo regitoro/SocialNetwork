@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Flag,
+  Heart,
   Loader2,
   MessageCircle,
   PackageX,
@@ -16,13 +17,13 @@ import {
 import * as marketplaceApi from '../api/marketplace.js'
 import { getErrorMessage } from '../api/axios.js'
 import { chatPath } from '../constants/chat.js'
-import { MARKETPLACE_PATH, contactDraft } from '../constants/marketplace.js'
+import { MARKETPLACE_PATH, MAX_PRODUCT_COMMENT, contactDraft } from '../constants/marketplace.js'
 import { REPORT_TARGETS } from '../constants/reports.js'
 import { profilePath } from '../constants/users.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { formatPrice } from '../utils/formatPrice.js'
-import { canDeleteProduct, canEditProduct } from '../utils/permissions.js'
+import { canDeleteProduct, canDeleteProductComment, canEditProduct } from '../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../utils/timeAgo.js'
 import Avatar from '../components/ui/Avatar.jsx'
 import ConfirmDialog from '../components/ui/ConfirmDialog.jsx'
@@ -30,12 +31,16 @@ import DropdownMenu from '../components/ui/DropdownMenu.jsx'
 import FeedbackToast from '../components/ui/FeedbackToast.jsx'
 import ImageViewer from '../components/ui/ImageViewer.jsx'
 import ReportDialog from '../components/ui/ReportDialog.jsx'
+import CommentSection from '../components/posts/CommentSection.jsx'
+import InterestButton from '../components/marketplace/InterestButton.jsx'
 import ProductFormModal from '../components/marketplace/ProductFormModal.jsx'
 
 const SECONDARY_BUTTON =
   'flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50'
 
-// Página /marketplace/:id: el producto completo (a donde llevan la cuadrícula, el chat y los reportes).
+// Página /marketplace/:id: el producto completo (a donde llevan la cuadrícula, el chat, los reportes y las
+// notificaciones). Corazón "Me interesa" (no en tus productos) y "Preguntas al vendedor" (CommentSection con la API
+// del Marketplace; los comentarios del vendedor llevan la insignia "Vendedor").
 // key={id}: al pasar de un producto a otro, todo empieza de cero.
 function ProductDetailPage() {
   const { id } = useParams()
@@ -146,6 +151,8 @@ function ProductDetail({ id }) {
   const shown = images[activeImage] ?? images[0]
 
   const setProduct = (updated) => setState((prev) => ({ ...prev, product: updated }))
+  // Cambia solo algunos campos (el corazón y el contador de preguntas)
+  const patchProduct = (changes) => setState((prev) => ({ ...prev, product: { ...prev.product, ...changes } }))
 
   // Crea o reutiliza la conversación y lleva al chat con el mensaje escrito (sin enviar)
   const contact = async () => {
@@ -252,7 +259,16 @@ function ProductDetail({ id }) {
               {product.is_edited && <span className="text-gray-400">(editado)</span>}
             </div>
 
-            {/* Acciones: el comprador contacta; el vendedor cambia la disponibilidad, edita o borra */}
+            {product.likes_count > 0 && (
+              <p className="mt-3 flex items-center gap-1.5 text-sm text-gray-600">
+                <Heart className="size-4 fill-red-500 text-red-500" aria-hidden="true" />
+                {product.likes_count === 1
+                  ? 'A 1 persona le interesa'
+                  : `A ${product.likes_count} personas les interesa`}
+              </p>
+            )}
+
+            {/* Acciones: el comprador contacta y lo guarda; el vendedor cambia la disponibilidad, edita o borra */}
             <div className="mt-5 flex flex-col gap-2">
               {!isSeller && (
                 <button
@@ -265,6 +281,7 @@ function ProductDetail({ id }) {
                   {product.is_available ? 'Contactar al vendedor' : 'Ya no está disponible'}
                 </button>
               )}
+              {!isSeller && <InterestButton product={product} onChange={patchProduct} variant="full" />}
               {isSeller && (
                 <button type="button" onClick={toggleAvailable} disabled={busy} className={SECONDARY_BUTTON}>
                   {product.is_available ? (
@@ -318,6 +335,29 @@ function ProductDetail({ id }) {
           ) : (
             <p className="text-sm text-gray-500 italic">El vendedor no agregó una descripción.</p>
           )}
+        </section>
+
+        {/* Preguntas públicas al vendedor (comentarios). Vendido → ya no se pregunta, pero se leen las anteriores. */}
+        <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm lg:col-start-1">
+          <h2 className="px-5 pt-4 pb-3 text-sm font-semibold text-gray-900">
+            Preguntas al vendedor {product.comments_count > 0 && <span className="text-gray-500">({product.comments_count})</span>}
+          </h2>
+          <CommentSection
+            targetId={product.id}
+            api={marketplaceApi.productCommentsApi}
+            canDelete={(comment) => canDeleteProductComment(user, comment, product)}
+            reportType={REPORT_TARGETS.MARKETPLACE_COMMENT}
+            onCountChange={(comments_count) => patchProduct({ comments_count })}
+            closedMessage={product.is_available ? null : 'Este producto ya no acepta preguntas'}
+            authorBadge={(comment) =>
+              comment.author.id === product.seller.id && (
+                <span className="rounded-full bg-primary-light px-2 py-0.5 text-[11px] font-semibold text-primary">Vendedor</span>
+              )
+            }
+            placeholder={isSeller ? 'Responde una pregunta...' : 'Pregúntale algo al vendedor...'}
+            emptyText={isSeller ? 'Aún no te han hecho preguntas.' : 'Aún no hay preguntas. Sé el primero en preguntar.'}
+            maxLength={MAX_PRODUCT_COMMENT}
+          />
         </section>
       </div>
 

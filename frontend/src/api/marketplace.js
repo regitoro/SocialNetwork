@@ -2,7 +2,9 @@ import api from './axios.js'
 
 // Una función por endpoint de /api/marketplace.
 // product: { id, title, description, price (número; 0 = gratis), is_free, is_available, category: { id, name },
-//            images: [{ id, url }], seller: { id, username, role, avatar_url }, is_edited, created_at }
+//            images: [{ id, url }], seller: { id, username, role, avatar_url }, likes_count, comments_count,
+//            liked_by_me, is_edited, created_at }
+// comment: { id, marketplace_post_id, content, author: { id, username, role, avatar_url }, created_at }
 
 // → [{ id, name }]
 export async function getCategories() {
@@ -10,10 +12,11 @@ export async function getCategories() {
   return data.categories
 }
 
-// filters: { q, categoryId, minPrice, maxPrice, sort, includeSold, sellerMe, page, limit } (los vacíos no se mandan)
+// filters: { q, categoryId, minPrice, maxPrice, sort, includeSold, sellerMe, likedMe, page, limit } (los vacíos no se
+// mandan). likedMe: los que guardaste con "Me interesa" (incluidos los vendidos).
 // → { products, total, page, total_pages }
 export async function getProducts(filters = {}, { signal } = {}) {
-  const { q, categoryId, minPrice, maxPrice, sort, includeSold, sellerMe, page, limit } = filters
+  const { q, categoryId, minPrice, maxPrice, sort, includeSold, sellerMe, likedMe, page, limit } = filters
   const { data } = await api.get('/marketplace', {
     signal,
     params: {
@@ -24,6 +27,7 @@ export async function getProducts(filters = {}, { signal } = {}) {
       sort: sort || undefined,
       include_sold: includeSold ? 'true' : undefined,
       seller: sellerMe ? 'me' : undefined,
+      liked: likedMe ? 'me' : undefined,
       page: page || undefined,
       limit: limit || undefined,
     },
@@ -64,3 +68,32 @@ export async function contactSeller(id) {
   const { data } = await api.post(`/marketplace/${id}/contact`)
   return data.conversation_id
 }
+
+// --- "Me interesa" y preguntas al vendedor ---
+
+// Da o quita el "Me interesa" → { liked, likes_count }
+export async function toggleLike(id) {
+  const { data } = await api.post(`/marketplace/${id}/like`)
+  return data
+}
+
+// Del más antiguo al más nuevo → { comments, nextCursor }
+export async function getComments(productId, { cursor, limit } = {}) {
+  const { data } = await api.get(`/marketplace/${productId}/comments`, { params: { cursor, limit } })
+  return data
+}
+
+// → { comment, comments_count } (400 si el producto ya no está disponible)
+export async function addComment(productId, content) {
+  const { data } = await api.post(`/marketplace/${productId}/comments`, { content })
+  return data
+}
+
+// → { comments_count }
+export async function deleteComment(commentId) {
+  const { data } = await api.delete(`/marketplace/comments/${commentId}`)
+  return data
+}
+
+// Las funciones de las preguntas con la forma que pide CommentSection
+export const productCommentsApi = { list: getComments, add: addComment, remove: deleteComment }

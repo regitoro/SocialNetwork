@@ -1,4 +1,4 @@
-const { Op, QueryTypes } = require('sequelize');
+const { Op } = require('sequelize');
 const sequelize = require('../libs/sequelize');
 const { Level, Post, Like, Comment, User, Role, Profile, PostImage, Image, UserGroup } = require('../models');
 const { LEVELS, getAllowedLevels, getDefaultLevel, canUseLevel } = require('../libs/levels');
@@ -7,6 +7,7 @@ const { areFriendsSql } = require('../libs/friendship');
 const { activeMemberSql } = require('../libs/groups');
 const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const { HttpError } = require('../libs/errors');
+const { createEngagement } = require('../libs/engagement');
 const { getImageUrl } = require('../libs/storage');
 const mediaService = require('./media.service');
 const notificationsService = require('./notifications.service');
@@ -18,10 +19,6 @@ const MAX_COMMENT_CONTENT = 500;
 const MAX_POST_IMAGES = 4;
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 30;
-
-// Conteo de comentarios visibles (autor activo). Se completa con "AND c.post_id = ...".
-const ACTIVE_COMMENTS_COUNT_SQL =
-  'SELECT COUNT(*)::int FROM comments AS c JOIN users AS cu ON cu.id = c.user_id WHERE cu.is_active = true';
 
 // --- Visibilidad (las reglas viven solo aquí) ---
 // - Institucional: cualquier usuario con sesión.
@@ -144,29 +141,14 @@ const authorInclude = () => ({
   ],
 });
 
-// Contadores calculados en la MISMA consulta del post (subconsultas), sin una consulta extra por post (N+1).
-// "Post" es el alias que Sequelize le da a la tabla posts en el SQL generado.
-// comments_count solo cuenta comentarios de autores activos (los de cuentas suspendidas no se ven).
+// Contadores calculados en la MISMA consulta del post (subconsultas), sin una consulta extra por post (N+1):
+// likes_count, comments_count y liked_by_me vienen de libs/engagement.js (solo cuentan usuarios activos).
 // can_interact: ¿userId puede dar like y comentar? Muro general → sí (si lo ve); grupo → solo sus miembros activos
 // (misma regla que assertCanInteract y can_post de getGroupPermissions; el Administrador no miembro solo lo ve).
 function postAttributes(userId) {
-  const me = sequelize.escape(userId);
   return {
     include: [
-      [
-        sequelize.literal('(SELECT COUNT(*)::int FROM likes WHERE likes.post_id = "Post"."id")'),
-        'likes_count',
-      ],
-      [
-        sequelize.literal(`(${ACTIVE_COMMENTS_COUNT_SQL} AND c.post_id = "Post"."id")`),
-        'comments_count',
-      ],
-      [
-        sequelize.literal(
-          `EXISTS (SELECT 1 FROM likes WHERE likes.post_id = "Post"."id" AND likes.user_id = ${me})`
-        ),
-        'liked_by_me',
-      ],
+      ...engagement.countAttributes(userId),
       [
         sequelize.literal(`("Post"."group_id" IS NULL OR ${activeMemberSql('"Post"."group_id"', userId)})`),
         'can_interact',
@@ -512,101 +494,37 @@ async function deletePost(user, postId) {
   }
 }
 
-// --- Likes ---
+// --- Likes y comentarios (lógica compartida con el Marketplace en libs/engagement.js) ---
+// Solo se configuran las reglas de los posts: verlo (getViewablePost), participar en un post de grupo
+// (assertCanInteract) y qué comentario se puede borrar (findCommentToDelete).
+const engagement = createEngagement({
+  Like,
+  Comment,
+  foreignKey: 'post_id',
+  likesTable: 'likes',
+  commentsTable: 'comments',
+  modelAlias: 'Post',
+  types: { like: NOTIFICATION_TYPES.LIKE, comment: NOTIFICATION_TYPES.COMMENT },
+  notifications: notificationsService,
+  authorInclude,
+  formatComment,
+  getTarget: getViewablePost,
+  ownerIdOf: (post) => post.user_id,
+  assertCanLike: (viewer, post) => assertCanInteract(post),
+  assertCanComment: (viewer, post) => assertCanInteract(post),
+  findCommentToDelete,
+  commentOwnerIdOf: (comment) => comment.post.user_id,
+  pageSize,
+});
 
-// El like y su notificación se guardan (o se quitan) juntos en una transacción.
-// Dar y quitar like varias veces no acumula avisos: quitarlo borra el aviso que generó.
-async function toggleLike(viewer, postId) {
-  const userId = viewer.id;
-  const post = await getViewablePost(viewer, postId);
-  assertCanInteract(post);
-
-  const where = { user_id: userId, post_id: postId };
-  // Aviso para el autor (notify ignora el caso en que el autor se da like a sí mismo)
-  const notification = { userId: post.user_id, actorId: userId, type: NOTIFICATION_TYPES.LIKE, referenceId: postId };
-
-  const liked = await sequelize.transaction(async (transaction) => {
-    const removed = await Like.destroy({ where, transaction });
-    if (removed) {
-      await notificationsService.removeNotification(notification, { transaction });
-      return false;
-    }
-    // findOrCreate (y no create): con un doble clic muy rápido, la segunda petición encuentra el like de la
-    // primera en vez de fallar por el índice único, y solo la que lo creó notifica
-    const [, created] = await Like.findOrCreate({ where, transaction });
-    if (created) await notificationsService.notify(notification, { transaction });
-    return true;
-  });
-
-  const likes_count = await Like.count({ where: { post_id: postId } });
-  return { liked, likes_count };
-}
-
-// --- Comentarios ---
-
-// Del más antiguo al más nuevo: comentarios con id > cursor
-async function getComments(viewer, postId, { cursor, limit } = {}) {
-  await getViewablePost(viewer, postId);
-
-  const size = pageSize(limit);
-  const where = { post_id: postId, '$author.is_active$': true }; // sin comentarios de cuentas suspendidas
-  if (cursor) where.id = { [Op.gt]: cursor };
-
-  const rows = await Comment.findAll({
-    where,
-    include: [authorInclude()],
-    order: [['id', 'ASC']],
-    limit: size + 1,
-  });
-
-  const { page, nextCursor } = paginate(rows, size);
-  return { comments: page.map(formatComment), nextCursor };
-}
-
-// Total de comentarios visibles del post (mismo criterio que comments_count), para que el frontend
-// actualice su contador
-async function countComments(postId) {
-  const [row] = await sequelize.query(`${ACTIVE_COMMENTS_COUNT_SQL} AND c.post_id = :postId`, {
-    replacements: { postId },
-    type: QueryTypes.SELECT,
-  });
-  return row.count;
-}
-
-// content ya viene validado por el controller (máximo MAX_COMMENT_CONTENT)
-// Devuelve { comment, comments_count }
-async function addComment(viewer, postId, content) {
-  const userId = viewer.id;
-  const post = await getViewablePost(viewer, postId);
-  assertCanInteract(post);
-
-  // Comentario y aviso al autor del post, juntos (notify ignora si el autor comenta su propio post)
-  const id = await sequelize.transaction(async (transaction) => {
-    const created = await Comment.create({ user_id: userId, post_id: postId, content }, { transaction });
-    await notificationsService.notify(
-      { userId: post.user_id, actorId: userId, type: NOTIFICATION_TYPES.COMMENT, referenceId: postId },
-      { transaction }
-    );
-    return created.id;
-  });
-
-  const comment = await Comment.findByPk(id, { include: [authorInclude()] });
-  return { comment: formatComment(comment), comments_count: await countComments(postId) };
-}
-
-// Puede borrar: el autor del comentario, el autor del post o un Administrador
-// Devuelve { comments_count } del post después de borrar
-async function deleteComment(user, commentId) {
-  const comment = await findCommentToDelete(user, commentId);
-
-  const allowed =
-    comment.user_id === user.id || comment.post.user_id === user.id || isAdmin(user);
-  if (!allowed) {
-    throw new HttpError(403, 'No tienes permiso para eliminar este comentario');
-  }
-  await comment.destroy();
-  return { comments_count: await countComments(comment.post_id) };
-}
+// → { liked, likes_count }
+const toggleLike = (viewer, postId) => engagement.toggleLike(viewer, postId);
+// Del más antiguo al más nuevo → { comments, nextCursor }
+const getComments = (viewer, postId, pagination) => engagement.getComments(viewer, postId, pagination);
+// content ya validado (máximo MAX_COMMENT_CONTENT) → { comment, comments_count }
+const addComment = (viewer, postId, content) => engagement.addComment(viewer, postId, content);
+// Lo borran su autor, el autor del post o un Administrador → { comments_count }
+const deleteComment = (user, commentId) => engagement.deleteComment(user, commentId);
 
 module.exports = {
   MAX_POST_CONTENT,

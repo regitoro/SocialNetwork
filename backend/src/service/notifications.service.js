@@ -3,7 +3,12 @@ const sequelize = require('../libs/sequelize');
 const { Notification, User, Profile } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { emitToUser, runAfterCommit } = require('../libs/socket');
-const { NOTIFICATION_TYPES, GROUP_NOTIFICATION_TYPES, NOTIFICATION_EVENTS } = require('../libs/notificationTypes');
+const {
+  NOTIFICATION_TYPES,
+  GROUP_NOTIFICATION_TYPES,
+  MARKETPLACE_NOTIFICATION_TYPES,
+  NOTIFICATION_EVENTS,
+} = require('../libs/notificationTypes');
 const mediaService = require('./media.service');
 
 // Guarda las notificaciones y las emite en tiempo real. Los demás services llaman a notify / removeNotification
@@ -25,12 +30,14 @@ const actorInclude = () => ({
 // consulta (subconsulta por fila, sin una consulta extra por notificación):
 // - notice → título de la noticia
 // - group_invite, group_join_request, group_join_accepted → nombre del grupo
+// - marketplace_like, marketplace_comment → título del producto
 // - event → { title, group, date } del evento (JSON como texto; formatNotification lo convierte en objeto)
 // Los demás tipos → null. "Notification" es el alias de la tabla en el SQL que genera Sequelize.
 function previewAttribute() {
   const noticeType = sequelize.escape(NOTIFICATION_TYPES.NOTICE);
   const eventType = sequelize.escape(NOTIFICATION_TYPES.EVENT);
   const groupTypes = GROUP_NOTIFICATION_TYPES.map((type) => sequelize.escape(type)).join(', ');
+  const marketplaceTypes = MARKETPLACE_NOTIFICATION_TYPES.map((type) => sequelize.escape(type)).join(', ');
   return [
     sequelize.literal(
       `(CASE
@@ -38,6 +45,8 @@ function previewAttribute() {
           THEN (SELECT nt.title FROM notices AS nt WHERE nt.id = "Notification"."reference_id")
         WHEN "Notification"."type" IN (${groupTypes})
           THEN (SELECT ug.name FROM user_groups AS ug WHERE ug.id = "Notification"."reference_id")
+        WHEN "Notification"."type" IN (${marketplaceTypes})
+          THEN (SELECT mp.title FROM marketplace_posts AS mp WHERE mp.id = "Notification"."reference_id")
         WHEN "Notification"."type" = ${eventType}
           THEN (SELECT json_build_object('title', se.title, 'group', eg.name, 'date', se.event_date)::text
                 FROM school_events AS se LEFT JOIN user_groups AS eg ON eg.id = se.group_id

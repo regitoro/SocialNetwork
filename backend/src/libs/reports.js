@@ -9,11 +9,11 @@ const REPORT_TARGETS = Object.freeze({
   USER: 'user',
   MESSAGE: 'message',
   MARKETPLACE_POST: 'marketplace_post',
-  MARKETPLACE_COMMENT: 'marketplace_comment', // TODO: comentarios del marketplace
+  MARKETPLACE_COMMENT: 'marketplace_comment',
   GROUP_MESSAGE: 'group_message',
 });
 
-// Los tipos que ya se pueden reportar (los demás responden 400 hasta que existan sus módulos)
+// Los tipos que ya se pueden reportar (hoy, todos)
 const AVAILABLE_REPORT_TARGETS = Object.freeze([
   REPORT_TARGETS.POST,
   REPORT_TARGETS.COMMENT,
@@ -21,6 +21,7 @@ const AVAILABLE_REPORT_TARGETS = Object.freeze([
   REPORT_TARGETS.MESSAGE,
   REPORT_TARGETS.GROUP_MESSAGE,
   REPORT_TARGETS.MARKETPLACE_POST,
+  REPORT_TARGETS.MARKETPLACE_COMMENT,
 ]);
 
 // Motivo del reporte (enum reports.category). El frontend los muestra en español.
@@ -43,7 +44,7 @@ const REPORT_STATUS = Object.freeze({
 const REPORT_ACTIONS = Object.freeze({
   DISMISS: 'dismiss', // → dismissed: el contenido no infringe nada
   REVIEW: 'review', // → reviewed, sin más acciones
-  DELETE_CONTENT: 'delete_content', // borra el post, comentario, mensaje o producto → reviewed
+  DELETE_CONTENT: 'delete_content', // borra el post, comentario, mensaje, producto o pregunta → reviewed
   SUSPEND_USER: 'suspend_user', // suspende al autor → reviewed
 });
 
