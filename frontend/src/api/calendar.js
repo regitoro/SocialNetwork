@@ -64,13 +64,13 @@ export async function removeFromCalendar(id) {
 
 // --- Tareas personales ---
 
-// { title, event_date } → item (kind 'task')
+// { title, event_date, color? } → item (kind 'task'). color: uno de task_colors (sin color: el predeterminado)
 export async function createTask(values) {
   const { data } = await api.post('/calendar/tasks', values)
   return data.task
 }
 
-// changes: { title?, event_date?, is_completed? } → item
+// changes: { title?, event_date?, color?, is_completed? } → item
 export async function updateTask(id, changes) {
   const { data } = await api.patch(`/calendar/tasks/${id}`, changes)
   return data.task
@@ -78,6 +78,15 @@ export async function updateTask(id, changes) {
 
 export async function deleteTask(id) {
   await api.delete(`/calendar/tasks/${id}`)
+}
+
+// --- Colores ---
+
+// Las tres paletas (no comparten colores) → { category_colors, default_category_color, task_colors,
+// default_task_color, group_event_color, names: { '#RRGGBB': 'Azul' } }. Úsala con el hook useCalendarColors.
+export async function getColors() {
+  const { data } = await api.get('/calendar/colors')
+  return data
 }
 
 // --- Categorías ---
@@ -88,7 +97,7 @@ export async function getCategories() {
   return data.categories
 }
 
-// { name, color } → category (solo Administrativo y Administrador)
+// { name, color } → category (solo Administrativo y Administrador; color: uno de category_colors)
 export async function createCategory(values) {
   const { data } = await api.post('/calendar/categories', values)
   return data.category

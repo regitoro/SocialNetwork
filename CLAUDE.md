@@ -218,7 +218,7 @@ Tablas (sintaxis dbdiagram.io), tal como están en los modelos:
 Table calendar_categories {
   id int [pk, increment]
   name varchar(100) [unique, not null]
-  color varchar(7) [not null, default: '#3B82F6']   // #RRGGBB
+  color varchar(7) [not null, default: '#2563EB']   // uno de CATEGORY_COLORS
   created_by int [not null]
   created_at timestamp
   updated_at timestamp
@@ -247,6 +247,7 @@ Table user_calendar {
   event_id int [null]           // con valor = evento escolar agregado; null = tarea personal
   title varchar(200) [null]
   event_date date [null]
+  color varchar(7) [null]       // solo tareas: uno de TASK_COLORS (por defecto DEFAULT_TASK_COLOR); null en los eventos agregados
   is_completed boolean [not null, default: false]
   created_at timestamp
   updated_at timestamp
@@ -277,16 +278,29 @@ Ref: user_calendar.event_id > school_events.id [delete: cascade]
   - Al **crearlo** se avisa a los miembros activos (menos al creador) con `notifyMany`, tipo `event`, `reference_id` = id del evento y `preview` = `{ title, group, date }` (objeto). Borrar el evento (o el grupo) borra sus notificaciones. Los eventos escolares **no** notifican.
 - Eventos escolares: los crean `Administrativo` y `Administrador`; los editan o borran su creador o un `Administrador`. Solo se pueden **agregar** a mi calendario eventos escolares (los de grupo → 400; dos veces → 409).
 - Tareas personales (`user_calendar` con `event_id = null`): solo las ve y modifica su dueño (las de otro → 404).
-- Categorías: las administran `Administrativo` y `Administrador` (`CATEGORY_MANAGER_ROLES`); color `#RRGGBB` (se guarda en mayúsculas); nombre repetido → 409. Borrar una categoría deja sus eventos sin categoría.
+- Categorías: las administran `Administrativo` y `Administrador` (`CATEGORY_MANAGER_ROLES`); color de `CATEGORY_COLORS` (se compara y se guarda en mayúsculas; otro → 400); nombre repetido → 409. Borrar una categoría deja sus eventos sin categoría.
+
+**Colores (tres paletas que no comparten ningún color)**
+- En `libs/calendar.js`: `CATEGORY_COLORS` (10, para las categorías escolares; `DEFAULT_CATEGORY_COLOR` es el primero y también el de un evento escolar sin categoría), `TASK_COLORS` (4, para las tareas; `DEFAULT_TASK_COLOR` es el primero) y `GROUP_EVENT_COLOR` (reservado para los eventos de grupo), más `COLOR_NAMES` (nombre en español de cada color, para la interfaz). `test-calendar.js` comprueba que no se repiten entre sí.
+- `calendar_categories.color` solo acepta `CATEGORY_COLORS` y `user_calendar.color` (solo tareas) solo `TASK_COLORS` → si no, 400 (`readPaletteColor` en el controller). Una tarea sin color usa `DEFAULT_TASK_COLOR`; en los eventos agregados la columna se ignora (`null`).
+- El frontend **no** tiene las paletas escritas: las pide a `GET /calendar/colors` con el hook `useCalendarColors` (una sola petición compartida, como `useLevels`). Los selectores (`calendar/ColorPicker`, círculos sin selector libre) muestran solo la paleta que corresponde.
+- Estilo en `CalendarView`: los **eventos** (escolares y de grupo) son bloques de color sólido; las **tareas**, borde del color, fondo claro (el color al 12 %) y una casilla ☐ / ☑ (completada). La leyenda de "Mi calendario" lo explica.
 - Las reglas viven en `canManageEvent`, `assertCanManageEvent` y `assertCanViewEvent` (`calendar.service.js`). En las listas, `can_edit` se calcula con las membresías del usuario cargadas en una consulta y `getGroupPermissions` (sin consultas por evento).
-- Constantes en `libs/calendar.js`: `EVENT_KINDS` (`school`, `group`, `task`), `TASK_COLOR`, `GROUP_EVENT_COLOR`, `DEFAULT_CATEGORY_COLOR`, `DEFAULT_CATEGORIES` (las siembra el seed con el administrador del seed como `created_by`: Académico, Exámenes, Cultural, Deportivo, Administrativo y Otro), `SCHOOL_EVENT_CREATOR_ROLES`, `CATEGORY_MANAGER_ROLES`, límites (título 3 a 200, lugar 200, descripción 5000, nombre de categoría 100) y `MAX_RANGE_DAYS` (93).
+- Constantes en `libs/calendar.js`: `EVENT_KINDS` (`school`, `group`, `task`), las paletas de colores (ver arriba), `DEFAULT_CATEGORIES` (las siembra el seed con el administrador del seed como `created_by` y colores de `CATEGORY_COLORS`: Académico, Exámenes, Cultural, Deportivo, Administrativo y Otro; si ya existen con un color fuera de la paleta, se lo corrige), `SCHOOL_EVENT_CREATOR_ROLES`, `CATEGORY_MANAGER_ROLES`, límites (título 3 a 200, lugar 200, descripción 5000, nombre de categoría 100) y `MAX_RANGE_DAYS` (93).
 - Endpoints (`/calendar`, todos con `authenticate`):
-  - `GET /?from=&to=` (rango obligatorio, máximo 93 días): calendario personal = eventos escolares agregados + eventos de mis grupos activos + mis tareas. Cada elemento: `{ id, kind, title, date, end_date, time, location, color, is_completed, group, category, can_edit }` (los ids se repiten entre tipos: la llave es `kind` + `id`). Un evento de varios días aparece si cualquier parte cae en el rango. Tres consultas en total.
+  - `GET /?from=&to=` (rango obligatorio, máximo 93 días): calendario personal = eventos escolares agregados + eventos de mis grupos activos + mis tareas. Cada elemento: `{ id, kind, title, date, end_date, time, location, color, is_completed, group, category, can_edit }` (`color`: el de la categoría, `GROUP_EVENT_COLOR` o el de la tarea) (los ids se repiten entre tipos: la llave es `kind` + `id`). Un evento de varios días aparece si cualquier parte cae en el rango. Tres consultas en total.
   - `GET /upcoming?days=7` (máximo 31): desde hoy, sin tareas completadas, ordenado.
-  - `GET /events?from=&to=&category_id=&group_id=`: sin `group_id`, todos los eventos escolares con `added`; con `group_id`, los del grupo (404 si no puede verlos). Sin `from` ni `to`: desde hoy y los siguientes 93 días.
+  - `GET /events?from=&to=&category_id=&group_id=`: sin `group_id`, todos los eventos escolares con `added` (fuente del calendario institucional); con `group_id`, los del grupo (404 si no puede verlos). Sin `from` ni `to`: desde hoy y los siguientes 93 días.
   - `GET|PATCH|DELETE /events/:id` (detalle con `description` y `creator`; `PATCH` con `group_id` → 400), `POST /events`, `POST|DELETE /events/:id/add`.
-  - `POST /tasks`, `PATCH /tasks/:id` (`title`, `event_date`, `is_completed`), `DELETE /tasks/:id`.
+  - `POST /tasks` (`title`, `event_date`, `color?`), `PATCH /tasks/:id` (`title`, `event_date`, `color`, `is_completed`), `DELETE /tasks/:id`.
   - `GET|POST /categories`, `PATCH|DELETE /categories/:id`.
+  - `GET /colors` → `{ category_colors, default_category_color, task_colors, default_task_color, group_event_color, names }`.
+
+**Calendario institucional** (pestaña de `/calendario?tab=institucional`, reemplaza a la antigua lista "Eventos escolares")
+- `calendar/InstitutionalCalendar`: el mismo `CalendarView` que "Mi calendario" con **todos** los eventos escolares (`GET /calendar/events?from=&to=` según el rango visible, con filtro por categoría), visible para todos.
+- Todos: al tocar un evento se abre `EventDetailModal` con "Agregar a mi calendario" / "Quitar de mi calendario". Los eventos con `added = true` llevan un ✓. Al agregar o quitar solo se actualiza ese evento (`onUpdated` del modal → `updateItem` del `ref` de `CalendarView`), sin recargar.
+- `Administrador` y `Administrativo`: al tocar un día se abre `EventFormModal` con esa fecha para crear un evento institucional; en el detalle editan o borran según `can_edit`.
+- `CalendarView` recibe la función de carga (`fetchItems`) y las acciones (`onItemClick`, `onDateClick`) como props; no se duplica el componente.
 - Por eso Grupos va **antes** que Calendario: los eventos de grupo dependen de los grupos.
 
 ### Niveles de publicación
@@ -428,7 +442,7 @@ Ref: reports.reviewed_by > users.id [delete: set null]
   - Generalizados: `useFeed(fetchPage, { create })`, `PostComposer` (`showLevel`, `placeholder`), `PostCard` (`showGroup`, `canModerate`; "en {grupo}" junto al autor; con `post.can_interact === false` deshabilita el like y los comentarios en cualquier página), `PostList` (`cardProps`), `CommentSection` (`readOnly`), `useChatMessages(kind, chatId)` y `ChatWindow` (`kind` = `CHAT_KINDS.PRIVATE | GROUP`; en grupo, avatar y nombre del remitente en `MessageBubble`), `UserSearch` (`onSelect`, `placeholder`) y `DropdownMenu` (`icon`).
 - Calendario: calendario personal (eventos escolares agregados, eventos de mis grupos y tareas), eventos escolares con categorías de colores, eventos de grupo con notificación a los miembros, tareas personales y administración de categorías.
   - Backend: dominio `calendar` (modelos `calendar_category`, `school_event` y `user_calendar`, `libs/calendar.js`, service, controller y `calendar.router.js` en `/calendar`). El seed crea las categorías iniciales. El tipo de notificación `event` lleva `preview` = `{ title, group, date }`.
-  - Frontend: `api/calendar.js`, `constants/calendar.js`, `utils/calendarDates.js` (`today()` con `America/Mexico_City`, `addDays`, `formatDateLabel`, `formatItemWhen`; fechas siempre como texto), página `Calendar` (`/calendario?tab=&date=`, reemplaza la página vacía; pestañas "Mi calendario" con filtros guardados en `localStorage`, leyenda y "Próximos 7 días", "Eventos escolares" y "Categorías"), y componentes `calendar/CalendarView` (FullCalendar en español, semana en lunes, mes en escritorio y lista en celular, pide solo el rango visible; el `end` de los eventos de varios días se manda un día después porque es exclusivo), `calendar/EventDetailModal`, `calendar/EventFormModal` (escolar y de grupo), `calendar/TaskFormModal`, `calendar/UpcomingList`, `calendar/SchoolEventsTab`, `calendar/CategoriesTab`, `calendar/GroupCalendar` (pestaña "Calendario" de `GroupPage`) y `calendar/UpcomingEvents` ("Próximos eventos" en el Feed). Estilos de FullCalendar en `index.css`; `MainLayout` da más ancho a `/calendario`. Notificación `event`: "{actor} programó {título} en {grupo}" → `/calendario?date=…`.
+  - Frontend: `api/calendar.js`, `constants/calendar.js`, `utils/calendarDates.js` (`today()` con `America/Mexico_City`, `addDays`, `formatDateLabel`, `formatItemWhen`; fechas siempre como texto), página `Calendar` (`/calendario?tab=&date=`, reemplaza la página vacía; pestañas "Mi calendario" con filtros guardados en `localStorage`, leyenda y "Próximos 7 días", "Calendario institucional" y "Categorías"), y componentes `calendar/CalendarView` (FullCalendar en español, semana en lunes, mes en escritorio y lista en celular, pide solo el rango visible; el `end` de los eventos de varios días se manda un día después porque es exclusivo; eventos en bloque sólido y tareas con borde y casilla; `ref.updateItem`), `calendar/EventDetailModal` (`onUpdated` opcional), `calendar/EventFormModal` (escolar y de grupo), `calendar/TaskFormModal` (con color), `calendar/UpcomingList`, `calendar/InstitutionalCalendar`, `calendar/CategoriesTab` (paleta de categorías), `calendar/ColorPicker`, hook `useCalendarColors`, `calendar/GroupCalendar` (pestaña "Calendario" de `GroupPage`) y `calendar/UpcomingEvents` ("Próximos eventos" en el Feed). Estilos de FullCalendar en `index.css`; `MainLayout` da más ancho a `/calendario`. Notificación `event`: "{actor} programó {título} en {grupo}" → `/calendario?date=…`.
 - `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` (con `test-helpers.js`; los siete últimos usan `socket.io-client`).
 
 ### Orden de los siguientes pasos

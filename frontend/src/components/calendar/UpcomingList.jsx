@@ -1,4 +1,5 @@
 import { CalendarDays, Loader2 } from 'lucide-react'
+import { EVENT_KINDS } from '../../constants/calendar.js'
 import { formatDateLabel, today } from '../../utils/calendarDates.js'
 
 // Lista compacta de próximos elementos del calendario (GET /calendar/upcoming), agrupados por día.
@@ -46,7 +47,12 @@ function UpcomingList({ items, loading, error, onItemClick, emptyText = 'No tien
                   onClick={() => onItemClick?.(item)}
                   className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-gray-50"
                 >
-                  <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} aria-hidden="true" />
+                  {/* Como en el calendario: los eventos con color sólido, las tareas solo con el borde */}
+                  <span
+                    className="mt-1.5 size-2.5 shrink-0 rounded-full"
+                    style={item.kind === EVENT_KINDS.TASK ? { border: `2px solid ${item.color}` } : { backgroundColor: item.color }}
+                    aria-hidden="true"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-gray-900">{item.title}</span>
                     <span className="block truncate text-xs text-gray-500">

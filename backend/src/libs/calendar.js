@@ -18,19 +18,66 @@ const EVENT_KINDS = Object.freeze({
   TASK: 'task', // tarea personal
 });
 
-// Colores fijos (las categorías tienen el suyo)
-const TASK_COLOR = '#0EA5E9';
-const GROUP_EVENT_COLOR = '#14B8A6';
-const DEFAULT_CATEGORY_COLOR = '#3B82F6'; // también el color de un evento escolar sin categoría
+// --- Colores: TRES paletas que no comparten ningún color (así nunca se confunde una tarea con un evento) ---
+// Siempre en mayúsculas '#RRGGBB'. El frontend no las tiene escritas: las pide a GET /calendar/colors.
+// test-calendar.js comprueba que no se repiten entre sí.
 
-// Categorías iniciales (las crea el seed, de forma idempotente)
+// Categorías de los eventos escolares (calendar_categories.color solo acepta estos)
+const CATEGORY_COLORS = Object.freeze([
+  '#2563EB', // azul
+  '#DC2626', // rojo
+  '#9333EA', // morado
+  '#16A34A', // verde
+  '#EA580C', // naranja
+  '#DB2777', // rosa
+  '#CA8A04', // amarillo
+  '#92400E', // café
+  '#475569', // gris
+  '#65A30D', // lima
+]);
+
+// Tareas personales (user_calendar.color solo acepta estos; se pintan con borde y fondo claro)
+const TASK_COLORS = Object.freeze([
+  '#0EA5E9', // celeste
+  '#6366F1', // índigo
+  '#F43F5E', // coral
+  '#C026D3', // fucsia
+]);
+const DEFAULT_TASK_COLOR = TASK_COLORS[0];
+
+// Color reservado para los eventos de grupo
+const GROUP_EVENT_COLOR = '#0D9488'; // verde azulado
+
+// Color por defecto de una categoría nueva y de un evento escolar sin categoría
+const DEFAULT_CATEGORY_COLOR = CATEGORY_COLORS[0];
+
+// Nombre de cada color, para la interfaz (aria-label y title de los selectores)
+const COLOR_NAMES = Object.freeze({
+  '#2563EB': 'Azul',
+  '#DC2626': 'Rojo',
+  '#9333EA': 'Morado',
+  '#16A34A': 'Verde',
+  '#EA580C': 'Naranja',
+  '#DB2777': 'Rosa',
+  '#CA8A04': 'Amarillo',
+  '#92400E': 'Café',
+  '#475569': 'Gris',
+  '#65A30D': 'Lima',
+  '#0EA5E9': 'Celeste',
+  '#6366F1': 'Índigo',
+  '#F43F5E': 'Coral',
+  '#C026D3': 'Fucsia',
+  '#0D9488': 'Verde azulado',
+});
+
+// Categorías iniciales (las crea el seed, de forma idempotente), con colores de CATEGORY_COLORS
 const DEFAULT_CATEGORIES = Object.freeze([
-  { name: 'Académico', color: '#3B82F6' },
-  { name: 'Exámenes', color: '#EF4444' },
-  { name: 'Cultural', color: '#A855F7' },
-  { name: 'Deportivo', color: '#22C55E' },
-  { name: 'Administrativo', color: '#F59E0B' },
-  { name: 'Otro', color: '#6B7280' },
+  { name: 'Académico', color: '#2563EB' },
+  { name: 'Exámenes', color: '#DC2626' },
+  { name: 'Cultural', color: '#9333EA' },
+  { name: 'Deportivo', color: '#16A34A' },
+  { name: 'Administrativo', color: '#EA580C' },
+  { name: 'Otro', color: '#475569' },
 ]);
 
 // Roles que crean eventos escolares (globales) y que administran las categorías
@@ -48,7 +95,6 @@ const MAX_UPCOMING_DAYS = 31;
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)(:00)?$/;
-const COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
 // --- Fechas como texto 'YYYY-MM-DD' ---
 
@@ -91,9 +137,12 @@ function formatTime(value) {
 module.exports = {
   TIME_ZONE,
   EVENT_KINDS,
-  TASK_COLOR,
+  CATEGORY_COLORS,
+  TASK_COLORS,
+  DEFAULT_TASK_COLOR,
   GROUP_EVENT_COLOR,
   DEFAULT_CATEGORY_COLOR,
+  COLOR_NAMES,
   DEFAULT_CATEGORIES,
   SCHOOL_EVENT_CREATOR_ROLES,
   CATEGORY_MANAGER_ROLES,
@@ -106,7 +155,6 @@ module.exports = {
   DEFAULT_UPCOMING_DAYS,
   MAX_UPCOMING_DAYS,
   TIME_REGEX,
-  COLOR_REGEX,
   isValidDate,
   today,
   addDays,

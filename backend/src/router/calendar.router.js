@@ -22,9 +22,12 @@ router.post('/events/:id/add', calendarController.addToCalendar); // solo evento
 router.delete('/events/:id/add', calendarController.removeFromCalendar);
 
 // Tareas personales
-router.post('/tasks', calendarController.createTask); // { title, event_date }
-router.patch('/tasks/:id', calendarController.updateTask); // { title?, event_date?, is_completed? }
+router.post('/tasks', calendarController.createTask); // { title, event_date, color? }
+router.patch('/tasks/:id', calendarController.updateTask); // { title?, event_date?, color?, is_completed? }
 router.delete('/tasks/:id', calendarController.deleteTask);
+
+// Paletas de colores (categorías, tareas y eventos de grupo; no comparten colores)
+router.get('/colors', calendarController.getColors);
 
 // Categorías (crear, editar y borrar: Administrativo y Administrador)
 router.get('/categories', calendarController.listCategories);

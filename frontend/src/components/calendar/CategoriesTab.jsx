@@ -2,15 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import * as calendarApi from '../../api/calendar.js'
 import { getErrorMessage } from '../../api/axios.js'
-import { DEFAULT_CATEGORY_COLOR, MAX_CATEGORY_NAME } from '../../constants/calendar.js'
+import { MAX_CATEGORY_NAME } from '../../constants/calendar.js'
+import { useCalendarColors } from '../../hooks/useCalendarColors.js'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
+import ColorPicker from './ColorPicker.jsx'
 
 const INPUT_CLASS =
   'min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20'
 
 // Pestaña "Categorías" de /calendario (solo Administrativo y Administrador; el backend también lo valida):
-// lista con selector de color para crear, editar y borrar. Borrar deja sus eventos sin categoría.
+// lista con selector de color (solo los de category_colors) para crear, editar y borrar. Borrar deja sus eventos sin categoría.
 // onChanged(): algo cambió (los colores del calendario pueden cambiar).
 function CategoriesTab({ onChanged }) {
   const [categories, setCategories] = useState([])
@@ -141,24 +143,27 @@ function CategoryRow({ category, onSave, onDelete }) {
   )
 }
 
-// Nombre + selector de color. onSubmit({ name, color }) puede lanzar: el error se muestra aquí.
+// Nombre + selector de color (círculos de category_colors). onSubmit({ name, color }) puede lanzar: el error se
+// muestra aquí.
 function CategoryForm({ initial, submitLabel, icon: Icon, onSubmit, onCancel, resetAfter = false }) {
+  const { colors, error: colorsError } = useCalendarColors()
   const [name, setName] = useState(initial?.name ?? '')
-  const [color, setColor] = useState(initial?.color ?? DEFAULT_CATEGORY_COLOR)
+  const [pickedColor, setPickedColor] = useState(initial?.color ?? null) // null = el predeterminado
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const trimmed = name.trim()
+  const color = pickedColor ?? colors?.default_category_color ?? null
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (trimmed.length < 2 || saving) return
+    if (trimmed.length < 2 || !color || saving) return
     setSaving(true)
     setError('')
     try {
-      await onSubmit({ name: trimmed, color: color.toUpperCase() })
+      await onSubmit({ name: trimmed, color })
       if (resetAfter) {
         setName('')
-        setColor(DEFAULT_CATEGORY_COLOR)
+        setPickedColor(null)
       }
     } catch (err) {
       setError(getErrorMessage(err))
@@ -171,13 +176,6 @@ function CategoryForm({ initial, submitLabel, icon: Icon, onSubmit, onCancel, re
     <form onSubmit={handleSubmit}>
       <fieldset disabled={saving} className="flex flex-wrap items-center gap-2">
         <input
-          type="color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-          aria-label="Color"
-          className="h-9 w-12 shrink-0 cursor-pointer rounded border border-gray-300 bg-white p-0.5"
-        />
-        <input
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -188,7 +186,7 @@ function CategoryForm({ initial, submitLabel, icon: Icon, onSubmit, onCancel, re
         />
         <button
           type="submit"
-          disabled={trimmed.length < 2}
+          disabled={trimmed.length < 2 || !color}
           className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-50"
         >
           {saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : Icon && <Icon className="size-4" aria-hidden="true" />}
@@ -199,6 +197,16 @@ function CategoryForm({ initial, submitLabel, icon: Icon, onSubmit, onCancel, re
             Cancelar
           </button>
         )}
+        <div className="w-full pt-1">
+          <ColorPicker
+            label="Color de la categoría"
+            colors={colors?.category_colors}
+            names={colors?.names}
+            value={color}
+            onChange={setPickedColor}
+            error={colorsError}
+          />
+        </div>
       </fieldset>
       {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
     </form>

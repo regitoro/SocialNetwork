@@ -3,7 +3,8 @@ const { DEFAULT_CATEGORY_COLOR, MAX_CATEGORY_NAME } = require('../libs/calendar'
 
 const CALENDAR_CATEGORY_TABLE = 'calendar_categories';
 
-// Categoría de los eventos del calendario (Académico, Exámenes...), con su color '#RRGGBB'.
+// Categoría de los eventos del calendario (Académico, Exámenes...), con su color: uno de CATEGORY_COLORS
+// (libs/calendar.js; lo valida el controller).
 // La administran Administrativo y Administrador. Al borrarla, sus eventos quedan sin categoría (SET NULL).
 // created_by RESTRICT: no se puede borrar un usuario que creó categorías.
 const CalendarCategorySchema = {

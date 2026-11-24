@@ -7,9 +7,12 @@ const { activeMemberSql } = require('../libs/groups');
 const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const {
   EVENT_KINDS,
-  TASK_COLOR,
+  CATEGORY_COLORS,
+  TASK_COLORS,
+  DEFAULT_TASK_COLOR,
   GROUP_EVENT_COLOR,
   DEFAULT_CATEGORY_COLOR,
+  COLOR_NAMES,
   SCHOOL_EVENT_CREATOR_ROLES,
   CATEGORY_MANAGER_ROLES,
   today,
@@ -150,7 +153,8 @@ function formatEventDetail(e, canEdit) {
   };
 }
 
-// Una tarea personal como elemento del calendario (solo la ve su dueño, así que siempre puede editarla)
+// Una tarea personal como elemento del calendario (solo la ve su dueño, así que siempre puede editarla).
+// color: el que eligió (de TASK_COLORS); las filas sin color usan DEFAULT_TASK_COLOR.
 function formatTask(t) {
   return {
     id: t.id,
@@ -160,7 +164,7 @@ function formatTask(t) {
     end_date: null,
     time: null,
     location: null,
-    color: TASK_COLOR,
+    color: t.color ?? DEFAULT_TASK_COLOR,
     is_completed: t.is_completed,
     group: null,
     category: null,
@@ -374,12 +378,14 @@ async function findTask(user, id) {
   return task;
 }
 
-// data ya validada: { title, event_date }
-async function createTask(user, { title, event_date }) {
-  return formatTask(await UserCalendar.create({ user_id: user.id, title, event_date }));
+// data ya validada: { title, event_date, color? } (color ya es de TASK_COLORS; si no viene, el predeterminado)
+async function createTask(user, { title, event_date, color }) {
+  return formatTask(
+    await UserCalendar.create({ user_id: user.id, title, event_date, color: color ?? DEFAULT_TASK_COLOR })
+  );
 }
 
-// changes ya validados: { title?, event_date?, is_completed? }
+// changes ya validados: { title?, event_date?, color?, is_completed? }
 async function updateTask(user, id, changes) {
   const task = await findTask(user, id);
   await task.update(changes);
@@ -388,6 +394,21 @@ async function updateTask(user, id, changes) {
 
 async function deleteTask(user, id) {
   await (await findTask(user, id)).destroy();
+}
+
+// --- Colores ---
+
+// GET /calendar/colors: las tres paletas (no comparten colores) y el nombre de cada color, para que el frontend
+// no las tenga escritas a mano.
+function getColors() {
+  return {
+    category_colors: CATEGORY_COLORS,
+    default_category_color: DEFAULT_CATEGORY_COLOR,
+    task_colors: TASK_COLORS,
+    default_task_color: DEFAULT_TASK_COLOR,
+    group_event_color: GROUP_EVENT_COLOR,
+    names: COLOR_NAMES,
+  };
 }
 
 // --- Categorías (las administran Administrativo y Administrador) ---
@@ -447,6 +468,7 @@ module.exports = {
   createTask,
   updateTask,
   deleteTask,
+  getColors,
   listCategories,
   createCategory,
   updateCategory,

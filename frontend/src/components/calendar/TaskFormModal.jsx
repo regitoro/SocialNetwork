@@ -3,13 +3,16 @@ import { Loader2, X } from 'lucide-react'
 import * as calendarApi from '../../api/calendar.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { MAX_EVENT_TITLE, MIN_EVENT_TITLE } from '../../constants/calendar.js'
+import { useCalendarColors } from '../../hooks/useCalendarColors.js'
 import { isValidDate, today } from '../../utils/calendarDates.js'
 import Modal from '../ui/Modal.jsx'
+import ColorPicker from './ColorPicker.jsx'
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50'
 
-// Modal para crear o editar una tarea personal: título y fecha (texto 'YYYY-MM-DD').
+// Modal para crear o editar una tarea personal: título, fecha (texto 'YYYY-MM-DD') y color (uno de task_colors;
+// el predeterminado ya viene seleccionado).
 // - Crear: <TaskFormModal open initialDate="2026-12-10" onClose={..} onSaved={(task) => ..} />
 // - Editar: <TaskFormModal open task={item} ... />
 function TaskFormModal({ open, ...props }) {
@@ -20,6 +23,9 @@ function TaskForm({ task = null, initialDate, onClose, onSaved }) {
   const isEditing = Boolean(task)
   const [title, setTitle] = useState(task?.title ?? '')
   const [date, setDate] = useState(task?.date ?? initialDate ?? today())
+  const { colors, error: colorsError } = useCalendarColors()
+  const [pickedColor, setPickedColor] = useState(task?.color ?? null) // null = el predeterminado
+  const color = pickedColor ?? colors?.default_task_color ?? null
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const titleId = useId()
@@ -31,6 +37,8 @@ function TaskForm({ task = null, initialDate, onClose, onSaved }) {
   const changes = {}
   if (!isEditing || trimmed !== task.title) changes.title = trimmed
   if (!isEditing || date !== task.date) changes.event_date = date
+  // Si las paletas no cargaron, se crea sin color y el backend usa el predeterminado
+  if (color && (!isEditing || color !== task.color)) changes.color = color
   const canSubmit =
     trimmed.length >= MIN_EVENT_TITLE && isValidDate(date) && Object.keys(changes).length > 0 && !saving
 
@@ -88,6 +96,17 @@ function TaskForm({ task = null, initialDate, onClose, onSaved }) {
               Fecha
             </label>
             <input id={dateId} type="date" value={date} onChange={(e) => setDate(e.target.value)} className={INPUT_CLASS} />
+          </div>
+          <div>
+            <p className="mb-1.5 block text-sm font-medium text-gray-700">Color</p>
+            <ColorPicker
+              label="Color de la tarea"
+              colors={colors?.task_colors}
+              names={colors?.names}
+              value={color}
+              onChange={setPickedColor}
+              error={colorsError}
+            />
           </div>
           <p className="text-xs text-gray-500">Solo tú puedes ver tus tareas.</p>
         </fieldset>

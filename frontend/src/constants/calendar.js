@@ -9,16 +9,14 @@ export const EVENT_KINDS = Object.freeze({
   TASK: 'task', // tarea personal
 })
 
-// Colores fijos (las categorías tienen el suyo)
-export const TASK_COLOR = '#0EA5E9'
-export const GROUP_EVENT_COLOR = '#14B8A6'
-export const DEFAULT_CATEGORY_COLOR = '#3B82F6'
+// Los COLORES (paletas de categorías, de tareas y el de los eventos de grupo) no se escriben aquí: vienen del
+// backend con GET /calendar/colors → hook useCalendarColors (hooks/useCalendarColors.js).
 
-// Filtros de "Mi calendario" y su leyenda (los escolares usan el color de su categoría)
+// Filtros de "Mi calendario" y su leyenda
 export const KIND_OPTIONS = [
-  { value: EVENT_KINDS.SCHOOL, label: 'Escolares', color: DEFAULT_CATEGORY_COLOR },
-  { value: EVENT_KINDS.GROUP, label: 'Grupos', color: GROUP_EVENT_COLOR },
-  { value: EVENT_KINDS.TASK, label: 'Tareas', color: TASK_COLOR },
+  { value: EVENT_KINDS.SCHOOL, label: 'Escolares' },
+  { value: EVENT_KINDS.GROUP, label: 'Grupos' },
+  { value: EVENT_KINDS.TASK, label: 'Tareas' },
 ]
 
 // Quién crea eventos escolares y administra las categorías (el backend es quien valida)

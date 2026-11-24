@@ -24,12 +24,15 @@ const KIND_LABELS = {
 // - tarea: casilla "Completada", Editar (TaskFormModal) y Eliminar
 // <EventDetailModal item={item} onClose={..} onChanged={() => recargar()} />  (item null = cerrado)
 // onChanged(): algo cambió (para que el calendario o la lista se vuelvan a cargar).
+// onUpdated({ kind, id, ...cambios }) (opcional): para las acciones rápidas (agregar, quitar, completar); si se pasa,
+// se llama EN LUGAR de onChanged para actualizar solo ese elemento sin recargar (ej. el ✓ del calendario
+// institucional).
 function EventDetailModal({ item, ...props }) {
   // key: al abrir otro elemento, todo empieza de cero
   return item ? <EventDetail key={`${item.kind}-${item.id}`} item={item} {...props} /> : null
 }
 
-function EventDetail({ item, onClose, onChanged }) {
+function EventDetail({ item, onClose, onChanged, onUpdated }) {
   const isTask = item.kind === EVENT_KINDS.TASK
   // Los eventos se piden completos (descripción, creador y si ya lo agregaste); la tarea ya viene completa
   const [detail, setDetail] = useState(isTask ? item : null)
@@ -66,7 +69,8 @@ function EventDetail({ item, onClose, onChanged }) {
     try {
       await action()
       setDetail((prev) => ({ ...prev, ...next }))
-      onChanged()
+      if (onUpdated) onUpdated({ kind: item.kind, id: item.id, ...next })
+      else onChanged()
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {

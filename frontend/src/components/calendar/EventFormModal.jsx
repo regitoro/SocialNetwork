@@ -103,7 +103,7 @@ function EventForm({ event = null, groupId = null, initialDate, onClose, onSaved
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
           <h2 id={titleId} className="text-lg font-semibold text-gray-900">
-            {isEditing ? 'Editar evento' : groupId ? 'Nuevo evento del grupo' : 'Nuevo evento escolar'}
+            {isEditing ? 'Editar evento' : groupId ? 'Nuevo evento del grupo' : 'Nuevo evento institucional'}
           </h2>
           <button
             type="button"

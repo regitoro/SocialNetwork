@@ -3,7 +3,7 @@ const postsController = require('../controller/posts.controller');
 const { authenticate } = require('../libs/auth.middleware');
 const { uploadImages } = require('../libs/upload');
 const { MAX_POST_IMAGES } = require('../service/posts.service');
-
+//multer
 // Montado en /api/posts. Todas las rutas necesitan sesión.
 const router = express.Router();
 

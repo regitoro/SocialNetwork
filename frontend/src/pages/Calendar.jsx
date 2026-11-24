@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CalendarDays, ListChecks, Palette, Plus, School } from 'lucide-react'
+import { CalendarDays, ListChecks, Palette, Plus, School, Square } from 'lucide-react'
 import * as calendarApi from '../api/calendar.js'
 import { getErrorMessage } from '../api/axios.js'
 import { useAuth } from '../context/AuthContext.jsx'
-import { CALENDAR_FILTERS_KEY, KIND_OPTIONS, UPCOMING_DAYS } from '../constants/calendar.js'
+import { CALENDAR_FILTERS_KEY, EVENT_KINDS, KIND_OPTIONS, UPCOMING_DAYS } from '../constants/calendar.js'
+import { useCalendarColors } from '../hooks/useCalendarColors.js'
 import { canManageCategories } from '../utils/permissions.js'
 import { isValidDate } from '../utils/calendarDates.js'
 import PageHeader from '../components/PageHeader.jsx'
@@ -12,16 +13,17 @@ import Tabs from '../components/ui/Tabs.jsx'
 import CalendarView from '../components/calendar/CalendarView.jsx'
 import CategoriesTab from '../components/calendar/CategoriesTab.jsx'
 import EventDetailModal from '../components/calendar/EventDetailModal.jsx'
-import SchoolEventsTab from '../components/calendar/SchoolEventsTab.jsx'
+import InstitutionalCalendar from '../components/calendar/InstitutionalCalendar.jsx'
 import TaskFormModal from '../components/calendar/TaskFormModal.jsx'
 import UpcomingList from '../components/calendar/UpcomingList.jsx'
 
-const TAB_IDS = Object.freeze({ MINE: 'mi', SCHOOL: 'escolares', CATEGORIES: 'categorias' })
+const TAB_IDS = Object.freeze({ MINE: 'mi', INSTITUTIONAL: 'institucional', CATEGORIES: 'categorias' })
 
 // Página /calendario (acepta ?date=YYYY-MM-DD para abrir en esa fecha y ?tab=).
 // - Mi calendario: eventos escolares agregados + eventos de mis grupos + mis tareas, con filtros, leyenda y
 //   "Próximos 7 días".
-// - Eventos escolares: todos los próximos, para agregarlos.
+// - Calendario institucional: todos los eventos escolares en el calendario, para agregarlos (y crearlos, editarlos
+//   o borrarlos: Administrativo y Administrador).
 // - Categorías: solo Administrativo y Administrador.
 function Calendar() {
   const { user } = useAuth()
@@ -32,7 +34,7 @@ function Calendar() {
 
   const tabs = [
     { id: TAB_IDS.MINE, label: 'Mi calendario', icon: CalendarDays },
-    { id: TAB_IDS.SCHOOL, label: 'Eventos escolares', icon: School },
+    { id: TAB_IDS.INSTITUTIONAL, label: 'Calendario institucional', icon: School },
     ...(canManageCategories(user) ? [{ id: TAB_IDS.CATEGORIES, label: 'Categorías', icon: Palette }] : []),
   ]
   const requested = searchParams.get('tab')
@@ -52,7 +54,7 @@ function Calendar() {
 
       {/* key: al llegar con otra ?date= (ej. desde una notificación) el calendario se abre en esa fecha */}
       {tab === TAB_IDS.MINE && <MyCalendar key={initialDate} initialDate={initialDate} refreshKey={refreshKey} onChanged={refresh} />}
-      {tab === TAB_IDS.SCHOOL && <SchoolEventsTab onChanged={refresh} />}
+      {tab === TAB_IDS.INSTITUTIONAL && <InstitutionalCalendar key={initialDate} initialDate={initialDate} onChanged={refresh} />}
       {tab === TAB_IDS.CATEGORIES && <CategoriesTab onChanged={refresh} />}
     </>
   )
@@ -77,7 +79,31 @@ function saveFilters(kinds) {
   }
 }
 
+// Muestra de la leyenda, con el mismo estilo que en el calendario: los eventos con bloque de color sólido y las
+// tareas con borde, fondo claro y casilla. color null = las paletas todavía se están cargando.
+function LegendSwatch({ kind, color }) {
+  const shown = color ?? '#9CA3AF'
+  if (kind === EVENT_KINDS.TASK) {
+    return (
+      <span
+        className="flex size-4 items-center justify-center rounded-sm border-[1.5px]"
+        style={{ borderColor: shown, backgroundColor: `${shown}1F` }}
+        aria-hidden="true"
+      >
+        <Square className="size-2.5" style={{ color: shown }} strokeWidth={3} />
+      </span>
+    )
+  }
+  return <span className="size-4 rounded-sm" style={{ backgroundColor: shown }} aria-hidden="true" />
+}
+
 function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
+  const { colors } = useCalendarColors()
+  const legendColor = {
+    [EVENT_KINDS.SCHOOL]: colors?.default_category_color,
+    [EVENT_KINDS.GROUP]: colors?.group_event_color,
+    [EVENT_KINDS.TASK]: colors?.default_task_color,
+  }
   const [kinds, setKinds] = useState(readFilters)
   const [localKey, setLocalKey] = useState(0)
   const [selected, setSelected] = useState(null)
@@ -129,7 +155,7 @@ function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
                   active ? 'bg-white text-gray-900 ring-gray-300' : 'bg-gray-100 text-gray-400 line-through ring-transparent'
                 }`}
               >
-                <span className="size-2.5 rounded-full" style={{ backgroundColor: option.color }} aria-hidden="true" />
+                <LegendSwatch kind={option.value} color={legendColor[option.value]} />
                 {option.label}
               </button>
             )
@@ -145,7 +171,11 @@ function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
         </button>
       </div>
       <p className="mb-3 text-xs text-gray-500">
-        Los eventos escolares usan el color de su categoría. Toca un día para agregar una tarea.
+        Los <strong className="font-semibold">eventos</strong> se ven como bloques de color sólido (los escolares con el
+        color de su categoría; los de tus grupos, siempre del mismo color
+        {colors && ` (${colors.names[colors.group_event_color]?.toLowerCase()})`}). Las{' '}
+        <strong className="font-semibold">tareas</strong> llevan borde de color, fondo claro y una casilla: ☐ pendiente,
+        ☑ completada. Toca un día para agregar una tarea.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">

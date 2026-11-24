@@ -11,7 +11,8 @@ const {
   DEFAULT_UPCOMING_DAYS,
   MAX_UPCOMING_DAYS,
   TIME_REGEX,
-  COLOR_REGEX,
+  CATEGORY_COLORS,
+  TASK_COLORS,
   isValidDate,
   today,
   addDays,
@@ -85,12 +86,16 @@ function readCategoryName(value) {
   return name;
 }
 
-function readColor(value) {
-  if (typeof value !== 'string' || !COLOR_REGEX.test(value)) {
-    throw new HttpError(400, 'El color debe tener el formato #RRGGBB');
-  }
-  return value.toUpperCase();
+// Color de una paleta (CATEGORY_COLORS o TASK_COLORS; las paletas no comparten colores). Se compara y se guarda en
+// mayúsculas. label: para el mensaje ("las categorías", "las tareas").
+function readPaletteColor(value, palette, label) {
+  const color = typeof value === 'string' ? value.toUpperCase() : '';
+  if (!palette.includes(color)) throw new HttpError(400, `El color no es válido para ${label}`);
+  return color;
 }
+
+const readCategoryColor = (value) => readPaletteColor(value, CATEGORY_COLORS, 'las categorías');
+const readTaskColor = (value) => readPaletteColor(value, TASK_COLORS, 'las tareas');
 
 const readId = (req) => readPositiveInt(req.params.id, 'El id');
 
@@ -186,23 +191,25 @@ const removeFromCalendar = asyncHandler(async (req, res) => {
 
 // --- Tareas ---
 
-// POST /calendar/tasks { title, event_date } → 201 { task }
+// POST /calendar/tasks { title, event_date, color? } → 201 { task }  (sin color: DEFAULT_TASK_COLOR)
 const createTask = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const task = await calendarService.createTask(req.user, {
     title: readTitle(body.title),
     event_date: readDate(body.event_date, 'La fecha'),
+    color: body.color === undefined ? undefined : readTaskColor(body.color),
   });
   res.status(201).json({ task });
 });
 
-// PATCH /calendar/tasks/:id { title?, event_date?, is_completed? } → { task }
+// PATCH /calendar/tasks/:id { title?, event_date?, color?, is_completed? } → { task }
 const updateTask = asyncHandler(async (req, res) => {
   const id = readId(req);
   const body = req.body || {};
   const changes = {};
   if (body.title !== undefined) changes.title = readTitle(body.title);
   if (body.event_date !== undefined) changes.event_date = readDate(body.event_date, 'La fecha');
+  if (body.color !== undefined) changes.color = readTaskColor(body.color);
   if (body.is_completed !== undefined) changes.is_completed = readBoolean(body.is_completed, 'is_completed');
   if (Object.keys(changes).length === 0) throw new HttpError(400, 'No hay cambios que guardar');
   res.json({ task: await calendarService.updateTask(req.user, id, changes) });
@@ -214,6 +221,14 @@ const deleteTask = asyncHandler(async (req, res) => {
   res.status(204).end();
 });
 
+// --- Colores ---
+
+// GET /calendar/colors → { category_colors, default_category_color, task_colors, default_task_color,
+//                          group_event_color, names }
+const getColors = (req, res) => {
+  res.json(calendarService.getColors());
+};
+
 // --- Categorías ---
 
 // GET /calendar/categories → { categories }
@@ -221,12 +236,12 @@ const listCategories = asyncHandler(async (req, res) => {
   res.json({ categories: await calendarService.listCategories() });
 });
 
-// POST /calendar/categories { name, color? } → 201 { category }
+// POST /calendar/categories { name, color? } → 201 { category }  (color: uno de CATEGORY_COLORS)
 const createCategory = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const category = await calendarService.createCategory(req.user, {
     name: readCategoryName(body.name),
-    color: body.color === undefined ? undefined : readColor(body.color),
+    color: body.color === undefined ? undefined : readCategoryColor(body.color),
   });
   res.status(201).json({ category });
 });
@@ -237,7 +252,7 @@ const updateCategory = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const changes = {};
   if (body.name !== undefined) changes.name = readCategoryName(body.name);
-  if (body.color !== undefined) changes.color = readColor(body.color);
+  if (body.color !== undefined) changes.color = readCategoryColor(body.color);
   if (Object.keys(changes).length === 0) throw new HttpError(400, 'No hay cambios que guardar');
   res.json({ category: await calendarService.updateCategory(req.user, id, changes) });
 });
@@ -261,6 +276,7 @@ module.exports = {
   createTask,
   updateTask,
   deleteTask,
+  getColors,
   listCategories,
   createCategory,
   updateCategory,

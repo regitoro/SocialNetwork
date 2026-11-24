@@ -8,7 +8,7 @@ const sequelize = require('./sequelize');
 const { Role, User, Profile, Level, CalendarCategory } = require('../models');
 const { ROLES } = require('./roles');
 const { LEVELS } = require('./levels');
-const { DEFAULT_CATEGORIES } = require('./calendar');
+const { DEFAULT_CATEGORIES, CATEGORY_COLORS } = require('./calendar');
 
 // Orden exacto: Alumno debe quedar con id 1 (default de users.role_id)
 const ROLE_ORDER = [ROLES.ALUMNO, ROLES.DOCENTE, ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR];
@@ -63,13 +63,19 @@ async function seedAdmin(adminRole) {
   return admin;
 }
 
-// Categorías iniciales del calendario (por nombre: si ya existe, no se toca). created_by = el administrador del seed.
+// Categorías iniciales del calendario (por nombre). created_by = el administrador del seed.
+// Si ya existe, solo se le corrige el color cuando no es de CATEGORY_COLORS (datos de antes de las paletas).
 async function seedCalendarCategories(admin) {
   for (const { name, color } of DEFAULT_CATEGORIES) {
-    const [, created] = await CalendarCategory.findOrCreate({
+    const [category, created] = await CalendarCategory.findOrCreate({
       where: { name },
       defaults: { color, created_by: admin.id },
     });
+    if (!created && !CATEGORY_COLORS.includes(category.color)) {
+      await category.update({ color });
+      console.log(`  Categoría del calendario ${name}: color actualizado a ${color}`);
+      continue;
+    }
     console.log(`  Categoría del calendario ${name} ${created ? 'creada' : 'ya existía'}`);
   }
 }

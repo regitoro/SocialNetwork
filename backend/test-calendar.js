@@ -8,6 +8,7 @@ const { io } = require('socket.io-client');
 const { SchoolEvent, CalendarCategory, UserGroup } = require('./src/models');
 const { ROLES } = require('./src/libs/roles');
 const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
+const { CATEGORY_COLORS, TASK_COLORS, DEFAULT_TASK_COLOR, GROUP_EVENT_COLOR } = require('./src/libs/calendar');
 const { call, check, show, createUser, suffix, run } = require('./test-helpers');
 
 const SOCKET_URL = `http://localhost:${(process.env.PORT || '3001').trim()}`;
@@ -69,7 +70,17 @@ async function main() {
   }
 }
 
+// Las tres paletas no comparten colores (ni repiten dentro de sí mismas) y el predeterminado es de su paleta
+function checkPalettes() {
+  const all = [...CATEGORY_COLORS, ...TASK_COLORS, GROUP_EVENT_COLOR];
+  const repeated = all.filter((color, i) => all.indexOf(color) !== i);
+  check('las paletas de colores no se repiten entre sí', repeated.length === 0, repeated.join(', '));
+  check('todos los colores tienen formato #RRGGBB en mayúsculas', all.every((color) => /^#[0-9A-F]{6}$/.test(color)));
+  check('el color predeterminado de las tareas es de TASK_COLORS', TASK_COLORS.includes(DEFAULT_TASK_COLOR));
+}
+
 async function tests() {
+  checkPalettes();
   const alumno = await newUser('c_alumno');
   const alumno2 = await newUser('c_alumno2');
   const outsider = await newUser('c_fuera');
@@ -79,6 +90,17 @@ async function tests() {
   const categories = (await call('GET', '/calendar/categories', alumno.token)).data.categories;
   check('el seed creó las categorías iniciales', ['Académico', 'Exámenes', 'Cultural', 'Deportivo', 'Administrativo', 'Otro'].every((name) => categories.some((c) => c.name === name)));
   const academico = categories.find((c) => c.name === 'Académico');
+  check('las categorías del seed usan colores de CATEGORY_COLORS', categories.every((c) => CATEGORY_COLORS.includes(c.color)));
+
+  const colors = await call('GET', '/calendar/colors', alumno.token);
+  check(
+    'GET /calendar/colors devuelve las tres paletas',
+    colors.status === 200 &&
+      colors.data.category_colors.length === CATEGORY_COLORS.length &&
+      colors.data.task_colors.length === TASK_COLORS.length &&
+      colors.data.default_task_color === DEFAULT_TASK_COLOR &&
+      colors.data.group_event_color === GROUP_EVENT_COLOR
+  );
 
   // --- Eventos escolares: quién los crea ---
   const schoolBody = { title: 'Ceremonia de fin de año', event_date: `${MONTH}-10`, event_time: '09:30', location: 'Auditorio', category_id: academico.id };
@@ -116,6 +138,7 @@ async function tests() {
   const notified = nextEvent(alumno2Socket, 'notification:new');
   const groupEvent = await createEvent(docente, { title: 'Examen parcial', event_date: `${MONTH}-15`, group_id: groupId });
   check('un Docente admin crea un evento del grupo → 201', groupEvent.status === 201 && groupEvent.data.event.kind === 'group');
+  check('el evento del grupo usa GROUP_EVENT_COLOR', groupEvent.data.event.color === GROUP_EVENT_COLOR);
   const groupEventId = groupEvent.data.event.id;
   const notification = (await notified)?.notification;
   check(
@@ -175,17 +198,32 @@ async function tests() {
   check('aparece completada en GET /calendar', findItem(await calendarOf(alumno), 'task', taskId)?.is_completed === true);
   check('una tarea sin título → 400', (await call('POST', '/calendar/tasks', alumno.token, { event_date: `${MONTH}-12` })).status === 400);
 
+  // --- Colores de las tareas ---
+  check('una tarea sin color usa el predeterminado', task.data.task.color === DEFAULT_TASK_COLOR);
+  const colored = await call('POST', '/calendar/tasks', alumno.token, { title: 'Estudiar', event_date: `${MONTH}-13`, color: TASK_COLORS[2].toLowerCase() });
+  check('una tarea con un color de TASK_COLORS → 201 (en mayúsculas)', colored.status === 201 && colored.data.task.color === TASK_COLORS[2]);
+  check('una tarea con un color de categoría → 400', (await call('POST', '/calendar/tasks', alumno.token, { title: 'Estudiar', event_date: `${MONTH}-13`, color: CATEGORY_COLORS[0] })).status === 400);
+  check('una tarea con el color de los grupos → 400', (await call('POST', '/calendar/tasks', alumno.token, { title: 'Estudiar', event_date: `${MONTH}-13`, color: GROUP_EVENT_COLOR })).status === 400);
+  const recolored = await call('PATCH', `/calendar/tasks/${taskId}`, alumno.token, { color: TASK_COLORS[1] });
+  check('cambiar el color de una tarea', recolored.data?.task?.color === TASK_COLORS[1]);
+  check('cambiarlo a un color de categoría → 400', (await call('PATCH', `/calendar/tasks/${taskId}`, alumno.token, { color: CATEGORY_COLORS[1] })).status === 400);
+  check('GET /calendar devuelve el color de la tarea', findItem(await calendarOf(alumno), 'task', taskId)?.color === TASK_COLORS[1]);
+
   // --- Próximos días (hoy en adelante, sin tareas completadas) ---
   const upcoming = await call('GET', '/calendar/upcoming?days=7', alumno.token);
   check('GET /calendar/upcoming responde con items', upcoming.status === 200 && Array.isArray(upcoming.data.items));
   check('days de más de 31 → 400', (await call('GET', '/calendar/upcoming?days=60', alumno.token)).status === 400);
 
   // --- Categorías ---
-  check('un Alumno no crea categorías → 403', (await call('POST', '/calendar/categories', alumno.token, { name: `Cat ${suffix}`, color: '#000000' })).status === 403);
+  check('un Alumno no crea categorías → 403', (await call('POST', '/calendar/categories', alumno.token, { name: `Cat ${suffix}`, color: CATEGORY_COLORS[3] })).status === 403);
   check('color inválido → 400', (await call('POST', '/calendar/categories', admvo.token, { name: `Cat ${suffix}`, color: 'rojo' })).status === 400);
-  const category = await call('POST', '/calendar/categories', admvo.token, { name: `Cat ${suffix}`, color: '#abcdef' });
-  check('un Administrativo crea una categoría (color en mayúsculas)', category.status === 201 && category.data.category.color === '#ABCDEF');
-  check('nombre repetido → 409', (await call('POST', '/calendar/categories', admvo.token, { name: `Cat ${suffix}`, color: '#123456' })).status === 409);
+  check('un color fuera de la paleta → 400', (await call('POST', '/calendar/categories', admvo.token, { name: `Cat ${suffix}`, color: '#ABCDEF' })).status === 400);
+  check('un color de tarea en una categoría → 400', (await call('POST', '/calendar/categories', admvo.token, { name: `Cat ${suffix}`, color: TASK_COLORS[0] })).status === 400);
+  check('el color de los grupos en una categoría → 400', (await call('POST', '/calendar/categories', admvo.token, { name: `Cat ${suffix}`, color: GROUP_EVENT_COLOR })).status === 400);
+  const category = await call('POST', '/calendar/categories', admvo.token, { name: `Cat ${suffix}`, color: CATEGORY_COLORS[3].toLowerCase() });
+  check('un Administrativo crea una categoría (color en mayúsculas)', category.status === 201 && category.data.category.color === CATEGORY_COLORS[3]);
+  check('nombre repetido → 409', (await call('POST', '/calendar/categories', admvo.token, { name: `Cat ${suffix}`, color: CATEGORY_COLORS[4] })).status === 409);
+  check('editar la categoría con un color de tarea → 400', (await call('PATCH', `/calendar/categories/${category.data.category.id}`, admvo.token, { color: TASK_COLORS[3] })).status === 400);
   const categorized = await createEvent(admvo, { title: 'Feria de ciencias', event_date: `${MONTH}-20`, category_id: category.data.category.id });
   check('el evento usa la categoría nueva', categorized.data.event.category?.id === category.data.category.id);
   check('borrar la categoría → 204', (await call('DELETE', `/calendar/categories/${category.data.category.id}`, admvo.token)).status === 204);
