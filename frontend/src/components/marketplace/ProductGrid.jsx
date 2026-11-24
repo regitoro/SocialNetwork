@@ -1,4 +1,5 @@
 import { PackageOpen, RefreshCw } from 'lucide-react'
+import { useDelayedFlag } from '../../hooks/useDelayedFlag.js'
 import Pagination from '../ui/Pagination.jsx'
 import ProductCard, { ProductCardSkeleton } from './ProductCard.jsx'
 
@@ -8,10 +9,14 @@ const SKELETONS = 8
 // Cuadrícula de productos con sus estados (la usan las pestañas de /marketplace).
 // Recibe lo que da usePageQuery: data ({ products, total, page, total_pages } | null), loading, error, retry.
 // - Primera carga: skeletons. Cambio de página o de filtros: se sigue viendo la anterior, más tenue.
+//   Los dos solo aparecen si la carga tarda más de 250 ms (useDelayedFlag, como en el resto de la app): al cambiar
+//   de pestaña el servidor suele responder antes y así la página no parpadea ni salta.
 // - Vacío: emptyText (y emptyAction, opcional). Error: mensaje con "Reintentar".
 // renderActions(product) (opcional): botones debajo de cada tarjeta. onPageChange(page): cambiar de página.
 // onProductChange(id, cambios) (opcional): muestra el corazón "Me interesa" y actualiza solo esa tarjeta.
 function ProductGrid({ data, loading, error, onRetry, onPageChange, renderActions, onProductChange, emptyText, emptyAction }) {
+  const slow = useDelayedFlag(loading, 250)
+
   if (error) {
     return (
       <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
@@ -29,6 +34,8 @@ function ProductGrid({ data, loading, error, onRetry, onPageChange, renderAction
   }
 
   if (!data) {
+    // Mientras no pase el tiempo de espera, solo se reserva el espacio (sin skeletons que aparecen y desaparecen)
+    if (!slow) return <div className="min-h-64" aria-busy="true" />
     return (
       <div className={GRID_CLASS} aria-busy="true" aria-label="Cargando productos">
         {Array.from({ length: SKELETONS }, (_, i) => (
@@ -53,7 +60,7 @@ function ProductGrid({ data, loading, error, onRetry, onPageChange, renderAction
       <p className="text-sm text-gray-500" aria-live="polite">
         {data.total} {data.total === 1 ? 'producto' : 'productos'}
       </p>
-      <div className={`${GRID_CLASS} transition-opacity ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+      <div className={`${GRID_CLASS} transition-opacity ${slow ? 'opacity-60' : ''}`} aria-busy={loading}>
         {data.products.map((product) => (
           <ProductCard
             key={product.id}
