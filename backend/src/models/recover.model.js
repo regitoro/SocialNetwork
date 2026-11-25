@@ -2,7 +2,8 @@ const { Model, DataTypes } = require('sequelize');
 
 const RECOVER_TABLE = 'recovers';
 
-// Tokens para recuperar contraseña (se usará más adelante en /recuperar).
+// Enlaces para recuperar contraseña (/recuperar/:token). token guarda SOLO el hash SHA-256 del token que va en el
+// enlace (si alguien lee la tabla, no puede usar los enlaces). Sirven una vez (used_at) y vencen en 1 hora.
 const RecoverSchema = {
   id: {
     type: DataTypes.INTEGER,

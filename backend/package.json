@@ -18,7 +18,8 @@
     "test:notices": "node test-notices.js",
     "test:groups": "node test-groups.js",
     "test:calendar": "node test-calendar.js",
-    "test:marketplace": "node test-marketplace.js"
+    "test:marketplace": "node test-marketplace.js",
+    "test:auth": "node test-auth.js"
   },
   "keywords": [],
   "author": "",

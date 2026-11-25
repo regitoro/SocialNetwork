@@ -3,6 +3,7 @@ const { HttpError, asyncHandler } = require('../libs/errors');
 const { readBoolean, readPositiveInt, readOptionalPositiveInt } = require('../libs/validators');
 const { ROLES } = require('../libs/roles');
 const { USER_STATUS } = require('../libs/admin');
+const { readEmail, readUsername } = require('./auth.controller');
 
 const { MAX_QUERY_LENGTH } = adminService;
 const ROLE_NAMES = Object.values(ROLES);
@@ -22,7 +23,7 @@ function readRole(value, { optional = false } = {}) {
 function readStatus(value) {
   if (value === undefined || value === '') return undefined;
   if (!STATUS_VALUES.includes(value)) {
-    throw new HttpError(400, `El estado debe ser ${STATUS_VALUES.join(' o ')}`);
+    throw new HttpError(400, `El estado debe ser uno de: ${STATUS_VALUES.join(', ')}`);
   }
   return value;
 }
@@ -45,7 +46,7 @@ const getStats = asyncHandler(async (req, res) => {
   res.json(await adminService.getStats(req.user));
 });
 
-// GET /admin/users?q=&role=&status=active|suspended&page=&limit= → { users, total, page, total_pages }
+// GET /admin/users?q=&role=&status=active|suspended|pending&page=&limit= → { users, total, page, total_pages }
 const listUsers = asyncHandler(async (req, res) => {
   res.json(
     await adminService.listUsers({
@@ -72,4 +73,64 @@ const setStatus = asyncHandler(async (req, res) => {
   res.json({ user: await adminService.setStatus(req.user, userId, isActive) });
 });
 
-module.exports = { getStats, listUsers, changeRole, setStatus };
+// GET /admin/users/pending-count → { pending_count } (cuentas por aprobar)
+const getPendingCount = asyncHandler(async (req, res) => {
+  res.json({ pending_count: await adminService.countPendingApprovals() });
+});
+
+// PATCH /admin/users/:id/approve → { user } (y el correo simulado "Tu cuenta fue aprobada")
+const approveUser = asyncHandler(async (req, res) => {
+  res.json({ user: await adminService.approveUser(req.user, readUserId(req)) });
+});
+
+// DELETE /admin/users/:id/reject → 204 (borra la cuenta; solo si nunca fue aprobada)
+const rejectUser = asyncHandler(async (req, res) => {
+  await adminService.rejectUser(req.user, readUserId(req));
+  res.status(204).end();
+});
+
+// POST /admin/users { username, email, role } → 201 { user, temp_password } (la contraseña se muestra UNA vez)
+const createUser = asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const result = await adminService.createUser(req.user, {
+    username: readUsername(body.username),
+    email: readEmail(body.email),
+    role: readRole(body.role),
+  });
+  res.status(201).json(result);
+});
+
+// POST /admin/users/:id/reset-password → { user, temp_password }
+const resetUserPassword = asyncHandler(async (req, res) => {
+  res.json(await adminService.resetUserPassword(req.user, readUserId(req)));
+});
+
+// GET /admin/emails?q=&page=&limit= → { emails, total, page, total_pages }
+const listEmails = asyncHandler(async (req, res) => {
+  res.json(
+    await adminService.listEmails({
+      q: readQuery(req.query.q),
+      page: readOptionalPositiveInt(req.query.page, 'La página') ?? 1,
+      limit: readOptionalPositiveInt(req.query.limit, 'El límite'),
+    })
+  );
+});
+
+// GET /admin/emails/:id → { email } (con body_text y body_html)
+const getEmail = asyncHandler(async (req, res) => {
+  res.json({ email: await adminService.getEmail(readPositiveInt(req.params.id, 'El id del correo')) });
+});
+
+module.exports = {
+  getStats,
+  listUsers,
+  changeRole,
+  setStatus,
+  getPendingCount,
+  approveUser,
+  rejectUser,
+  createUser,
+  resetUserPassword,
+  listEmails,
+  getEmail,
+};

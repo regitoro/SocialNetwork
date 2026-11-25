@@ -104,7 +104,7 @@ function countPending(admin) {
 
 function findActiveAdmins() {
   return User.findAll({
-    where: { is_active: true, '$role.name$': ROLES.ADMINISTRADOR },
+    where: { is_active: true, is_approved: true, '$role.name$': ROLES.ADMINISTRADOR },
     attributes: ['id'],
     include: [{ model: Role, as: 'role', attributes: [] }],
   });

@@ -1,11 +1,20 @@
 const express = require('express');
 const authController = require('../controller/auth.controller');
-const { authenticate } = require('../libs/auth.middleware');
+const { authenticateAllowingPasswordChange } = require('../libs/auth.middleware');
+const { rateLimit } = require('../libs/rateLimit');
+const { FORGOT_PASSWORD_LIMIT } = require('../libs/auth');
 
 const router = express.Router();
 
-router.post('/register', authController.register);
+router.post('/register', authController.register); // → 201 { pending: true }
 router.post('/login', authController.login);
-router.get('/me', authenticate, authController.me);
+// Las dos únicas rutas que puede usar alguien con contraseña temporal (must_change_password)
+router.get('/me', authenticateAllowingPasswordChange, authController.me);
+router.post('/change-password', authenticateAllowingPasswordChange, authController.changePassword);
+
+// Recuperar contraseña (sin sesión). Máximo 5 solicitudes cada 15 minutos por IP.
+router.post('/forgot-password', rateLimit(FORGOT_PASSWORD_LIMIT), authController.forgotPassword);
+router.get('/reset-password/:token', authController.checkResetToken);
+router.post('/reset-password/:token', authController.resetPassword);
 
 module.exports = router;

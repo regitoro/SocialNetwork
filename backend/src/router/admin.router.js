@@ -10,9 +10,18 @@ const router = express.Router();
 router.use(authenticate, authorize(ROLES.ADMINISTRADOR));
 
 router.get('/stats', adminController.getStats);
-router.get('/users', adminController.listUsers); // ?q=&role=&status=&page=&limit=
+router.get('/users', adminController.listUsers); // ?q=&role=&status=active|suspended|pending&page=&limit=
+router.post('/users', adminController.createUser); // { username, email, role } → { user, temp_password }
+router.get('/users/pending-count', adminController.getPendingCount);
+router.patch('/users/:id/approve', adminController.approveUser);
+router.delete('/users/:id/reject', adminController.rejectUser);
+router.post('/users/:id/reset-password', adminController.resetUserPassword); // → { user, temp_password }
 router.patch('/users/:id/role', adminController.changeRole); // { role }
 router.patch('/users/:id/status', adminController.setStatus); // { is_active }
+
+// Correos simulados (la plataforma no envía correos reales: libs/mailer.js)
+router.get('/emails', adminController.listEmails); // ?q=&page=&limit=
+router.get('/emails/:id', adminController.getEmail);
 
 // Reportes (dominio reports; aquí solo se montan para heredar authorize)
 router.get('/reports', reportsController.listReports); // ?status=&type=&category=&page=&limit=

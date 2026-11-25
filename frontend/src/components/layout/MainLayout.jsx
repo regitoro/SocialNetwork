@@ -8,6 +8,7 @@ import { ChatProvider } from '../../context/ChatContext.jsx'
 import { FriendRequestsProvider } from '../../context/FriendRequestsContext.jsx'
 import { NotificationsProvider } from '../../context/NotificationsContext.jsx'
 import { ReportsProvider } from '../../context/ReportsContext.jsx'
+import { PendingUsersProvider } from '../../context/PendingUsersContext.jsx'
 import { GroupsProvider } from '../../context/GroupsContext.jsx'
 import NotificationToast from '../notifications/NotificationToast.jsx'
 import ChatToast from '../chat/ChatToast.jsx'
@@ -20,6 +21,7 @@ import Sidebar from './Sidebar.jsx'
 // FriendRequestsProvider: el contador de solicitudes se carga al entrar con sesión (lo usan el menú y /amigos).
 // ChatProvider: contador de conversaciones sin leer (menú) y aviso flotante de mensajes nuevos.
 // ReportsProvider: reportes pendientes (menú y panel; solo para el Administrador).
+// PendingUsersProvider: cuentas por aprobar (menú y pestaña Usuarios; solo para el Administrador).
 // GroupsProvider: grupos con mensajes sin leer (menú) y aviso cuando dejas de ser miembro de un grupo.
 // Todos se cargan al entrar con sesión y se actualizan en tiempo real por Socket.IO.
 function MainLayout() {
@@ -41,30 +43,32 @@ function MainLayout() {
       <FriendRequestsProvider>
         <ChatProvider>
           <ReportsProvider>
-            <GroupsProvider>
-              <div className="min-h-screen bg-gray-50">
-                <Navbar onMenuClick={() => setSidebarOpen(true)} />
-                <Sidebar open={sidebarOpen} onClose={closeSidebar} />
+            <PendingUsersProvider>
+              <GroupsProvider>
+                <div className="min-h-screen bg-gray-50">
+                  <Navbar onMenuClick={() => setSidebarOpen(true)} />
+                  <Sidebar open={sidebarOpen} onClose={closeSidebar} />
 
-                {/* En escritorio se deja el espacio del Sidebar fijo (w-64) */}
-                <main className="lg:pl-64">
-                  {isChat ? (
-                    // 100dvh - 4rem: todo el alto menos el Navbar (h-16). dvh respeta la barra del navegador en celular.
-                    <div className="mx-auto h-[calc(100dvh-4rem)] w-full max-w-5xl">
-                      <Outlet />
-                    </div>
-                  ) : (
-                    <div className={`mx-auto w-full px-4 py-6 sm:px-6 ${isWide ? 'max-w-6xl' : isGroup ? 'max-w-3xl' : 'max-w-2xl'}`}>
-                      <Outlet />
-                    </div>
-                  )}
-                </main>
+                  {/* En escritorio se deja el espacio del Sidebar fijo (w-64) */}
+                  <main className="lg:pl-64">
+                    {isChat ? (
+                      // 100dvh - 4rem: todo el alto menos el Navbar (h-16). dvh respeta la barra del navegador en celular.
+                      <div className="mx-auto h-[calc(100dvh-4rem)] w-full max-w-5xl">
+                        <Outlet />
+                      </div>
+                    ) : (
+                      <div className={`mx-auto w-full px-4 py-6 sm:px-6 ${isWide ? 'max-w-6xl' : isGroup ? 'max-w-3xl' : 'max-w-2xl'}`}>
+                        <Outlet />
+                      </div>
+                    )}
+                  </main>
 
-                {/* Avisos flotantes: notificación nueva y mensaje nuevo */}
-                <NotificationToast />
-                <ChatToast />
-              </div>
-            </GroupsProvider>
+                  {/* Avisos flotantes: notificación nueva y mensaje nuevo */}
+                  <NotificationToast />
+                  <ChatToast />
+                </div>
+              </GroupsProvider>
+            </PendingUsersProvider>
           </ReportsProvider>
         </ChatProvider>
       </FriendRequestsProvider>

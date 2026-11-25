@@ -18,11 +18,13 @@ const SocketContext = createContext(null)
 export function SocketProvider({ children }) {
   const { token, user, logout, refreshUser } = useAuth()
   const userId = user?.id // solo el id: editar el perfil (o cambiar de rol) no debe reconectar
+  // Con contraseña temporal el servidor rechaza el socket: se conecta cuando la cambie (llega un token nuevo)
+  const mustChangePassword = Boolean(user?.must_change_password)
   const [socket, setSocket] = useState(null)
   const [newRole, setNewRole] = useState(null) // rol nuevo para el aviso, o null si no hay aviso
 
   useEffect(() => {
-    if (!token || !userId) return
+    if (!token || !userId || mustChangePassword) return
 
     const connection = io(import.meta.env.VITE_SOCKET_URL, { auth: { token } })
     // Se comparte cuando el servidor acepta la conexión (en las reconexiones es el mismo objeto: no re-renderiza)
@@ -48,7 +50,7 @@ export function SocketProvider({ children }) {
       setSocket(null)
       setNewRole(null)
     }
-  }, [token, userId, logout, refreshUser])
+  }, [token, userId, mustChangePassword, logout, refreshUser])
 
   const closeRoleToast = useCallback(() => setNewRole(null), [])
 

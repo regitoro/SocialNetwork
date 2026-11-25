@@ -1,0 +1,233 @@
+// Prueba de extremo a extremo de las cuentas: aprobación, usuarios creados por el Administrador con contraseña
+// temporal, cambio de contraseña, recuperación por correo (SIMULADO) y la bandeja /admin/emails.
+// Requisitos: el backend corriendo (npm run dev) y el seed aplicado (npm run seed).
+// Uso: npm run test:auth
+// Crea usuarios temporales y al final los borra (con sus correos simulados).
+const { io } = require('socket.io-client');
+const { User, Recover, SimulatedEmail } = require('./src/models');
+const { ROLES } = require('./src/libs/roles');
+const { ADMIN_EVENTS } = require('./src/libs/admin');
+const { AUTH_MESSAGES, FORGOT_PASSWORD_MESSAGE, TEMP_PASSWORD_LENGTH, hashToken } = require('./src/libs/auth');
+const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
+const { suffix, call, check, show, createUser, trackUser, loginAdmin, run } = require('./test-helpers');
+
+const PORT = (process.env.PORT || '3001').trim();
+const API = `http://localhost:${PORT}/api`;
+const WAIT_MS = 2000;
+const openSockets = [];
+
+// Socket conectado → { socket } o { error } si el servidor lo rechaza
+function connect(token) {
+  return new Promise((resolve) => {
+    const socket = io(`http://localhost:${PORT}`, { auth: { token }, reconnection: false, forceNew: true });
+    openSockets.push(socket);
+    socket.once('connect', () => resolve({ socket }));
+    socket.once('connect_error', (error) => resolve({ error }));
+  });
+}
+
+function nextEvent(socket, event, ms = WAIT_MS) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    socket.once(event, (payload) => {
+      clearTimeout(timer);
+      resolve(payload ?? true);
+    });
+  });
+}
+
+// forgot-password con un contador de rate limit propio de esta corrida (X-Test-Rate-Key, solo en desarrollo).
+// Devuelve también el texto crudo para revisar que NO contiene el token.
+async function forgot(email, rateKey = `auth-${suffix}`) {
+  const res = await fetch(`${API}/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Test-Rate-Key': rateKey },
+    body: JSON.stringify({ email }),
+  });
+  const raw = await res.text();
+  return { status: res.status, raw, data: raw ? JSON.parse(raw) : null };
+}
+
+const login = (email, password) => call('POST', '/auth/login', null, { email, password });
+const lastEmailTo = (email) => SimulatedEmail.findOne({ where: { to_email: email }, order: [['id', 'DESC']] });
+
+async function main() {
+  try {
+    await tests();
+  } finally {
+    openSockets.forEach((socket) => socket.disconnect()); // si no, el proceso no termina
+  }
+}
+
+async function tests() {
+  const admin = await loginAdmin();
+  const alumno = await createUser('a_alumno'); // ya aprobado (createUser lo aprueba en la BD)
+
+  // =====================================================================================
+  // 1. Registro y aprobación
+  // =====================================================================================
+  const adminSocket = (await connect(admin.token)).socket;
+  const requestEvent = nextEvent(adminSocket, 'notification:new');
+  const countEvent = nextEvent(adminSocket, ADMIN_EVENTS.PENDING_USERS);
+
+  const pendingEmail = `a_pend_${suffix}@prueba.test`;
+  const pendingName = `a_pend_${suffix}`;
+  const reg = await call('POST', '/auth/register', null, { username: pendingName, email: pendingEmail, password: 'password123' });
+  show('POST /auth/register', reg);
+  const pending = await User.findOne({ where: { email: pendingEmail } });
+  if (pending) trackUser(pending.id);
+  check('registro → 201 { pending: true } sin token ni usuario', reg.status === 201 && reg.data.pending === true && !reg.data.token && !reg.data.user);
+  check('la cuenta queda con is_approved = false', pending?.is_approved === false);
+
+  const pendingLogin = await login(pendingEmail, 'password123');
+  check('login de una cuenta pendiente → 403 con su mensaje', pendingLogin.status === 403 && pendingLogin.data.message === AUTH_MESSAGES.PENDING, pendingLogin.data.message);
+  check('contraseña incorrecta de una pendiente → 401 (no revela que existe)', (await login(pendingEmail, 'otra-cosa')).status === 401);
+
+  const notification = (await requestEvent)?.notification;
+  check('los administradores reciben account_request (actor = quien se registró)', notification?.type === NOTIFICATION_TYPES.ACCOUNT_REQUEST && notification.reference_id === pending.id && notification.actor?.id === pending.id, JSON.stringify(notification));
+  check(`socket: ${ADMIN_EVENTS.PENDING_USERS} con el contador`, (await countEvent)?.pending_count >= 1);
+  const pendingCount = await call('GET', '/admin/users/pending-count', admin.token);
+  check('GET /admin/users/pending-count', pendingCount.status === 200 && pendingCount.data.pending_count >= 1);
+
+  const pendingList = await call('GET', `/admin/users?status=pending&q=${pendingName}`, admin.token);
+  check('filtro status=pending la muestra (is_approved false)', pendingList.data.total === 1 && pendingList.data.users[0].is_approved === false);
+  check('no aparece en status=active', (await call('GET', `/admin/users?status=active&q=${pendingName}`, admin.token)).data.total === 0);
+  check('no aparece en la búsqueda de usuarios', !(await call('GET', `/users/search?q=${pendingName}`, alumno.token)).data.users.some((u) => u.id === pending.id));
+  check('su perfil no existe → 404', (await call('GET', `/users/${pendingName}`, alumno.token)).status === 404);
+  const stats = (await call('GET', '/admin/stats', admin.token)).data.users;
+  check('estadísticas: pending_approval separado de activos', stats.pending_approval >= 1 && stats.total === stats.active + stats.suspended + stats.pending_approval);
+
+  check('un no administrador no aprueba → 403', (await call('PATCH', `/admin/users/${pending.id}/approve`, alumno.token)).status === 403);
+  const approvedCount = nextEvent(adminSocket, ADMIN_EVENTS.PENDING_USERS);
+  const approved = await call('PATCH', `/admin/users/${pending.id}/approve`, admin.token);
+  show('PATCH /admin/users/:id/approve', approved);
+  check('aprobar → 200 con is_approved true', approved.status === 200 && approved.data.user.is_approved === true);
+  check('el contador de pendientes se actualiza por socket', (await approvedCount) !== null);
+  const approvalEmail = await lastEmailTo(pendingEmail);
+  check('se guarda el correo simulado "Tu cuenta fue aprobada"', approvalEmail?.subject === 'Tu cuenta fue aprobada' && approvalEmail.user_id === pending.id && approvalEmail.body_html.includes('<a '));
+  const adminNotifications = (await call('GET', '/notifications?limit=30', admin.token)).data.notifications;
+  check('al aprobar se quita el aviso account_request', !adminNotifications.some((n) => n.type === NOTIFICATION_TYPES.ACCOUNT_REQUEST && n.reference_id === pending.id));
+  check('aprobar dos veces → 409', (await call('PATCH', `/admin/users/${pending.id}/approve`, admin.token)).status === 409);
+  const approvedLogin = await login(pendingEmail, 'password123');
+  check('ya aprobada, inicia sesión', approvedLogin.status === 200 && Boolean(approvedLogin.data.token));
+
+  // Rechazar: borra la cuenta (solo si nunca fue aprobada)
+  const rejectEmail = `a_rech_${suffix}@prueba.test`;
+  await call('POST', '/auth/register', null, { username: `a_rech_${suffix}`, email: rejectEmail, password: 'password123' });
+  const toReject = await User.findOne({ where: { email: rejectEmail } });
+  trackUser(toReject.id);
+  check('rechazar una cuenta aprobada → 409', (await call('DELETE', `/admin/users/${pending.id}/reject`, admin.token)).status === 409);
+  const rejected = await call('DELETE', `/admin/users/${toReject.id}/reject`, admin.token);
+  check('rechazar una pendiente → 204 y la cuenta se borra', rejected.status === 204 && (await User.count({ where: { id: toReject.id } })) === 0);
+  check('rechazar un usuario que no existe → 404', (await call('DELETE', `/admin/users/${toReject.id}/reject`, admin.token)).status === 404);
+
+  // =====================================================================================
+  // 2. Usuario creado por el Administrador (contraseña temporal) y cambio obligatorio
+  // =====================================================================================
+  const newEmail = `a_nuevo_${suffix}@prueba.test`;
+  const createdRes = await call('POST', '/admin/users', admin.token, { username: `a_nuevo_${suffix}`, email: newEmail, role: ROLES.DOCENTE });
+  show('POST /admin/users', { status: createdRes.status, data: { ...createdRes.data, temp_password: '(oculta en el log)' } });
+  if (createdRes.data?.user) trackUser(createdRes.data.user.id);
+  const temp = createdRes.data?.temp_password;
+  check(`crear usuario → 201 con contraseña temporal de ${TEMP_PASSWORD_LENGTH} caracteres`, createdRes.status === 201 && temp?.length === TEMP_PASSWORD_LENGTH);
+  check('ya aprobado, con el rol pedido y must_change_password', createdRes.data.user.is_approved && createdRes.data.user.role === ROLES.DOCENTE && createdRes.data.user.must_change_password === true);
+  const welcome = await lastEmailTo(newEmail);
+  check('la contraseña temporal también va en el correo simulado', welcome?.subject === 'Tu cuenta fue creada' && welcome.body_text.includes(temp));
+  check('email repetido → 409', (await call('POST', '/admin/users', admin.token, { username: `a_otro_${suffix}`, email: newEmail, role: ROLES.ALUMNO })).status === 409);
+  check('rol inválido → 400', (await call('POST', '/admin/users', admin.token, { username: `a_otro_${suffix}`, email: `x_${suffix}@prueba.test`, role: 'Rey' })).status === 400);
+  check('un no administrador no crea usuarios → 403', (await call('POST', '/admin/users', alumno.token, { username: `a_otro_${suffix}`, email: `y_${suffix}@prueba.test`, role: ROLES.ALUMNO })).status === 403);
+
+  const tempLogin = await login(newEmail, temp);
+  check('con la contraseña temporal el login funciona (must_change_password true)', tempLogin.status === 200 && tempLogin.data.user.must_change_password === true);
+  const tempToken = tempLogin.data.token;
+  const meTemp = await call('GET', '/auth/me', tempToken);
+  check('GET /auth/me funciona y avisa must_change_password', meTemp.status === 200 && meTemp.data.user.must_change_password === true);
+  const blocked = await call('GET', '/posts', tempToken);
+  check('cualquier otra ruta → 403 hasta cambiarla', blocked.status === 403 && blocked.data.message === AUTH_MESSAGES.MUST_CHANGE_PASSWORD, blocked.data.message);
+  check('el socket también la rechaza', Boolean((await connect(tempToken)).error));
+
+  const change = (token, current, next) => call('POST', '/auth/change-password', token, { current_password: current, new_password: next });
+  check('contraseña actual incorrecta → 400 (no 401: no cierra la sesión)', (await change(tempToken, 'incorrecta', 'nuevaClave123')).status === 400);
+  check('la nueva igual a la actual → 400', (await change(tempToken, temp, temp)).status === 400);
+  check('la nueva de menos de 8 caracteres → 400', (await change(tempToken, temp, 'corta')).status === 400);
+  const changed = await change(tempToken, temp, 'nuevaClave123');
+  show('POST /auth/change-password', { status: changed.status, data: { user: changed.data.user, token: changed.data.token ? '(nuevo)' : null } });
+  check('cambiar → 200 con token nuevo y must_change_password false', changed.status === 200 && Boolean(changed.data.token) && changed.data.user.must_change_password === false);
+  const oldSession = await call('GET', '/auth/me', tempToken);
+  check('el token anterior deja de funcionar → 401', oldSession.status === 401 && oldSession.data.message === AUTH_MESSAGES.SESSION_EXPIRED, oldSession.data.message);
+  const newToken = changed.data.token;
+  check('con el token nuevo ya usa la app', (await call('GET', '/posts', newToken)).status === 200);
+  const dbUser = await User.findOne({ where: { email: newEmail } });
+  check('password_changed_at se guardó', dbUser.password_changed_at instanceof Date);
+
+  // Restablecer desde el panel
+  const docenteSocket = (await connect(newToken)).socket;
+  const disconnected = nextEvent(docenteSocket, 'disconnect');
+  const reset = await call('POST', `/admin/users/${dbUser.id}/reset-password`, admin.token);
+  check('restablecer → 200 con otra contraseña temporal', reset.status === 200 && reset.data.temp_password?.length === TEMP_PASSWORD_LENGTH && reset.data.temp_password !== temp);
+  check('se desconectan sus sockets', (await disconnected) !== null);
+  check('su sesión anterior deja de funcionar → 401', (await call('GET', '/auth/me', newToken)).status === 401);
+  check('va en el correo "Tu contraseña fue restablecida"', (await lastEmailTo(newEmail))?.body_text.includes(reset.data.temp_password));
+  check('vuelve a tener que cambiarla', (await login(newEmail, reset.data.temp_password)).data.user?.must_change_password === true);
+  check('el administrador no se restablece a sí mismo → 400', (await call('POST', `/admin/users/${admin.user.id}/reset-password`, admin.token)).status === 400);
+  check('un no administrador no restablece → 403', (await call('POST', `/admin/users/${dbUser.id}/reset-password`, alumno.token)).status === 403);
+
+  // =====================================================================================
+  // 3. Recuperar contraseña (correo simulado)
+  // =====================================================================================
+  const target = alumno.user;
+  const unknown = await forgot(`nadie_${suffix}@prueba.test`);
+  const known = await forgot(target.email);
+  show('POST /auth/forgot-password', known);
+  check('forgot-password responde lo mismo exista o no el correo', unknown.status === 200 && known.status === 200 && unknown.raw === known.raw && known.data.message === FORGOT_PASSWORD_MESSAGE);
+  check('la respuesta NO contiene ningún token', !/[a-f0-9]{64}/.test(known.raw));
+  const resetMail = await lastEmailTo(target.email);
+  const link = resetMail?.body_text.match(/\/recuperar\/([a-f0-9]{64})/);
+  const token1 = link?.[1];
+  check('el correo queda en simulated_emails con el enlace /recuperar/:token', resetMail?.subject === 'Recupera tu contraseña' && Boolean(token1));
+  const stored = await Recover.findOne({ where: { user_id: target.id, used_at: null } });
+  check('en recovers solo está el hash SHA-256 del token', stored?.token === hashToken(token1) && stored.token !== token1);
+  check('no hay correo para el email inexistente', (await lastEmailTo(`nadie_${suffix}@prueba.test`)) === null);
+
+  await forgot(target.email); // pide otro: el anterior se invalida
+  const token2 = (await lastEmailTo(target.email)).body_text.match(/\/recuperar\/([a-f0-9]{64})/)[1];
+  check('pedir otro invalida el anterior (solo 1 sin usar)', (await Recover.count({ where: { user_id: target.id, used_at: null } })) === 1);
+  check('el enlace anterior → 400', (await call('GET', `/auth/reset-password/${token1}`)).status === 400);
+  check('GET del enlace vigente → 200 { valid: true }', (await call('GET', `/auth/reset-password/${token2}`)).data?.valid === true);
+  check('un token con formato inválido → 400', (await call('GET', '/auth/reset-password/abc')).status === 400);
+
+  const sessionBefore = alumno.token;
+  const reset1 = await call('POST', `/auth/reset-password/${token2}`, null, { new_password: 'recuperada123' });
+  check('restablecer con el enlace → 200', reset1.status === 200, reset1.data?.message);
+  check('el token de sesión anterior deja de funcionar → 401', (await call('GET', '/auth/me', sessionBefore)).status === 401);
+  check('inicia sesión con la nueva contraseña', (await login(target.email, 'recuperada123')).status === 200);
+  check('el mismo enlace por segunda vez → 400', (await call('POST', `/auth/reset-password/${token2}`, null, { new_password: 'otraClave123' })).status === 400);
+  check('contraseña nueva corta → 400', (await call('POST', `/auth/reset-password/${token2}`, null, { new_password: 'x' })).status === 400);
+
+  await forgot(target.email);
+  const token3 = (await lastEmailTo(target.email)).body_text.match(/\/recuperar\/([a-f0-9]{64})/)[1];
+  await Recover.update({ expires_at: new Date(Date.now() - 1000) }, { where: { token: hashToken(token3) } });
+  check('un enlace vencido → 400 (GET y POST)', (await call('GET', `/auth/reset-password/${token3}`)).status === 400 && (await call('POST', `/auth/reset-password/${token3}`, null, { new_password: 'otraClave123' })).status === 400);
+
+  // Rate limit: 5 por ventana; la sexta → 429 (con otro contador para no afectar lo anterior)
+  const limitKey = `limit-${suffix}`;
+  const attempts = [];
+  for (let i = 0; i < 6; i++) attempts.push((await forgot(`nadie_${suffix}@prueba.test`, limitKey)).status);
+  check('rate limit: 5 solicitudes pasan y la sexta → 429', attempts.slice(0, 5).every((s) => s === 200) && attempts[5] === 429, attempts.join(','));
+
+  // =====================================================================================
+  // 4. Bandeja de correos simulados
+  // =====================================================================================
+  const newLogin = await login(target.email, 'recuperada123');
+  check('un no administrador → 403 en /admin/emails', (await call('GET', '/admin/emails', newLogin.data.token)).status === 403);
+  const inbox = await call('GET', `/admin/emails?q=${encodeURIComponent(target.email)}`, admin.token);
+  show('GET /admin/emails?q=', { status: inbox.status, data: { ...inbox.data, emails: inbox.data.emails.slice(0, 2) } });
+  check('el administrador ve los correos, del más reciente al más antiguo', inbox.status === 200 && inbox.data.total >= 3 && inbox.data.emails[0].id > inbox.data.emails[1].id);
+  check('la lista no trae el cuerpo', !('body_text' in inbox.data.emails[0]));
+  const detail = await call('GET', `/admin/emails/${inbox.data.emails[0].id}`, admin.token);
+  check('GET /admin/emails/:id trae el correo completo', detail.status === 200 && detail.data.email.body_html.includes('/recuperar/') && Boolean(detail.data.email.body_text));
+  check('correo inexistente → 404', (await call('GET', '/admin/emails/999999999', admin.token)).status === 404);
+  check('buscar por asunto', (await call('GET', `/admin/emails?q=${encodeURIComponent('Tu cuenta fue creada')}`, admin.token)).data.emails.some((e) => e.to_email === newEmail));
+}
+
+run(main);

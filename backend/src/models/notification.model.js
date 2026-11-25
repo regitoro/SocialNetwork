@@ -13,6 +13,7 @@ const NOTIFICATION_TABLE = 'notifications';
 // - notice            → id de la noticia
 // - group_invite, group_join_request, group_join_accepted → id del grupo
 // - event             → id del evento de grupo (school_events)
+// - account_request   → id del usuario que se registró (igual a actor_id; a los administradores)
 const NotificationSchema = {
   id: {
     type: DataTypes.INTEGER,

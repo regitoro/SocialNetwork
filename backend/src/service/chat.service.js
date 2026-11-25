@@ -220,7 +220,11 @@ async function getOrCreateConversation(userId, otherUserId, { marketplacePostId 
       return { id: existing.id, created: false };
     }
 
-    const other = await User.findOne({ where: { id: otherUserId, is_active: true }, attributes: ['id'], transaction });
+    const other = await User.findOne({
+      where: { id: otherUserId, is_active: true, is_approved: true },
+      attributes: ['id'],
+      transaction,
+    });
     if (!other) throw new HttpError(404, 'Usuario no encontrado');
     if (!(await canMessage(userId, otherUserId, { viaMarketplace: Boolean(marketplacePostId), transaction }))) {
       throw new HttpError(403, 'No puedes enviar mensajes a este usuario');

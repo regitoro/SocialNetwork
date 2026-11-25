@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { FileText, Flag, MessageCircle, RefreshCw, UserCheck, UserX, Users } from 'lucide-react'
+import { FileText, Flag, MessageCircle, RefreshCw, UserCheck, UserPlus, UserX, Users } from 'lucide-react'
 import * as adminApi from '../../api/admin.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { useReports } from '../../context/ReportsContext.jsx'
@@ -59,6 +59,7 @@ function StatsTab() {
         <StatCard icon={Users} label="Usuarios" value={users.total} detail={`+${users.new_last_7_days} en los últimos 7 días`} />
         <StatCard icon={UserCheck} label="Cuentas activas" value={users.active} tone="green" />
         <StatCard icon={UserX} label="Cuentas suspendidas" value={users.suspended} tone="red" />
+        <StatCard icon={UserPlus} label="Pendientes de aprobación" value={users.pending_approval} tone="amber" />
         <StatCard icon={FileText} label="Publicaciones" value={posts.total} detail={`+${posts.last_7_days} en los últimos 7 días`} />
         <StatCard icon={MessageCircle} label="Mensajes de chat" value={messages.total} tone="amber" />
         <StatCard

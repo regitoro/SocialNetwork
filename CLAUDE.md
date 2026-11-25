@@ -15,6 +15,7 @@ Módulos: Feed, Perfil, Amistades, Notificaciones y Chat en tiempo real, Equipos
 | Backend (`backend/`) | Node.js + JavaScript (CommonJS) + Express + Sequelize + PostgreSQL (`pg`) |
 | Autenticación | JWT (`jsonwebtoken`) + `bcryptjs` |
 | Imágenes | `multer` (memoryStorage) + `sharp` → WEBP, máximo 1600 px, sin EXIF |
+| Correos | **Simulados** (`libs/mailer.js`: consola del servidor + tabla `simulated_emails`); no se envían correos reales |
 | Tiempo real | Socket.IO (`libs/socket.js` en el backend, `socket.io-client` en el frontend; misma conexión y puerto que la API) |
 | Frontend (`frontend/`) | React + Vite + React Router + Axios + Tailwind CSS (`@tailwindcss/vite`) |
 | Iconos | `lucide-react` |
@@ -57,7 +58,7 @@ Flujo: `router` → `controller` → `service` → `models`.
 | chat | conversations, messages |
 | notifications | notifications |
 | reports | reports |
-| admin | users, roles (más conteos de otras tablas para estadísticas) |
+| admin | users, roles, simulated_emails (más conteos de otras tablas para estadísticas) |
 
 - Errores: los services lanzan `HttpError(status, message)`, los controllers van envueltos en `asyncHandler` y un único `errorHandler` responde `{ message }`.
 - Nunca escribir a mano nombres ni ids de roles o niveles: usar las constantes `ROLES` y `LEVELS` (en `libs/` y en `frontend/src/constants/`).
@@ -99,14 +100,14 @@ Sincronización del esquema:
 ### Seeds (`npm run seed`, idempotente, en este orden)
 1. **roles:** `Alumno` (id 1), `Docente`, `Administrativo`, `Administrador`. Los nombres son exactos, con mayúscula inicial.
 2. **levels:** `Institucional`, `Amigos`, `Privado`.
-3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`).
+3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`), ya aprobado (`is_approved = true`).
    - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores.
 4. Categorías del marketplace y del calendario (cuando existan esos módulos).
 
 ## Reglas de negocio acordadas
 
 ### Roles
-- Al registrarse, todos son `Alumno`; el usuario **no** elige su rol.
+- Al registrarse, todos son `Alumno`; el usuario **no** elige su rol. La cuenta queda **pendiente** hasta que un `Administrador` la apruebe (ver "Cuentas").
 - Usernames de 3 a 100 caracteres (el buscador exige mínimo 2, así que uno más corto nunca se encontraría). `me` y `search` están reservados.
 - Solo un `Administrador` cambia roles o suspende cuentas (`users.is_active`).
 - Hasta Noticias, `Docente` y `Alumno` tenían los mismos permisos. A partir de Grupos se distinguen: el `Docente` crea grupos de **Clase** y, si es admin de un grupo, crea eventos de ese grupo; un `Alumno` nunca crea eventos, aunque sea admin del grupo (ver "Permisos por rol").
@@ -134,6 +135,7 @@ Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección 
 | Reportar post, comentario, usuario, mensaje, mensaje de grupo o producto (no lo propio) | ✅ | ✅ | ✅ | ✅ |
 | Revisar reportes y aplicar acciones | ❌ | ❌ | ❌ | ✅ (menos los reportes sobre sí mismo: los revisan los demás administradores) |
 | Panel `/admin`: estadísticas, cambiar roles, suspender o reactivar | ❌ | ❌ | ❌ | ✅ (no a sí mismo ni al último administrador activo) |
+| Aprobar o rechazar cuentas, crear usuarios, restablecer contraseñas (no la propia) y ver los correos simulados | ❌ | ❌ | ❌ | ✅ |
 | **Grupos** | | | | |
 | Crear grupo de **Trabajo** (`type = work`) | ✅ | ✅ | ✅ | ✅ |
 | Crear grupo de **Clase** (`type = class`) | ❌ | ✅ | ❌ | ✅ |
@@ -457,6 +459,65 @@ Ref: marketplace_comments.parent_id > marketplace_comments.id [delete: cascade]
   - Autocompletado: `hooks/useMentionAutocomplete` + `posts/MentionSuggestions`. Con `@` y 2 letras busca con `searchUsers` (250 ms, cancela la anterior; solo usernames mencionables); ↑ ↓, Enter o Tab eligen, Esc cierra, clic también.
   - `notificationText.js`: `comment_reply` ("{actor} respondió a tu comentario") y `mention` ("{actor} te mencionó en un comentario") → `/posts/:id`; `marketplace_comment_reply` ("… respondió a tu comentario en {título}") y `marketplace_mention` ("… te mencionó en un comentario de {título}") → `/marketplace/:id`.
 
+### Cuentas: aprobación, contraseñas temporales y recuperación (correos simulados)
+**Decisión: esta plataforma NO envía correos reales.** Todos los correos son **simulados**: `libs/mailer.js` (`sendMail({ to, subject, html, text, userId })`) los imprime en la consola del servidor y los guarda en `simulated_emails`, que solo ven los administradores (pestaña "Correos simulados" del panel). No hay nodemailer ni SMTP; si algún día se quieren correos reales, basta con agregar otro "driver" dentro de `mailer.js` sin tocar el resto. `sendMail` nunca lanza: si falla guardar el correo, solo se registra y la acción principal sigue. Las plantillas (texto y HTML sencillo) viven solo en `libs/emailTemplates.js`: recuperar contraseña, cuenta aprobada y contraseña temporal. Los enlaces usan `FRONTEND_URL` (`.env`).
+
+Tablas (sintaxis dbdiagram.io), tal como están en los modelos:
+```
+Table users {
+  ...
+  is_approved boolean [not null, default: false]           // false = pendiente de aprobación
+  must_change_password boolean [not null, default: false]  // contraseña temporal
+  password_changed_at timestamp [null]                     // invalida los tokens anteriores
+}
+
+Table simulated_emails {
+  id int [pk, increment]
+  user_id int [null]            // destinatario, si es un usuario registrado
+  to_email varchar(150) [not null]
+  subject varchar(200) [not null]
+  body_text text [not null]
+  body_html text [not null]
+  created_at timestamp
+  updated_at timestamp
+  indexes { created_at }
+}
+Ref: simulated_emails.user_id > users.id [delete: set null]
+
+// recovers (ya existía): token guarda SOLO el hash SHA-256 del token del enlace
+Table recovers { id, user_id, token varchar(255) [unique], expires_at, used_at, created_at, updated_at }
+```
+
+**Aprobación de cuentas**
+- Registrarse crea la cuenta (`Alumno`) con `is_approved = false` y responde 201 `{ pending: true }` **sin token**. Login de una pendiente → 403 "Tu cuenta está pendiente de aprobación por un administrador" (distinto de "Cuenta suspendida"; mensajes en `AUTH_MESSAGES`, `libs/auth.js`).
+- Al registrarse se avisa a los administradores activos con `account_request` (`notifyMany`, `reference_id` = id de quien se registró) y se emite `users:pending-count` `{ pending_count }` (`ADMIN_EVENTS.PENDING_USERS`).
+- `PATCH /admin/users/:id/approve` (409 si ya estaba aprobada) → correo simulado "Tu cuenta fue aprobada" y se quita el aviso a todos los administradores. `DELETE /admin/users/:id/reject` borra la cuenta, **solo si nunca fue aprobada** (si no, 409). `GET /admin/users/pending-count`.
+- Una cuenta pendiente no existe para los demás: no aparece en la búsqueda, su perfil da 404, no recibe solicitudes, mensajes, invitaciones a grupos, avisos masivos ni menciones, y no cuenta como administrador activo. Filtro `?status=pending` en `GET /admin/users` (`active` = aprobada y activa, `suspended` = aprobada y suspendida). `/admin/stats` → `users.pending_approval` (`total = active + suspended + pending_approval`).
+- El seed crea al administrador ya aprobado.
+
+**Contraseñas temporales** (`generateTempPassword`: 12 caracteres con `crypto.randomInt`)
+- `POST /admin/users { username, email, role }` → 201 `{ user, temp_password }`: cuenta ya aprobada, con perfil y `must_change_password = true`. La contraseña se responde **una sola vez** y va también como correo simulado.
+- `POST /admin/users/:id/reset-password` → `{ user, temp_password }`: misma regla de `assertCanManageUser` (no a uno mismo → 400; `ADMIN_ACTIONS.RESET_PASSWORD`). Cierra sus sesiones y desconecta sus sockets.
+- Con `must_change_password` el login funciona, pero el backend solo deja `GET /auth/me` y `POST /auth/change-password` (`authenticateAllowingPasswordChange`); todo lo demás y el socket → 403.
+- `POST /auth/change-password { current_password, new_password }` (mínimo 8, distinta de la actual; contraseña actual mal → **400**, no 401, para no cerrar la sesión) → `{ token, user }` con un token nuevo.
+
+**Recuperar contraseña**
+- `POST /auth/forgot-password { email }` responde **siempre** `{ message: FORGOT_PASSWORD_MESSAGE }` y **nunca** devuelve el enlace ni el token. Si el usuario existe, está activo y aprobado: token de `crypto.randomBytes(32)`, en `recovers` solo su hash SHA-256 (`hashToken`), vence en 1 hora, borra los anteriores sin usar y manda el correo simulado con `${FRONTEND_URL}/recuperar/:token`. Rate limit: 5 cada 15 minutos por IP (`libs/rateLimit.js`, en memoria).
+- `GET /auth/reset-password/:token` → `{ valid: true }` o 400 "El enlace no es válido o ya expiró". `POST /auth/reset-password/:token { new_password }` lo marca usado (`used_at`, con `FOR UPDATE`), quita la contraseña temporal y cierra todas las sesiones.
+
+**Cerrar sesiones al cambiar la contraseña**
+- `authService.getActiveUser(payload)` (la usan `authenticate` y el socket) rechaza con 401 los tokens con `iat` **anterior** a `password_changed_at`. `signToken` pone `iat` con milisegundos (`Date.now() / 1000`) para distinguir un token emitido en el mismo segundo que el cambio.
+- Cambiar o restablecer la contraseña desconecta los sockets del usuario (`disconnectUser`).
+
+**Bandeja de correos simulados** (dominio `admin`): `GET /admin/emails?q=&page=&limit=` (del más reciente al más antiguo; `q` en destinatario o asunto; por página) y `GET /admin/emails/:id` (completo, con `body_text` y `body_html`).
+
+**Frontend**
+- `/registro` termina en "¡Cuenta creada! Un administrador debe aprobarla antes de que puedas entrar" (no inicia sesión). `/login` muestra en ámbar el mensaje del 403 (pendiente o suspendida) y en verde el aviso de `location.state.message`.
+- `/recuperar` (siempre el mismo mensaje) y `/recuperar/:token` (`ResetPassword`: valida el enlace al cargar; formulario con confirmación o "El enlace no es válido o ya expiró" con "Pedir otro enlace"; al terminar va a `/login` con el aviso de éxito). Rutas en `constants/auth.js`.
+- Cambio obligatorio: `ProtectedRoute` manda a `/cambiar-contrasena` (`ChangePassword`, sin el layout, `ProtectedRoute allowPasswordChange`) si `user.must_change_password`; `SocketContext` no se conecta mientras tanto. `AuthContext.changePassword` guarda el token nuevo. El formulario es `users/ChangePasswordForm` (también en "Cambiar contraseña" del modal de editar perfil).
+- Panel: "Crear usuario" (`admin/CreateUserModal`) y "Restablecer contraseña" muestran la contraseña con `admin/TempPassword` (copiar + "Guárdala ahora; no se volverá a mostrar"); filtro "Pendientes de aprobación" con Aprobar y Rechazar (`ConfirmDialog`); el filtro también se lee de `?status=` (`PENDING_USERS_PATH`). Pestaña **"Correos simulados"** (`admin/EmailsTab`: aviso, buscador, `Pagination` y el correo en un `<iframe sandbox>` con los enlaces clicables). `PendingUsersContext` lleva el contador (insignia de la pestaña Usuarios; la del menú, `NAV_BADGES.ADMIN`, suma reportes y cuentas por aprobar). En la tabla de escritorio, Registro y Posts solo se ven en pantallas `2xl` y los botones de acción son solo icono hasta `2xl`.
+- `notificationText.js`: `account_request` → "{actor} solicitó una cuenta" → `/admin?tab=usuarios&status=pending` (sin enlace al perfil: todavía no existe).
+
 ### Niveles de publicación
 | Nivel | Quién puede usarlo | Quién lo ve |
 |---|---|---|
@@ -493,7 +554,7 @@ Ref: marketplace_comments.parent_id > marketplace_comments.id [delete: cascade]
 
 ### Notificaciones
 - `libs/socket.js`: `initSocket(server)` autentica el JWT del handshake (`auth.token`, usuario existente y activo; si no, `"No autorizado"`) y mete cada socket en la sala `user:<id>` (todas las pestañas reciben los eventos). Los services solo usan `emitToUser(userId, event, payload)`, que nunca lanza.
-- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene 16 tipos; todos se usan menos `message`.
+- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene 17 tipos; todos se usan menos `message`.
 - `reference_id` según el tipo: `like`/`comment`/`comment_reply`/`mention` → id del post; los `marketplace_*` → id del producto; `friend_request` → id de la solicitud; `friend_accepted` → id de quien aceptó; `notice` → id de la noticia.
 - `formatNotification` incluye `preview` (texto corto; para `notice`, el título de la noticia; los demás → `null`), calculado con una subconsulta en la misma consulta (`previewAttribute`).
 - Avisos masivos: `notifyMany(userIds, { actorId, type, referenceId }, { transaction })` inserta todo con **un solo** `bulkCreate` y emite `notification:new` con `unread_count: null` (sin contar por usuario; el frontend suma 1). `removeManyByReference({ types, referenceId })` borra con un solo `DELETE ... RETURNING` y emite `notification:removed` `{ ids, unread_count: null, unread_removed }` (el frontend resta `unread_removed`).
@@ -613,7 +674,8 @@ Ref: reports.reviewed_by > users.id [delete: set null]
   - `ui/ImageCarousel`: una imagen a la vez con `scroll-snap` (deslizar en celular), proporción de la primera imagen limitada entre 4:5 y 1.91:1 (o `ratio` fija), flechas solo con mouse (`pointer-fine`, se ocultan en los extremos), puntos, contador "2/4", ← → con el foco, `loading="lazy"` desde la segunda, clic → `ImageViewer`; props `fit`, `ratio`, `onIndexChange`, `ref.goTo(i)` y `children` encima.
   - Imágenes de más de 5 MB: compresión en el navegador (ver "Publicaciones").
 - Respuestas a comentarios y menciones (parte B), en posts y Marketplace: `parent_id` en `comments` y `marketplace_comments` (requirió `npm run db:reset`), 4 tipos de notificación nuevos, `getReplies`, `extractMentions` y `commentRecipients` en `libs/engagement.js`; en el frontend, hilos y "Responder" en `CommentSection`, `ui/RichText`, autocompletado de menciones y los textos de las notificaciones.
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` (con `test-helpers.js`; de `test:notifications` a `test:calendar` usan `socket.io-client`).
+- Cuentas (parte C): aprobación de cuentas, usuarios creados por el Administrador con contraseña temporal, cambio obligatorio, recuperar contraseña y cerrar sesiones al cambiarla, todo con **correos simulados** (`libs/mailer.js`, tabla `simulated_emails`, pestaña "Correos simulados"); columnas nuevas en `users` (requirió `npm run db:reset`) y `test-auth.js`.
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` / `npm run test:auth` (con `test-helpers.js`, cuyo `createUser` registra y aprueba la cuenta en la BD; de `test:notifications` a `test:calendar` usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
 Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mientras tanto se sigue con `sync()` y `npm run db:reset`.
@@ -622,9 +684,14 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 3. ~~Calendario~~ ✅
 4. ~~Marketplace~~ ✅ (con likes "Me interesa" y preguntas al vendedor)
 5. **28 de noviembre:** migraciones y despliegue ← siguiente (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
-6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña, P3, solo si sobra tiempo)
+6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña ✅, hecho con correos simulados)
 
 ### Deuda técnica conocida
+- El rate limit de `forgot-password` vive en memoria (se reinicia con el servidor). Al desplegar detrás de un proxy hay que activar `app.set('trust proxy', 1)` para que `req.ip` sea la IP real. Solo con `NODE_ENV=development`, la cabecera `X-Test-Rate-Key` reemplaza a la IP (la usa `test-auth.js`).
+- Los correos simulados se acumulan (no se borran solos); los de un usuario borrado quedan con `user_id = null`.
+- La lista de cuentas pendientes no se recarga sola: la insignia sí se actualiza en tiempo real, la tabla al cambiar de filtro o de página.
+- Abrir desde el panel el enlace de un correo de recuperación con la sesión del administrador lleva al Feed (`PublicRoute`); hay que abrirlo en una ventana sin sesión.
+- Si una sesión se cierra porque cambió la contraseña en otro dispositivo, el login no explica el motivo (el interceptor de axios recarga en `/login`).
 - Las respuestas y menciones no se actualizan en tiempo real: se ven al volver a abrir los comentarios (sí llega la notificación).
 - Los usernames solo validan su longitud: los que tienen espacios u otros símbolos no se pueden mencionar (ni aparecen en el autocompletado).
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
@@ -678,7 +745,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - ✅ [P1] Cuatro roles: Alumno, Docente, Administrativo y Administrador.
 - ✅ [P1] Rutas protegidas por sesión y por rol.
 - ✅ [P1] Las cuentas suspendidas (`is_active = false`) no pueden iniciar sesión.
-- [P3] Recuperación de contraseña por correo con un token de un solo uso que expira (tabla `recovers`).
+- ✅ [P3] Recuperación de contraseña por correo con un token de un solo uso que expira (tabla `recovers`; correos **simulados**).
 
 ## 2. Perfil
 - ✅ [P1] Cuenta pública o privada.

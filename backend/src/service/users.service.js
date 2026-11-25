@@ -40,9 +40,9 @@ function formatUserSummary(user) {
   };
 }
 
-// Usuario ACTIVO por username o 404. Un usuario suspendido se trata como inexistente.
+// Usuario ACTIVO y APROBADO por username o 404. Un suspendido o pendiente de aprobación se trata como inexistente.
 async function findActiveByUsername(username) {
-  const user = await User.findOne({ where: { username, is_active: true }, include: userIncludes() });
+  const user = await User.findOne({ where: { username, is_active: true, is_approved: true }, include: userIncludes() });
   if (!user) {
     throw new HttpError(404, 'Usuario no encontrado');
   }
@@ -56,13 +56,13 @@ function escapeLike(text) {
 
 // --- Búsqueda y perfil público ---
 
-// Usuarios activos cuyo username contiene q (sin distinguir mayúsculas).
+// Usuarios activos y aprobados cuyo username contiene q (sin distinguir mayúsculas).
 // Primero los que EMPIEZAN con q, después el resto; dentro de cada grupo, en orden alfabético.
 async function searchUsers(q) {
   const pattern = escapeLike(q);
   const startsWith = sequelize.escape(`${pattern}%`);
   const users = await User.findAll({
-    where: { is_active: true, username: { [Op.iLike]: `%${pattern}%` } },
+    where: { is_active: true, is_approved: true, username: { [Op.iLike]: `%${pattern}%` } },
     include: userIncludes(),
     order: [
       [sequelize.literal(`CASE WHEN "User"."username" ILIKE ${startsWith} THEN 0 ELSE 1 END`), 'ASC'],
@@ -330,9 +330,9 @@ async function acceptRow(row, transaction) {
   return row;
 }
 
-// Usuario activo por id o 404 (a un suspendido no se le pueden enviar solicitudes)
+// Usuario activo y aprobado por id o 404 (a un suspendido o pendiente no se le pueden enviar solicitudes)
 async function findActiveById(id, transaction) {
-  const user = await User.findOne({ where: { id, is_active: true }, attributes: ['id'], transaction });
+  const user = await User.findOne({ where: { id, is_active: true, is_approved: true }, attributes: ['id'], transaction });
   if (!user) {
     throw new HttpError(404, 'Usuario no encontrado');
   }

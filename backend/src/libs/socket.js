@@ -20,8 +20,9 @@ async function authenticateSocket(socket, next) {
     const token = socket.handshake.auth?.token;
     if (!token) throw new Error('Sin token');
     const payload = verifyToken(token); // lanza si es inválido o expiró
-    // Usuario actual desde la BD: rechaza cuentas borradas o suspendidas
-    socket.data.user = await authService.getActiveUser(payload.id);
+    // Usuario actual desde la BD (mismas reglas que authenticate): rechaza cuentas borradas, suspendidas o
+    // pendientes, tokens anteriores al último cambio de contraseña y a quien debe cambiar su contraseña temporal
+    socket.data.user = await authService.getActiveUser(payload);
     socket.data.groupRooms = await loadGroupRooms(socket.data.user.id);
     next();
   } catch {

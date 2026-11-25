@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { CheckCircle2 } from 'lucide-react'
+import { LOGIN_PATH } from '../constants/auth.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getErrorMessage } from '../api/axios.js'
 import {
@@ -24,6 +26,7 @@ function Register() {
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [created, setCreated] = useState(false) // la cuenta se creó: queda pendiente de aprobación
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -48,19 +51,40 @@ function Register() {
 
     setSubmitting(true)
     try {
-      // Registra e inicia sesión automáticamente (ver AuthContext)
+      // La cuenta queda PENDIENTE: no se inicia sesión hasta que un Administrador la apruebe
       await register({
         username: form.username.trim(),
         email: form.email.trim(),
         password: form.password,
         birthdate: form.birthdate || undefined, // opcional
       })
-      navigate('/feed', { replace: true })
+      setCreated(true)
     } catch (error) {
       setServerError(getErrorMessage(error)) // ej. "El email ya está registrado"
     } finally {
       setSubmitting(false)
     }
+  }
+
+  if (created) {
+    return (
+      <AuthCard title="¡Cuenta creada!">
+        <div role="status" className="flex flex-col items-center text-center">
+          <span className="flex size-14 items-center justify-center rounded-full bg-green-100 text-green-700">
+            <CheckCircle2 className="size-8" aria-hidden="true" />
+          </span>
+          <p className="mt-4 text-gray-700">Un administrador debe aprobarla antes de que puedas entrar.</p>
+          <p className="mt-2 text-sm text-gray-500">Te avisaremos por correo cuando esté lista.</p>
+          <button
+            type="button"
+            onClick={() => navigate(LOGIN_PATH)}
+            className="mt-6 w-full rounded-lg bg-primary py-2 font-semibold text-white hover:bg-primary-dark"
+          >
+            Ir a iniciar sesión
+          </button>
+        </div>
+      </AuthCard>
+    )
   }
 
   return (

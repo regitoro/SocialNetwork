@@ -1,18 +1,71 @@
-import { UserCheck, UserX } from 'lucide-react'
+import { Check, KeyRound, UserCheck, UserX, X } from 'lucide-react'
 import { ROLES } from '../../constants/roles.js'
 
 const ROLE_OPTIONS = Object.values(ROLES)
 
-// Insignia del estado de una cuenta: verde "Activo" o roja "Suspendido"
-export function UserStatusBadge({ isActive }) {
+// En la tabla de escritorio (lg) no caben los textos de varios botones: solo el icono (con aria-label y title)
+// hasta pantallas muy anchas (2xl). En celular (tarjetas) sí se ve el texto.
+const COMPACT_LABEL = 'lg:sr-only 2xl:not-sr-only'
+
+// Insignia del estado de una cuenta: ámbar "Pendiente" (sin aprobar), verde "Activo" o roja "Suspendido".
+// Debajo, "Contraseña temporal" si todavía no cambia la que le dio un Administrador.
+export function UserStatusBadge({ user }) {
+  const [label, tone] = !user.is_approved
+    ? ['Pendiente', 'bg-amber-100 text-amber-800']
+    : user.is_active
+      ? ['Activo', 'bg-green-100 text-green-800']
+      : ['Suspendido', 'bg-red-100 text-red-800']
   return (
-    <span
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-        isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-      }`}
-    >
-      {isActive ? 'Activo' : 'Suspendido'}
+    <span className="inline-flex flex-col items-start gap-0.5">
+      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{label}</span>
+      {user.is_approved && user.must_change_password && (
+        <span className="text-[11px] whitespace-nowrap text-gray-500">Contraseña temporal</span>
+      )}
     </span>
+  )
+}
+
+// Aprobar / Rechazar una cuenta pendiente (el panel pide confirmación antes)
+export function ApprovalButtons({ user, onApprove, onReject }) {
+  return (
+    <div className="flex gap-2">
+      <button
+        type="button"
+        onClick={onApprove}
+        title="Aprobar"
+        aria-label={`Aprobar la cuenta de ${user.username}`}
+        className="flex items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-white hover:bg-green-700"
+      >
+        <Check className="size-4" aria-hidden="true" />
+        <span className={COMPACT_LABEL}>Aprobar</span>
+      </button>
+      <button
+        type="button"
+        onClick={onReject}
+        title="Rechazar"
+        aria-label={`Rechazar la cuenta de ${user.username}`}
+        className="flex items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-red-700 hover:bg-red-50"
+      >
+        <X className="size-4" aria-hidden="true" />
+        <span className={COMPACT_LABEL}>Rechazar</span>
+      </button>
+    </div>
+  )
+}
+
+// "Restablecer contraseña": genera una contraseña temporal nueva (el panel pide confirmación y luego la muestra)
+export function ResetPasswordButton({ user, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Restablecer contraseña"
+      aria-label={`Restablecer la contraseña de ${user.username}`}
+      className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-gray-700 hover:bg-gray-50"
+    >
+      <KeyRound className="size-4" aria-hidden="true" />
+      <span className={COMPACT_LABEL}>Restablecer contraseña</span>
+    </button>
   )
 }
 
@@ -48,6 +101,8 @@ export function StatusButton({ user, isMe, onClick }) {
     <button
       type="button"
       onClick={onClick}
+      title={user.is_active ? 'Suspender' : 'Reactivar'}
+      aria-label={`${user.is_active ? 'Suspender' : 'Reactivar'} la cuenta de ${user.username}`}
       className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
         user.is_active
           ? 'border-red-200 text-red-700 hover:bg-red-50'
@@ -55,7 +110,7 @@ export function StatusButton({ user, isMe, onClick }) {
       }`}
     >
       <Icon className="size-4" aria-hidden="true" />
-      {user.is_active ? 'Suspender' : 'Reactivar'}
+      <span className={COMPACT_LABEL}>{user.is_active ? 'Suspender' : 'Reactivar'}</span>
     </button>
   )
 }

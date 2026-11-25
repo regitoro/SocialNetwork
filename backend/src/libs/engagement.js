@@ -125,7 +125,7 @@ function createEngagement(config) {
     const namesById = new Map(comments.map((c) => [c.id, extractMentions(c.content)]));
     const allNames = [...new Set([...namesById.values()].flat())];
     const users = allNames.length
-      ? await sequelize.query('SELECT id, username FROM users WHERE is_active = true AND username IN (:names)', {
+      ? await sequelize.query('SELECT id, username FROM users WHERE is_active = true AND is_approved = true AND username IN (:names)', {
           replacements: { names: allNames },
           type: QueryTypes.SELECT,
         })
@@ -247,7 +247,7 @@ function createEngagement(config) {
     if (repliedToId) conditions.push('u.id = :repliedToId');
     const users = await sequelize.query(
       `SELECT u.id, u.username, r.name AS role FROM users AS u JOIN roles AS r ON r.id = u.role_id
-       WHERE u.is_active = true AND (${conditions.join(' OR ')})`,
+       WHERE u.is_active = true AND u.is_approved = true AND (${conditions.join(' OR ')})`,
       { replacements: { names, repliedToId: repliedToId ?? null }, type: QueryTypes.SELECT }
     );
 

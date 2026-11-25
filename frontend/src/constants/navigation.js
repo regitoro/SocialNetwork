@@ -18,13 +18,13 @@ import { CALENDAR_PATH } from './calendar.js'
 export const NAV_BADGES = Object.freeze({
   FRIEND_REQUESTS: 'friendRequests', // solicitudes de amistad recibidas sin leer
   CHAT: 'chat', // conversaciones con mensajes sin leer
-  REPORTS: 'reports', // reportes pendientes (solo Administrador)
+  ADMIN: 'admin', // reportes pendientes + cuentas por aprobar (solo Administrador)
   GROUPS: 'groups', // grupos con mensajes sin leer
 })
 
 // Texto para lectores de pantalla de cada contador (por defecto "N sin leer")
 export const NAV_BADGE_LABELS = Object.freeze({
-  [NAV_BADGES.REPORTS]: 'reportes pendientes',
+  [NAV_BADGES.ADMIN]: 'pendientes de revisar en el panel',
 })
 
 // Única fuente del menú lateral. Para agregar una opción, agrégala aquí.
@@ -46,7 +46,7 @@ export const NAV_ITEMS = [
     path: '/admin',
     icon: ShieldCheck,
     roles: [ROLES.ADMINISTRADOR],
-    badge: NAV_BADGES.REPORTS,
+    badge: NAV_BADGES.ADMIN,
   },
 ]
 

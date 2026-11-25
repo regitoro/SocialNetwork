@@ -100,7 +100,7 @@ async function createNotice(user, { title, content, priority }) {
     const notice = await Notice.create({ user_id: user.id, title, content, priority }, { transaction });
     if (priority === NOTICE_PRIORITIES.HIGH) {
       const recipients = await User.findAll({
-        where: { is_active: true, id: { [Op.ne]: user.id } },
+        where: { is_active: true, is_approved: true, id: { [Op.ne]: user.id } },
         attributes: ['id'],
         raw: true,
         transaction,

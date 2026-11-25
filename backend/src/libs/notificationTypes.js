@@ -19,6 +19,7 @@ const NOTIFICATION_TYPES = Object.freeze({
   NOTICE: 'notice', // reference_id = id de la noticia (solo las de prioridad alta, a todos los activos)
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (a sus admins; actor = quien pide entrar)
   GROUP_JOIN_ACCEPTED: 'group_join_accepted', // reference_id = id del grupo (a quien aceptaron)
+  ACCOUNT_REQUEST: 'account_request', // reference_id = id del usuario que se registró (a los administradores)
 });
 
 // Tipos cuyo reference_id es el id de un post (al borrar el post se borran todos)

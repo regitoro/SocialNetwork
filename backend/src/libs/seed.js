@@ -43,6 +43,8 @@ async function seedAdmin(adminRole) {
   const email = ADMIN_EMAIL.trim().toLowerCase();
   const existing = await User.findOne({ where: { email } });
   if (existing) {
+    // Datos de antes de la aprobación de cuentas: el administrador del seed siempre queda aprobado
+    if (!existing.is_approved) await existing.update({ is_approved: true });
     console.log(`  Administrador ${email} ya existía`);
     return existing;
   }
@@ -54,6 +56,7 @@ async function seedAdmin(adminRole) {
         email,
         password_hash: await bcrypt.hash(ADMIN_PASSWORD, 10),
         role_id: adminRole.id,
+        is_approved: true, // el administrador inicial no necesita que nadie lo apruebe
       },
       { transaction }
     );

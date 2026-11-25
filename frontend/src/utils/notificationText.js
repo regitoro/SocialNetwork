@@ -5,6 +5,7 @@ import { noticePath } from '../constants/notices.js'
 import { productPath } from '../constants/marketplace.js'
 import { postPath } from '../constants/posts.js'
 import { profilePath } from '../constants/users.js'
+import { PENDING_USERS_PATH } from '../constants/admin.js'
 
 // ÚNICO lugar que convierte una notificación en texto y enlace (campana, página, aviso flotante).
 // Para agregar un tipo nuevo (marketplace, eventos...), agrégalo aquí.
@@ -81,6 +82,10 @@ export function getNotificationInfo(notification) {
       return build('', ` respondió a tu comentario en ${productTitle(notification)}`, productPath(referenceId))
     case NOTIFICATION_TYPES.MARKETPLACE_MENTION:
       return build('', ` te mencionó en un comentario de ${productTitle(notification)}`, productPath(referenceId))
+    // Alguien se registró: lleva a las cuentas por aprobar. Su perfil todavía no existe (está pendiente), así que
+    // el nombre y la foto no llevan a ningún lado.
+    case NOTIFICATION_TYPES.ACCOUNT_REQUEST:
+      return { ...build('', ' solicitó una cuenta', PENDING_USERS_PATH), actorLink: null }
     default: {
       // TODO: texto del tipo "message" (los mensajes del chat no crean notificaciones por ahora)
       const text = 'Tienes una notificación nueva'

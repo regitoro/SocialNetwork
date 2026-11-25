@@ -15,6 +15,9 @@ import MainLayout from './components/layout/MainLayout.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
 import Recover from './pages/Recover.jsx'
+import ResetPassword from './pages/ResetPassword.jsx'
+import ChangePassword from './pages/ChangePassword.jsx'
+import { CHANGE_PASSWORD_PATH, RECOVER_PATH } from './constants/auth.js'
 import Feed from './pages/Feed.jsx'
 import Marketplace from './pages/Marketplace.jsx'
 import ProductDetail from './pages/ProductDetail.jsx'
@@ -54,7 +57,13 @@ function App() {
         <Route element={<PublicRoute />}>
           <Route path="/login" element={<Login />} />
           <Route path="/registro" element={<Register />} />
-          <Route path="/recuperar" element={<Recover />} />
+          <Route path={RECOVER_PATH} element={<Recover />} />
+          <Route path={`${RECOVER_PATH}/:token`} element={<ResetPassword />} />
+        </Route>
+
+        {/* Cambio obligatorio de la contraseña temporal: con sesión pero SIN el layout (no se puede usar nada más) */}
+        <Route element={<ProtectedRoute allowPasswordChange />}>
+          <Route path={CHANGE_PASSWORD_PATH} element={<ChangePassword />} />
         </Route>
 
         {/* Protegidas: ProtectedRoute revisa la sesión → MainLayout pinta el marco

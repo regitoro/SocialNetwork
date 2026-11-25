@@ -54,14 +54,19 @@ export function AuthProvider({ children }) {
     return data.user
   }, [])
 
-  // El backend registra pero no devuelve token, así que iniciamos sesión justo después
-  const register = useCallback(
-    async (data) => {
-      await authApi.register(data)
-      return login(data.email, data.password)
-    },
-    [login],
-  )
+  // El backend crea la cuenta PENDIENTE de aprobación y no devuelve token: no se inicia sesión
+  // (la página de registro muestra "¡Cuenta creada!")
+  const register = useCallback((data) => authApi.register(data), [])
+
+  // Cambiar la contraseña (también la temporal). El backend devuelve un token NUEVO (el anterior deja de servir):
+  // se guarda en lugar del viejo y SocketContext se reconecta con él.
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const data = await authApi.changePassword(currentPassword, newPassword)
+    localStorage.setItem(TOKEN_KEY, data.token)
+    setToken(data.token)
+    setUser(data.user)
+    return data.user
+  }, [])
 
   // Reemplaza el usuario de la sesión con la versión que devolvió el backend
   // (por ejemplo, después de cambiar la privacidad de la cuenta)
@@ -76,8 +81,8 @@ export function AuthProvider({ children }) {
   }, [])
 
   const value = useMemo(
-    () => ({ user, token, loading, logoutReason, login, register, logout, updateUser, refreshUser }),
-    [user, token, loading, logoutReason, login, register, logout, updateUser, refreshUser],
+    () => ({ user, token, loading, logoutReason, login, register, changePassword, logout, updateUser, refreshUser }),
+    [user, token, loading, logoutReason, login, register, changePassword, logout, updateUser, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

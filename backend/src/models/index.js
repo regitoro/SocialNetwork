@@ -14,6 +14,7 @@ const { Conversation, ConversationSchema } = require('./conversation.model');
 const { Message, MessageSchema } = require('./message.model');
 const { Report, ReportSchema } = require('./report.model');
 const { Notice, NoticeSchema } = require('./notice.model');
+const { SimulatedEmail, SimulatedEmailSchema } = require('./simulated_email.model');
 const { UserGroup, UserGroupSchema } = require('./user_group.model');
 const { GroupMember, GroupMemberSchema } = require('./group_member.model');
 const { GroupMessage, GroupMessageSchema } = require('./group_message.model');
@@ -45,6 +46,7 @@ function setupModels(sequelize) {
   Message.init(MessageSchema, Message.config(sequelize));
   Report.init(ReportSchema, Report.config(sequelize));
   Notice.init(NoticeSchema, Notice.config(sequelize));
+  SimulatedEmail.init(SimulatedEmailSchema, SimulatedEmail.config(sequelize));
   UserGroup.init(UserGroupSchema, UserGroup.config(sequelize));
   GroupMember.init(GroupMemberSchema, GroupMember.config(sequelize));
   GroupMessage.init(GroupMessageSchema, GroupMessage.config(sequelize));
@@ -144,6 +146,10 @@ function setupModels(sequelize) {
   // users 1 ─ N notices (el autor). RESTRICT: no se puede borrar un usuario que publicó noticias.
   User.hasMany(Notice, { as: 'notices', foreignKey: 'user_id', onDelete: 'RESTRICT' });
   Notice.belongsTo(User, { as: 'author', foreignKey: 'user_id', onDelete: 'RESTRICT' });
+
+  // users 1 ─ N simulated_emails (destinatario; al borrar el usuario el correo se conserva)
+  User.hasMany(SimulatedEmail, { as: 'simulatedEmails', foreignKey: 'user_id', onDelete: 'SET NULL' });
+  SimulatedEmail.belongsTo(User, { as: 'user', foreignKey: 'user_id', onDelete: 'SET NULL' });
 
   // users 1 ─ N user_groups (el creador = admin principal). RESTRICT: no se puede borrar un usuario que creó grupos.
   User.hasMany(UserGroup, { as: 'ownedGroups', foreignKey: 'created_by', onDelete: 'RESTRICT' });
@@ -252,6 +258,7 @@ module.exports = {
   Message,
   Report,
   Notice,
+  SimulatedEmail,
   UserGroup,
   GroupMember,
   GroupMessage,

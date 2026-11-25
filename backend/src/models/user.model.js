@@ -36,6 +36,23 @@ const UserSchema = {
     allowNull: false,
     defaultValue: true, // false = suspendido
   },
+  // false = pendiente: se registró y un Administrador todavía no aprueba su cuenta (no puede iniciar sesión)
+  is_approved: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
+  // true = tiene una contraseña temporal (la creó o restableció un Administrador): debe cambiarla antes de usar la app
+  must_change_password: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
+  // Última vez que cambió la contraseña: los tokens emitidos ANTES (iat) dejan de servir (cierra las otras sesiones)
+  password_changed_at: {
+    type: DataTypes.DATE,
+    allowNull: true,
+  },
 };
 
 class User extends Model {

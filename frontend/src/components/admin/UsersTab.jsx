@@ -1,19 +1,24 @@
 import { useCallback, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { RefreshCw, Search, UsersRound } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { RefreshCw, Search, UserPlus, UsersRound } from 'lucide-react'
 import * as adminApi from '../../api/admin.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useDebounce } from '../../hooks/useDebounce.js'
 import { usePageQuery } from '../../hooks/usePageQuery.js'
 import { ROLES } from '../../constants/roles.js'
-import { ADMIN_PAGE_SIZE, STATUS_FILTERS } from '../../constants/admin.js'
+import { ADMIN_PAGE_SIZE, STATUS_FILTERS, USER_STATUS } from '../../constants/admin.js'
 import { profilePath } from '../../constants/users.js'
 import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import Pagination from '../ui/Pagination.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
-import { RoleSelect, StatusButton, UserStatusBadge } from './AdminUserActions.jsx'
+import { ApprovalButtons, ResetPasswordButton, RoleSelect, StatusButton, UserStatusBadge } from './AdminUserActions.jsx'
+import CreateUserModal from './CreateUserModal.jsx'
+import { TempPasswordModal } from './TempPassword.jsx'
+
+// ?status= válido de la URL (la notificación account_request lleva a ?tab=usuarios&status=pending), o '' (todos)
+const readUrlStatus = (value) => (Object.values(USER_STATUS).includes(value) ? value : '')
 
 const dateFormat = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
 const formatDate = (date) => dateFormat.format(new Date(date))
@@ -21,6 +26,34 @@ const formatDate = (date) => dateFormat.format(new Date(date))
 // Texto del diálogo de confirmación para cada acción pendiente
 function getConfirmProps(pending) {
   const { user } = pending
+  if (pending.type === 'approve') {
+    return {
+      title: `¿Aprobar la cuenta de ${user.username}?`,
+      message: `Podrá iniciar sesión como ${user.role}. Se le enviará el correo simulado "Tu cuenta fue aprobada".`,
+      confirmLabel: 'Aprobar',
+      loadingLabel: 'Aprobando...',
+      danger: false,
+    }
+  }
+  if (pending.type === 'reject') {
+    return {
+      title: `¿Rechazar la cuenta de ${user.username}?`,
+      message: 'La cuenta se borrará y esa persona tendrá que registrarse de nuevo. Esta acción no se puede deshacer.',
+      confirmLabel: 'Rechazar',
+      loadingLabel: 'Rechazando...',
+      danger: true,
+    }
+  }
+  if (pending.type === 'reset') {
+    return {
+      title: `¿Restablecer la contraseña de ${user.username}?`,
+      message:
+        'Se generará una contraseña temporal nueva y se cerrarán todas sus sesiones. Tendrá que cambiarla al volver a entrar.',
+      confirmLabel: 'Restablecer',
+      loadingLabel: 'Restableciendo...',
+      danger: true,
+    }
+  }
   if (pending.type === 'role') {
     return {
       title: `¿Cambiar el rol de ${user.username} de ${user.role} a ${pending.role}?`,
@@ -49,13 +82,47 @@ function getConfirmProps(pending) {
   }
 }
 
-// Pestaña "Usuarios" del panel: búsqueda, filtros, tabla (tarjetas en celular), paginación y acciones.
+// Pestaña "Usuarios" del panel: búsqueda, filtros, tabla (tarjetas en celular), paginación y acciones (rol,
+// suspender, aprobar o rechazar cuentas pendientes, restablecer contraseña y "Crear usuario").
+// El filtro de estado también se lee de la URL (?status=pending) para llegar directo a las pendientes.
 function UsersTab() {
   const { user: me } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlStatus = readUrlStatus(searchParams.get('status'))
   const [query, setQuery] = useState('')
   const [role, setRole] = useState('')
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState(urlStatus)
   const [page, setPage] = useState(1)
+  const [creating, setCreating] = useState(false)
+  const [tempPassword, setTempPassword] = useState(null) // { user, temp_password } al restablecer
+
+  // Si la URL trae otro ?status= con la pestaña ya montada (ej. tocas la notificación account_request), se aplica
+  // (ajuste durante el render, patrón de React). Una URL SIN status no cambia nada: al pasar a otra pestaña del panel
+  // el parámetro desaparece, y el filtro elegido se conserva.
+  // lastUrlStatus sigue SOLO a la URL (no al selector): cambiar el selector actualiza la URL un render después.
+  const [lastUrlStatus, setLastUrlStatus] = useState(urlStatus)
+  if (lastUrlStatus !== urlStatus) {
+    setLastUrlStatus(urlStatus)
+    if (urlStatus) {
+      setStatus(urlStatus)
+      setPage(1)
+    }
+  }
+
+  // Cambiar el filtro también lo guarda en la URL (sin agregar una entrada al historial)
+  const changeStatus = (value) => {
+    setStatus(value)
+    setPage(1)
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (value) next.set('status', value)
+        else next.delete('status')
+        return next
+      },
+      { replace: true },
+    )
+  }
   const q = useDebounce(query.trim(), 300)
 
   // Si cambia la búsqueda (ya con debounce) se vuelve a la página 1 (ajuste durante el render, patrón de React)
@@ -76,8 +143,11 @@ function UsersTab() {
   // Reemplaza UNA fila con la versión que devolvió el backend (sin volver a pedir la tabla)
   const updateUser = (updated) =>
     updateData((prev) => ({ ...prev, users: prev.users.map((u) => (u.id === updated.id ? updated : u)) }))
+  // Quita UNA fila (cuenta rechazada, o aprobada mientras se ven solo las pendientes)
+  const removeUser = (userId) =>
+    updateData((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== userId), total: prev.total - 1 }))
 
-  // Acción esperando confirmación: { type: 'role', user, role } | { type: 'status', user }
+  // Acción esperando confirmación: { type: 'role', user, role } | { type: 'status' | 'approve' | 'reject' | 'reset', user }
   const [pending, setPending] = useState(null)
   // Aviso flotante: { id, ok, text }. id nuevo en cada aviso para que su tiempo empiece de cero.
   const [toast, setToast] = useState(null)
@@ -89,7 +159,20 @@ function UsersTab() {
   const handleConfirm = async () => {
     const { user } = pending
     try {
-      if (pending.type === 'role') {
+      if (pending.type === 'approve') {
+        const updated = await adminApi.approveUser(user.id)
+        if (status === USER_STATUS.PENDING) removeUser(updated.id)
+        else updateUser(updated)
+        showToast(true, `Se aprobó la cuenta de ${updated.username}`)
+      } else if (pending.type === 'reject') {
+        await adminApi.rejectUser(user.id)
+        removeUser(user.id)
+        showToast(true, `Se rechazó la cuenta de ${user.username}`)
+      } else if (pending.type === 'reset') {
+        const result = await adminApi.resetUserPassword(user.id)
+        updateUser(result.user)
+        setTempPassword(result) // la contraseña se muestra una sola vez
+      } else if (pending.type === 'role') {
         const updated = await adminApi.changeUserRole(user.id, pending.role)
         updateUser(updated)
         showToast(true, `${updated.username} ahora es ${updated.role}`)
@@ -109,6 +192,9 @@ function UsersTab() {
     isMe: user.id === me.id,
     onChangeRole: (newRole) => setPending({ type: 'role', user, role: newRole }),
     onToggleStatus: () => setPending({ type: 'status', user }),
+    onApprove: () => setPending({ type: 'approve', user }),
+    onReject: () => setPending({ type: 'reject', user }),
+    onResetPassword: () => setPending({ type: 'reset', user }),
   })
 
   const users = data?.users ?? []
@@ -150,10 +236,7 @@ function UsersTab() {
           </select>
           <select
             value={status}
-            onChange={(event) => {
-              setStatus(event.target.value)
-              setPage(1)
-            }}
+            onChange={(event) => changeStatus(event.target.value)}
             aria-label="Filtrar por estado"
             className={selectClass}
           >
@@ -164,6 +247,14 @@ function UsersTab() {
             ))}
           </select>
         </div>
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold whitespace-nowrap text-white hover:bg-primary-dark"
+        >
+          <UserPlus className="size-4" aria-hidden="true" />
+          Crear usuario
+        </button>
       </div>
 
       {data && (
@@ -192,8 +283,14 @@ function UsersTab() {
       {data && !error && users.length === 0 && (
         <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
           <UsersRound className="size-10 text-gray-400" aria-hidden="true" />
-          <p className="mt-3 font-semibold text-gray-900">No se encontraron usuarios</p>
-          <p className="mt-1 text-sm text-gray-500">Prueba con otra búsqueda o cambia los filtros.</p>
+          <p className="mt-3 font-semibold text-gray-900">
+            {status === USER_STATUS.PENDING && !q && !role ? 'No hay cuentas pendientes de aprobación' : 'No se encontraron usuarios'}
+          </p>
+          <p className="mt-1 text-sm text-gray-500">
+            {status === USER_STATUS.PENDING && !q && !role
+              ? 'Cuando alguien se registre aparecerá aquí.'
+              : 'Prueba con otra búsqueda o cambia los filtros.'}
+          </p>
         </div>
       )}
 
@@ -209,8 +306,9 @@ function UsersTab() {
                   <th scope="col" className="px-4 py-3">Email</th>
                   <th scope="col" className="px-4 py-3">Rol</th>
                   <th scope="col" className="px-4 py-3">Estado</th>
-                  <th scope="col" className="px-4 py-3">Registro</th>
-                  <th scope="col" className="px-4 py-3 text-right">Posts</th>
+                  {/* Registro y Posts solo en pantallas muy anchas: así caben las acciones (en celular van en la tarjeta) */}
+                  <th scope="col" className="hidden px-4 py-3 2xl:table-cell">Registro</th>
+                  <th scope="col" className="hidden px-4 py-3 text-right 2xl:table-cell">Posts</th>
                   <th scope="col" className="px-4 py-3">Acciones</th>
                 </tr>
               </thead>
@@ -242,6 +340,9 @@ function UsersTab() {
         onClose={() => setPending(null)}
       />
 
+      <CreateUserModal open={creating} onClose={() => setCreating(false)} onCreated={retry} />
+      <TempPasswordModal result={tempPassword} onClose={() => setTempPassword(null)} />
+
       {toast && (
         <FeedbackToast key={toast.id} tone={toast.ok ? 'success' : 'error'} text={toast.text} onClose={closeToast} />
       )}
@@ -249,16 +350,35 @@ function UsersTab() {
   )
 }
 
+// Avatar y username; enlaza al perfil, menos en una cuenta pendiente (su perfil no existe hasta aprobarla)
 function UserIdentity({ user }) {
-  return (
-    <Link to={profilePath(user.username)} className="flex min-w-0 items-center gap-3 hover:underline">
+  const content = (
+    <>
       <Avatar name={user.username} src={user.avatar_url} size="sm" />
       <span className="truncate font-medium text-gray-900">{user.username}</span>
+    </>
+  )
+  if (!user.is_approved) return <span className="flex min-w-0 items-center gap-3">{content}</span>
+  return (
+    <Link to={profilePath(user.username)} className="flex min-w-0 items-center gap-3 hover:underline">
+      {content}
     </Link>
   )
 }
 
-function UserRow({ user, isMe, onChangeRole, onToggleStatus }) {
+// Acciones de una cuenta: Aprobar/Rechazar si está pendiente; si no, Suspender/Reactivar y Restablecer contraseña.
+// En tu propia fila solo "Eres tú".
+function UserActions({ user, isMe, onToggleStatus, onApprove, onReject, onResetPassword }) {
+  if (!user.is_approved) return <ApprovalButtons user={user} onApprove={onApprove} onReject={onReject} />
+  return (
+    <div className="flex flex-wrap gap-2 lg:flex-nowrap">
+      <StatusButton user={user} isMe={isMe} onClick={onToggleStatus} />
+      {!isMe && <ResetPasswordButton user={user} onClick={onResetPassword} />}
+    </div>
+  )
+}
+
+function UserRow({ user, isMe, onChangeRole, ...actions }) {
   return (
     <tr className={isMe ? 'bg-primary-light/40' : undefined}>
       <td className="max-w-48 px-4 py-3">
@@ -271,23 +391,23 @@ function UserRow({ user, isMe, onChangeRole, onToggleStatus }) {
         <RoleSelect user={user} disabled={isMe} onChange={onChangeRole} />
       </td>
       <td className="px-4 py-3">
-        <UserStatusBadge isActive={user.is_active} />
+        <UserStatusBadge user={user} />
       </td>
-      <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDate(user.created_at)}</td>
-      <td className="px-4 py-3 text-right text-gray-600 tabular-nums">{user.posts_count}</td>
+      <td className="hidden px-4 py-3 whitespace-nowrap text-gray-600 2xl:table-cell">{formatDate(user.created_at)}</td>
+      <td className="hidden px-4 py-3 text-right text-gray-600 tabular-nums 2xl:table-cell">{user.posts_count}</td>
       <td className="px-4 py-3">
-        <StatusButton user={user} isMe={isMe} onClick={onToggleStatus} />
+        <UserActions user={user} isMe={isMe} {...actions} />
       </td>
     </tr>
   )
 }
 
-function UserCard({ user, isMe, onChangeRole, onToggleStatus }) {
+function UserCard({ user, isMe, onChangeRole, ...actions }) {
   return (
     <li className={`rounded-xl border border-gray-200 p-4 shadow-sm ${isMe ? 'bg-primary-light/40' : 'bg-white'}`}>
       <div className="flex items-center justify-between gap-3">
         <UserIdentity user={user} />
-        <UserStatusBadge isActive={user.is_active} />
+        <UserStatusBadge user={user} />
       </div>
       <p className="mt-2 truncate text-sm text-gray-600" title={user.email}>
         {user.email}
@@ -295,11 +415,11 @@ function UserCard({ user, isMe, onChangeRole, onToggleStatus }) {
       <p className="mt-0.5 text-xs text-gray-500">
         Registro: {formatDate(user.created_at)} · {user.posts_count === 1 ? '1 publicación' : `${user.posts_count} publicaciones`}
       </p>
-      <div className="mt-3 flex items-center gap-2">
-        <div className="flex-1">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="min-w-40 flex-1">
           <RoleSelect user={user} disabled={isMe} onChange={onChangeRole} />
         </div>
-        <StatusButton user={user} isMe={isMe} onClick={onToggleStatus} />
+        <UserActions user={user} isMe={isMe} {...actions} />
       </div>
     </li>
   )

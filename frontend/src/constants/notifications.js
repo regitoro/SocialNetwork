@@ -16,6 +16,7 @@ export const NOTIFICATION_TYPES = Object.freeze({
   NOTICE: 'notice', // reference_id = id de la noticia (preview = su título)
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (preview = su nombre)
   GROUP_JOIN_ACCEPTED: 'group_join_accepted', // reference_id = id del grupo (preview = su nombre)
+  ACCOUNT_REQUEST: 'account_request', // reference_id = id de quien se registró (solo a los administradores)
 })
 
 // Eventos de Socket.IO que manda el servidor

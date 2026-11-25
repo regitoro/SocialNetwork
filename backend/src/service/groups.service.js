@@ -543,7 +543,11 @@ async function addMember(actor, groupId, userId) {
     if (!permissions.can_manage_members) {
       throw new HttpError(403, 'Solo los admins del grupo pueden agregar miembros');
     }
-    const target = await User.findOne({ where: { id: userId, is_active: true }, attributes: ['id'], transaction });
+    const target = await User.findOne({
+      where: { id: userId, is_active: true, is_approved: true },
+      attributes: ['id'],
+      transaction,
+    });
     if (!target) {
       throw new HttpError(404, 'Usuario no encontrado');
     }

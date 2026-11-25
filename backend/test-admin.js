@@ -89,8 +89,8 @@ async function tests() {
   show('GET /admin/stats', stats);
   const u = stats.data.users;
   check(
-    'stats: total = activos + suspendidos = suma por rol',
-    u.total === u.active + u.suspended && u.total === u.by_role.reduce((t, r) => t + r.total, 0)
+    'stats: total = activos + suspendidos + pendientes = suma por rol',
+    u.total === u.active + u.suspended + u.pending_approval && u.total === u.by_role.reduce((t, r) => t + r.total, 0)
   );
   check('stats: los 4 roles en by_role', Object.values(ROLES).every((role) => u.by_role.some((r) => r.role === role)));
   check('stats: al menos 6 usuarios nuevos en 7 días', u.new_last_7_days >= 6);

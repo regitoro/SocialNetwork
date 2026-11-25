@@ -5,7 +5,7 @@ const path = require('path');
 const sharp = require('sharp');
 require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 const sequelize = require('./src/libs/sequelize');
-const { User, Role, Image } = require('./src/models');
+const { User, Role, Image, SimulatedEmail } = require('./src/models');
 const storage = require('./src/libs/storage');
 
 const API = `http://localhost:${(process.env.PORT || '3001').trim()}/api`;
@@ -40,19 +40,25 @@ function show(title, response) {
   console.log(JSON.stringify(response.data, null, 2));
 }
 
-// Registra un usuario (siempre nace Alumno). Si se pide otro rol, se cambia directo en la BD.
-// → { token, user, username }
+// Marca un usuario para borrarlo al final (por si una prueba lo crea sin createUser)
+const trackUser = (id) => createdUsers.push(id);
+
+// Registra un usuario (siempre nace Alumno y PENDIENTE de aprobación) y lo aprueba directo en la BD (las pruebas de
+// la aprobación están en test-auth.js). Si se pide otro rol, también se cambia en la BD. → { token, user, username }
 async function createUser(name, role) {
   const username = `${name}_${suffix}`;
   const email = `${username}@prueba.test`;
   const password = 'password123';
   const reg = await call('POST', '/auth/register', null, { username, email, password });
   if (reg.status !== 201) throw new Error(`No se pudo registrar ${username}: ${reg.data?.message}`);
-  createdUsers.push(reg.data.user.id);
+  const created = await User.findOne({ where: { email }, attributes: ['id'] });
+  createdUsers.push(created.id);
+  const changes = { is_approved: true };
   if (role) {
     const roleRow = await Role.findOne({ where: { name: role } });
-    await User.update({ role_id: roleRow.id }, { where: { id: reg.data.user.id } });
+    changes.role_id = roleRow.id;
   }
+  await User.update(changes, { where: { id: created.id } });
   const { data } = await call('POST', '/auth/login', null, { email, password });
   return { token: data.token, user: data.user, username };
 }
@@ -105,6 +111,8 @@ async function run(main) {
     console.log(`\nResultado: ${results.passed} OK, ${results.failed} fallas`);
     if (createdUsers.length) {
       const images = await Image.findAll({ where: { user_id: createdUsers }, attributes: ['image_path'] });
+      // Sus correos simulados (al borrar al usuario quedarían con user_id null y se acumularían en el panel)
+      await SimulatedEmail.destroy({ where: { user_id: createdUsers } });
       await Promise.all(images.map((image) => storage.deleteImage(image.image_path)));
       const deleted = await User.destroy({ where: { id: createdUsers } });
       console.log(`Limpieza: ${deleted} usuarios y ${images.length} archivos de prueba borrados`);
@@ -120,6 +128,7 @@ module.exports = {
   check,
   show,
   createUser,
+  trackUser,
   loginAdmin,
   multipartForm,
   makeImage,

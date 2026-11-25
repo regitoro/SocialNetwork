@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Camera, Loader2, Trash2, Undo2, X } from 'lucide-react'
+import { Camera, CheckCircle2, KeyRound, Loader2, Trash2, Undo2, X } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { getErrorMessage } from '../../api/axios.js'
 import * as usersApi from '../../api/users.js'
@@ -10,6 +10,7 @@ import { IMAGE_ACCEPT, validateImageFile } from '../../utils/imageValidation.js'
 import Avatar from '../ui/Avatar.jsx'
 import Modal from '../ui/Modal.jsx'
 import Switch from '../ui/Switch.jsx'
+import ChangePasswordForm from './ChangePasswordForm.jsx'
 
 // "AAAA-MM-DD" de hoy en hora local (para que el calendario no deje elegir fechas futuras)
 function todayISO() {
@@ -42,6 +43,10 @@ function EditProfileForm({ onClose, onSaved }) {
   const [fileError, setFileError] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // "Cambiar contraseña": el modal muestra el formulario en lugar del perfil (lo que llevabas editado se conserva)
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [passwordChanged, setPasswordChanged] = useState(false)
+  const passwordTitleId = useId()
 
   const fileInputRef = useRef(null)
   const titleId = useId()
@@ -116,6 +121,35 @@ function EditProfileForm({ onClose, onSaved }) {
       setError(getErrorMessage(err))
       setSaving(false)
     }
+  }
+
+  if (changingPassword) {
+    return (
+      <Modal open onClose={() => setChangingPassword(false)} labelledBy={passwordTitleId}>
+        <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+          <h2 id={passwordTitleId} className="text-lg font-semibold text-gray-900">
+            Cambiar contraseña
+          </h2>
+          <button
+            type="button"
+            onClick={() => setChangingPassword(false)}
+            aria-label="Volver a editar perfil"
+            className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100"
+          >
+            <X className="size-5" aria-hidden="true" />
+          </button>
+        </header>
+        <div className="overflow-y-auto px-5 py-5">
+          <p className="mb-4 text-sm text-gray-600">Se cerrará tu sesión en tus otros dispositivos.</p>
+          <ChangePasswordForm
+            onDone={() => {
+              setPasswordChanged(true)
+              setChangingPassword(false)
+            }}
+          />
+        </div>
+      </Modal>
+    )
   }
 
   return (
@@ -233,6 +267,25 @@ function EditProfileForm({ onClose, onSaved }) {
               checked={isPrivate}
               onChange={setIsPrivate}
             />
+          </div>
+
+          {/* Seguridad */}
+          <div className="border-t border-gray-100 pt-5">
+            <h3 className="mb-3 text-sm font-semibold text-gray-900">Seguridad</h3>
+            {passwordChanged && (
+              <p role="status" className="mb-3 flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                Tu contraseña se cambió.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setChangingPassword(true)}
+              className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <KeyRound className="size-4" aria-hidden="true" />
+              Cambiar contraseña
+            </button>
           </div>
 
           {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
