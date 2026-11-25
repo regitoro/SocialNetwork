@@ -5,17 +5,29 @@
 const NOTIFICATION_TYPES = Object.freeze({
   LIKE: 'like', // reference_id = id del post
   COMMENT: 'comment', // reference_id = id del post
+  COMMENT_REPLY: 'comment_reply', // reference_id = id del post (al autor del comentario al que respondieron)
+  MENTION: 'mention', // reference_id = id del post (a quien mencionaron con @usuario en un comentario)
   FRIEND_REQUEST: 'friend_request', // reference_id = id de la solicitud (fila de friends)
   FRIEND_ACCEPTED: 'friend_accepted', // reference_id = id del usuario que aceptó
   MESSAGE: 'message', // TODO: chat
   GROUP_INVITE: 'group_invite', // reference_id = id del grupo (un admin te agregó directamente)
   MARKETPLACE_LIKE: 'marketplace_like', // reference_id = id del producto (al vendedor: "le interesa tu producto")
   MARKETPLACE_COMMENT: 'marketplace_comment', // reference_id = id del producto (al vendedor: una pregunta)
+  MARKETPLACE_COMMENT_REPLY: 'marketplace_comment_reply', // reference_id = id del producto (respondieron tu pregunta)
+  MARKETPLACE_MENTION: 'marketplace_mention', // reference_id = id del producto (te mencionaron en una pregunta)
   EVENT: 'event', // reference_id = id del evento de grupo (a los miembros del grupo al crearlo)
   NOTICE: 'notice', // reference_id = id de la noticia (solo las de prioridad alta, a todos los activos)
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (a sus admins; actor = quien pide entrar)
   GROUP_JOIN_ACCEPTED: 'group_join_accepted', // reference_id = id del grupo (a quien aceptaron)
 });
+
+// Tipos cuyo reference_id es el id de un post (al borrar el post se borran todos)
+const POST_NOTIFICATION_TYPES = Object.freeze([
+  NOTIFICATION_TYPES.LIKE,
+  NOTIFICATION_TYPES.COMMENT,
+  NOTIFICATION_TYPES.COMMENT_REPLY,
+  NOTIFICATION_TYPES.MENTION,
+]);
 
 // Tipos cuyo reference_id es el id de un grupo (su preview es el nombre del grupo)
 const GROUP_NOTIFICATION_TYPES = Object.freeze([
@@ -28,6 +40,8 @@ const GROUP_NOTIFICATION_TYPES = Object.freeze([
 const MARKETPLACE_NOTIFICATION_TYPES = Object.freeze([
   NOTIFICATION_TYPES.MARKETPLACE_LIKE,
   NOTIFICATION_TYPES.MARKETPLACE_COMMENT,
+  NOTIFICATION_TYPES.MARKETPLACE_COMMENT_REPLY,
+  NOTIFICATION_TYPES.MARKETPLACE_MENTION,
 ]);
 
 // Eventos de Socket.IO que el servidor emite al usuario (sala user:<id>)
@@ -39,4 +53,10 @@ const NOTIFICATION_EVENTS = Object.freeze({
   COUNT: 'notification:count', // { unread_count }  (al marcar como leídas, para las otras pestañas)
 });
 
-module.exports = { NOTIFICATION_TYPES, GROUP_NOTIFICATION_TYPES, MARKETPLACE_NOTIFICATION_TYPES, NOTIFICATION_EVENTS };
+module.exports = {
+  NOTIFICATION_TYPES,
+  POST_NOTIFICATION_TYPES,
+  GROUP_NOTIFICATION_TYPES,
+  MARKETPLACE_NOTIFICATION_TYPES,
+  NOTIFICATION_EVENTS,
+};

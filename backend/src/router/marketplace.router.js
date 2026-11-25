@@ -22,7 +22,8 @@ router.post('/:id/contact', marketplaceController.contactSeller); // → { conve
 // "Me interesa" (likes) y preguntas al vendedor (comentarios)
 router.post('/:id/like', marketplaceController.toggleLike);
 router.get('/:id/comments', marketplaceController.getComments); // ?cursor=&limit=
-router.post('/:id/comments', marketplaceController.addComment);
+router.post('/:id/comments', marketplaceController.addComment); // { content, parent_id? }
+router.get('/comments/:commentId/replies', marketplaceController.getReplies); // ?cursor=&limit=
 router.delete('/comments/:commentId', marketplaceController.deleteComment);
 
 module.exports = router;

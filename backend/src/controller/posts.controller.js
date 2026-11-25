@@ -119,9 +119,20 @@ const addComment = asyncHandler(async (req, res) => {
   const result = await postsService.addComment(
     req.user,
     readPositiveInt(req.params.id, 'El id'),
-    readContent(body.content, MAX_COMMENT_CONTENT)
+    readContent(body.content, MAX_COMMENT_CONTENT),
+    readOptionalPositiveInt(body.parent_id, 'parent_id') // responder a un comentario (opcional)
   );
   res.status(201).json(result); // { comment, comments_count }
+});
+
+// GET /posts/comments/:commentId/replies?cursor=&limit= → { replies, nextCursor }
+const getReplies = asyncHandler(async (req, res) => {
+  const result = await postsService.getReplies(
+    req.user,
+    readPositiveInt(req.params.commentId, 'El id'),
+    readPagination(req.query)
+  );
+  res.json(result);
 });
 
 // 200 con el contador real (no 204) para que el frontend lo actualice, igual que toggleLike
@@ -142,6 +153,7 @@ module.exports = {
   deletePost,
   toggleLike,
   getComments,
+  getReplies,
   addComment,
   deleteComment,
   getGroupPosts,

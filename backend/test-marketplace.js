@@ -228,6 +228,47 @@ async function engagementTests({ seller, buyer, other, admin, byName }) {
   check('el vendedor borra una pregunta ajena → 200', (await call('DELETE', `/marketplace/comments/${idOf(c3)}`, seller.token)).data?.comments_count === 2);
   check('un Administrador borra cualquiera → 200', (await call('DELETE', `/marketplace/comments/${idOf(c2)}`, admin.token)).data?.comments_count === 1);
 
+  // --- Respuestas y menciones (misma lógica que los posts: libs/engagement.js) ---
+  // Todos los usuarios con sesión ven un producto disponible, así que aquí no hay "mencionado que no lo ve"
+  // (ese caso está en test-posts.js)
+  const reply = (user, content, parentId) =>
+    call('POST', `/marketplace/${product.id}/comments`, user.token, { content, parent_id: parentId });
+  const received = async (user, actor) =>
+    (await call('GET', '/notifications?limit=30', user.token)).data.notifications.filter(
+      (n) => n.actor?.id === actor.user.id && n.reference_id === product.id
+    );
+  const root = await comment(other, `¿La lámpara trae foco, @${buyer.username}?`);
+  check('una pregunta con @usuario trae mentions', root.data.comment.mentions?.[0]?.id === buyer.user.id, JSON.stringify(root.data.comment.mentions));
+  check('el mencionado recibe marketplace_mention', (await received(buyer, other)).map((n) => n.type).join() === NOTIFICATION_TYPES.MARKETPLACE_MENTION);
+  const r1 = await reply(seller, `@${other.username} sí, incluye foco LED`, idOf(root));
+  check('el vendedor responde → parent_id = la pregunta', r1.status === 201 && r1.data.comment.parent_id === idOf(root));
+  const otherFromSeller = await received(other, seller);
+  check('al autor de la pregunta le llega SOLO marketplace_comment_reply', otherFromSeller.length === 1 && otherFromSeller[0].type === NOTIFICATION_TYPES.MARKETPLACE_COMMENT_REPLY, JSON.stringify(otherFromSeller.map((n) => n.type)));
+  check('el aviso de respuesta trae el título como preview', otherFromSeller[0]?.preview === title);
+
+  // Responder a la respuesta del vendedor: queda en el mismo hilo; el vendedor recibe reply y NO marketplace_comment
+  const sellerBefore = (await received(seller, buyer)).length;
+  const r2 = await reply(buyer, `@${seller.username} gracias, @${other.username} ya te respondió`, idOf(r1));
+  check('responder a una respuesta → parent_id = la pregunta raíz', r2.status === 201 && r2.data.comment.parent_id === idOf(root));
+  const sellerFromBuyer = await received(seller, buyer);
+  const newForSeller = sellerFromBuyer.slice(0, sellerFromBuyer.length - sellerBefore);
+  check('el vendedor respondido recibe solo marketplace_comment_reply (sin duplicar)', newForSeller.length === 1 && newForSeller[0].type === NOTIFICATION_TYPES.MARKETPLACE_COMMENT_REPLY, JSON.stringify(newForSeller.map((n) => n.type)));
+  const otherFromBuyer = await received(other, buyer);
+  check('el otro mencionado recibe marketplace_mention', otherFromBuyer.length === 1 && otherFromBuyer[0].type === NOTIFICATION_TYPES.MARKETPLACE_MENTION);
+  const r3 = await reply(other, 'Perfecto', idOf(root));
+  check('comments_count cuenta preguntas y respuestas (1 + 1 + 3 = 5)', r3.data?.comments_count === 5, r3.data?.comments_count);
+
+  const thread = (await comments(buyer)).find((c) => c.id === idOf(root));
+  check('GET comments: la pregunta trae replies_count 3 y sus 2 primeras respuestas', thread?.replies_count === 3 && thread.replies.map((r) => r.id).join() === [idOf(r1), idOf(r2)].join());
+  check('GET comments: solo preguntas raíz', (await comments(buyer)).every((c) => c.parent_id === null));
+  const rest = await call('GET', `/marketplace/comments/${idOf(root)}/replies?cursor=${idOf(r2)}`, buyer.token);
+  check('GET .../replies?cursor= trae el resto', rest.status === 200 && rest.data.replies.map((r) => r.id).join() === String(idOf(r3)));
+  check('parent_id de otra publicación → 400', (await call('POST', `/marketplace/${product.id}/comments`, buyer.token, { content: 'x', parent_id: 999999999 })).status === 400);
+
+  const removedRoot = await call('DELETE', `/marketplace/comments/${idOf(root)}`, other.token);
+  check('borrar la pregunta raíz borra sus respuestas (comments_count 1)', removedRoot.data?.comments_count === 1, removedRoot.data?.comments_count);
+  check('sus respuestas ya no existen', (await call('GET', `/marketplace/comments/${idOf(root)}/replies`, buyer.token)).status === 404);
+
   // --- Guardados (liked=me) ---
   let saved = await call('GET', '/marketplace?liked=me', buyer.token);
   check('liked=me devuelve los guardados', JSON.stringify(ids(saved)) === JSON.stringify([product.id]));

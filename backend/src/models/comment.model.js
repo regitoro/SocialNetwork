@@ -23,6 +23,15 @@ const CommentSchema = {
     onDelete: 'CASCADE',
     onUpdate: 'CASCADE',
   },
+  // Respuestas (un solo nivel, como Instagram): id del comentario RAÍZ al que pertenece la respuesta; null = comentario
+  // principal. Borrar el raíz borra sus respuestas.
+  parent_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    references: { model: 'comments', key: 'id' },
+    onDelete: 'CASCADE',
+    onUpdate: 'CASCADE',
+  },
   content: {
     type: DataTypes.STRING(500),
     allowNull: false,
@@ -35,7 +44,7 @@ class Comment extends Model {
       sequelize,
       tableName: COMMENT_TABLE,
       modelName: 'Comment',
-      indexes: [{ fields: ['post_id'] }],
+      indexes: [{ fields: ['post_id'] }, { fields: ['parent_id'] }],
     };
   }
 }

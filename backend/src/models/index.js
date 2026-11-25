@@ -88,6 +88,9 @@ function setupModels(sequelize) {
   Comment.belongsTo(Post, { as: 'post', foreignKey: 'post_id', onDelete: 'CASCADE' });
   User.hasMany(Comment, { as: 'comments', foreignKey: 'user_id', onDelete: 'CASCADE' });
   Comment.belongsTo(User, { as: 'author', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  // comments 1 ─ N comments (respuestas de un comentario raíz)
+  Comment.hasMany(Comment, { as: 'replies', foreignKey: 'parent_id', onDelete: 'CASCADE' });
+  Comment.belongsTo(Comment, { as: 'parent', foreignKey: 'parent_id', onDelete: 'CASCADE' });
 
   // users 1 ─ N images (quien subió la imagen)
   User.hasMany(Image, { as: 'images', foreignKey: 'user_id', onDelete: 'CASCADE' });
@@ -223,6 +226,8 @@ function setupModels(sequelize) {
   MarketplaceComment.belongsTo(MarketplacePost, { as: 'product', foreignKey: 'marketplace_post_id', onDelete: 'CASCADE' });
   User.hasMany(MarketplaceComment, { as: 'productComments', foreignKey: 'user_id', onDelete: 'CASCADE' });
   MarketplaceComment.belongsTo(User, { as: 'author', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  MarketplaceComment.hasMany(MarketplaceComment, { as: 'replies', foreignKey: 'parent_id', onDelete: 'CASCADE' });
+  MarketplaceComment.belongsTo(MarketplaceComment, { as: 'parent', foreignKey: 'parent_id', onDelete: 'CASCADE' });
 
   // marketplace_posts 1 ─ N conversations (desde qué producto se contactó; al borrarlo queda en null)
   MarketplacePost.hasMany(Conversation, { as: 'conversations', foreignKey: 'marketplace_post_id', onDelete: 'SET NULL' });

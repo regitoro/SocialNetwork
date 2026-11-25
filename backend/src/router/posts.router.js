@@ -21,7 +21,8 @@ router.delete('/:id', postsController.deletePost);
 router.post('/:id/like', postsController.toggleLike);
 
 router.get('/:id/comments', postsController.getComments); // ?cursor=&limit=
-router.post('/:id/comments', postsController.addComment);
+router.post('/:id/comments', postsController.addComment); // { content, parent_id? }
+router.get('/comments/:commentId/replies', postsController.getReplies); // ?cursor=&limit=
 router.delete('/comments/:commentId', postsController.deleteComment);
 
 module.exports = router;

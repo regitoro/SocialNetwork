@@ -37,6 +37,10 @@ export function getNotificationInfo(notification) {
       return build('A ', ' le gustó tu publicación', postPath(referenceId))
     case NOTIFICATION_TYPES.COMMENT:
       return build('', ' comentó tu publicación', postPath(referenceId))
+    case NOTIFICATION_TYPES.COMMENT_REPLY:
+      return build('', ' respondió a tu comentario', postPath(referenceId))
+    case NOTIFICATION_TYPES.MENTION:
+      return build('', ' te mencionó en un comentario', postPath(referenceId))
     case NOTIFICATION_TYPES.FRIEND_REQUEST:
       // Directo a la pestaña de solicitudes recibidas
       return build('', ' te envió una solicitud de amistad', '/amigos?tab=recibidas')
@@ -72,6 +76,11 @@ export function getNotificationInfo(notification) {
       return build('A ', ` le interesa tu producto ${productTitle(notification)}`, productPath(referenceId))
     case NOTIFICATION_TYPES.MARKETPLACE_COMMENT:
       return build('', ` preguntó sobre tu producto ${productTitle(notification)}`, productPath(referenceId))
+    // Respuestas y menciones: el mismo texto que en los posts, más el producto (enlace al producto)
+    case NOTIFICATION_TYPES.MARKETPLACE_COMMENT_REPLY:
+      return build('', ` respondió a tu comentario en ${productTitle(notification)}`, productPath(referenceId))
+    case NOTIFICATION_TYPES.MARKETPLACE_MENTION:
+      return build('', ` te mencionó en un comentario de ${productTitle(notification)}`, productPath(referenceId))
     default: {
       // TODO: texto del tipo "message" (los mensajes del chat no crean notificaciones por ahora)
       const text = 'Tienes una notificación nueva'

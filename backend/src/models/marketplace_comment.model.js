@@ -26,6 +26,14 @@ const MarketplaceCommentSchema = {
     onDelete: 'CASCADE',
     onUpdate: 'CASCADE',
   },
+  // Respuestas (un solo nivel): id de la pregunta RAÍZ; null = pregunta principal. Borrar la raíz borra sus respuestas.
+  parent_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    references: { model: 'marketplace_comments', key: 'id' },
+    onDelete: 'CASCADE',
+    onUpdate: 'CASCADE',
+  },
   content: {
     type: DataTypes.STRING(MAX_COMMENT),
     allowNull: false,
@@ -38,7 +46,7 @@ class MarketplaceComment extends Model {
       sequelize,
       tableName: MARKETPLACE_COMMENT_TABLE,
       modelName: 'MarketplaceComment',
-      indexes: [{ fields: ['marketplace_post_id'] }],
+      indexes: [{ fields: ['marketplace_post_id'] }, { fields: ['parent_id'] }],
     };
   }
 }

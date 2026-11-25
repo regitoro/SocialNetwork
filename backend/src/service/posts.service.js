@@ -5,7 +5,7 @@ const { LEVELS, getAllowedLevels, getDefaultLevel, canUseLevel } = require('../l
 const { ROLES } = require('../libs/roles');
 const { areFriendsSql } = require('../libs/friendship');
 const { activeMemberSql } = require('../libs/groups');
-const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
+const { NOTIFICATION_TYPES, POST_NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const { HttpError } = require('../libs/errors');
 const { createEngagement } = require('../libs/engagement');
 const { getImageUrl } = require('../libs/storage');
@@ -482,7 +482,7 @@ async function deletePost(user, postId) {
     await post.destroy({ transaction }); // likes, comentarios y post_images se borran en cascada
     // reference_id no es FK (no hay cascada): se quitan a mano los avisos que apuntaban a este post
     await notificationsService.removeNotificationsByReference(
-      { types: [NOTIFICATION_TYPES.LIKE, NOTIFICATION_TYPES.COMMENT], referenceId: post.id },
+      { types: POST_NOTIFICATION_TYPES, referenceId: post.id },
       { transaction }
     );
   });
@@ -505,7 +505,12 @@ const engagement = createEngagement({
   likesTable: 'likes',
   commentsTable: 'comments',
   modelAlias: 'Post',
-  types: { like: NOTIFICATION_TYPES.LIKE, comment: NOTIFICATION_TYPES.COMMENT },
+  types: {
+    like: NOTIFICATION_TYPES.LIKE,
+    comment: NOTIFICATION_TYPES.COMMENT,
+    reply: NOTIFICATION_TYPES.COMMENT_REPLY,
+    mention: NOTIFICATION_TYPES.MENTION,
+  },
   notifications: notificationsService,
   authorInclude,
   formatComment,
@@ -520,10 +525,13 @@ const engagement = createEngagement({
 
 // → { liked, likes_count }
 const toggleLike = (viewer, postId) => engagement.toggleLike(viewer, postId);
-// Del más antiguo al más nuevo → { comments, nextCursor }
+// Comentarios raíz del más antiguo al más nuevo, cada uno con replies_count y sus 2 primeras respuestas
+// → { comments, nextCursor }
 const getComments = (viewer, postId, pagination) => engagement.getComments(viewer, postId, pagination);
-// content ya validado (máximo MAX_COMMENT_CONTENT) → { comment, comments_count }
-const addComment = (viewer, postId, content) => engagement.addComment(viewer, postId, content);
+// Más respuestas de un comentario raíz → { replies, nextCursor }
+const getReplies = (viewer, commentId, pagination) => engagement.getReplies(viewer, commentId, pagination);
+// content ya validado (máximo MAX_COMMENT_CONTENT); parentId opcional (responder) → { comment, comments_count }
+const addComment = (viewer, postId, content, parentId) => engagement.addComment(viewer, postId, content, parentId);
 // Lo borran su autor, el autor del post o un Administrador → { comments_count }
 const deleteComment = (user, commentId) => engagement.deleteComment(user, commentId);
 
@@ -542,6 +550,7 @@ module.exports = {
   deletePost,
   toggleLike,
   getComments,
+  getReplies,
   addComment,
   deleteComment,
 };

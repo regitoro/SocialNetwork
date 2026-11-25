@@ -337,7 +337,12 @@ const engagement = createEngagement({
   likesTable: 'marketplace_likes',
   commentsTable: 'marketplace_comments',
   modelAlias: 'MarketplacePost',
-  types: { like: NOTIFICATION_TYPES.MARKETPLACE_LIKE, comment: NOTIFICATION_TYPES.MARKETPLACE_COMMENT },
+  types: {
+    like: NOTIFICATION_TYPES.MARKETPLACE_LIKE,
+    comment: NOTIFICATION_TYPES.MARKETPLACE_COMMENT,
+    reply: NOTIFICATION_TYPES.MARKETPLACE_COMMENT_REPLY,
+    mention: NOTIFICATION_TYPES.MARKETPLACE_MENTION,
+  },
   notifications: notificationsService,
   authorInclude: commentAuthorInclude,
   formatComment,
@@ -358,10 +363,13 @@ const engagement = createEngagement({
 
 // → { liked, likes_count }
 const toggleLike = (user, id) => engagement.toggleLike(user, id);
-// Del más antiguo al más nuevo → { comments, nextCursor }
+// Preguntas raíz del más antiguo al más nuevo, cada una con replies_count y sus 2 primeras respuestas
+// → { comments, nextCursor }
 const getComments = (user, id, pagination) => engagement.getComments(user, id, pagination);
-// content ya validado (1 a MAX_COMMENT) → { comment, comments_count }
-const addComment = (user, id, content) => engagement.addComment(user, id, content);
+// Más respuestas de una pregunta raíz → { replies, nextCursor }
+const getReplies = (user, commentId, pagination) => engagement.getReplies(user, commentId, pagination);
+// content ya validado (1 a MAX_COMMENT); parentId opcional (responder) → { comment, comments_count }
+const addComment = (user, id, content, parentId) => engagement.addComment(user, id, content, parentId);
 // Su autor, el vendedor o un Administrador → { comments_count }
 const deleteComment = (user, commentId) => engagement.deleteComment(user, commentId);
 
@@ -403,6 +411,7 @@ module.exports = {
   contactSeller,
   toggleLike,
   getComments,
+  getReplies,
   addComment,
   deleteComment,
   getReportTarget,

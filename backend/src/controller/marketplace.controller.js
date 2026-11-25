@@ -156,10 +156,17 @@ const getComments = asyncHandler(async (req, res) => {
   res.json(await marketplaceService.getComments(req.user, readId(req), readPagination(req.query)));
 });
 
-// POST /marketplace/:id/comments { content } → 201 { comment, comments_count }
+// POST /marketplace/:id/comments { content, parent_id? } → 201 { comment, comments_count }
 const addComment = asyncHandler(async (req, res) => {
   const body = req.body || {};
-  res.status(201).json(await marketplaceService.addComment(req.user, readId(req), readComment(body.content)));
+  const parentId = readOptionalPositiveInt(body.parent_id, 'parent_id'); // responder a una pregunta (opcional)
+  res.status(201).json(await marketplaceService.addComment(req.user, readId(req), readComment(body.content), parentId));
+});
+
+// GET /marketplace/comments/:commentId/replies?cursor=&limit= → { replies, nextCursor }
+const getReplies = asyncHandler(async (req, res) => {
+  const commentId = readPositiveInt(req.params.commentId, 'El id del comentario');
+  res.json(await marketplaceService.getReplies(req.user, commentId, readPagination(req.query)));
 });
 
 // DELETE /marketplace/comments/:commentId → { comments_count }
@@ -178,6 +185,7 @@ module.exports = {
   contactSeller,
   toggleLike,
   getComments,
+  getReplies,
   addComment,
   deleteComment,
 };

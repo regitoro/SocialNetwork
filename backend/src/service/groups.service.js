@@ -15,7 +15,7 @@ const {
   activeMemberSql,
   groupRoom,
 } = require('../libs/groups');
-const { NOTIFICATION_TYPES, GROUP_NOTIFICATION_TYPES } = require('../libs/notificationTypes');
+const { NOTIFICATION_TYPES, GROUP_NOTIFICATION_TYPES, POST_NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const { formatChatMessage } = require('../libs/chat');
 const { emitToUser, emitToRoom, addUserToRoom, removeUserFromRoom, closeRoom, runAfterCommit } = require('../libs/socket');
 const mediaService = require('./media.service');
@@ -418,7 +418,7 @@ async function deleteGroup(user, groupId) {
     }
     if (postIds.length > 0) {
       await notificationsService.removeNotificationsByReference(
-        { types: [NOTIFICATION_TYPES.LIKE, NOTIFICATION_TYPES.COMMENT], referenceId: postIds },
+        { types: POST_NOTIFICATION_TYPES, referenceId: postIds },
         { transaction }
       );
     }

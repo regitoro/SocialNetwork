@@ -6,7 +6,8 @@
 const sharp = require('sharp');
 const { LEVELS } = require('./src/libs/levels');
 const { ROLES } = require('./src/libs/roles');
-const { Image } = require('./src/models');
+const { Image, Comment } = require('./src/models');
+const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
 const {
   call,
   check,
@@ -210,6 +211,73 @@ async function main() {
   const c4 = await call('POST', `/posts/${inst.data.post.id}/comments`, beto.token, { content: 'comentario de Beto' });
   const anaBorraDeBeto = await call('DELETE', `/posts/comments/${c4.data.comment.id}`, ana.token);
   check('alguien que no es autor del comentario ni del post → 403', anaBorraDeBeto.status === 403);
+
+  // --- Respuestas y menciones ---
+  // En este punto: la cuenta de Ana es pública (su post pubId lo ven todos); Beto es privado y no es amigo de nadie.
+  const notifs = async (user) => (await call('GET', '/notifications?limit=30', user.token)).data.notifications;
+  const fromActor = (list, actor, type) => list.filter((n) => n.actor?.id === actor.user.id && n.reference_id === pubId && (!type || n.type === type));
+  const addReply = (user, content, parentId, postId = pubId) =>
+    call('POST', `/posts/${postId}/comments`, user.token, { content, ...(parentId && { parent_id: parentId }) });
+
+  const raiz = await addReply(beto, `Pregunta para @${carla.username}, ¿vienes?`);
+  check('un comentario raíz trae parent_id null, replies_count 0 y replies []', raiz.status === 201 && raiz.data.comment.parent_id === null && raiz.data.comment.replies_count === 0 && raiz.data.comment.replies.length === 0);
+  check('mentions trae al usuario mencionado { id, username }', raiz.data.comment.mentions.length === 1 && raiz.data.comment.mentions[0].id === carla.user.id && raiz.data.comment.mentions[0].username === carla.username, JSON.stringify(raiz.data.comment.mentions));
+  check('la mencionada recibe "mention"', fromActor(await notifs(carla), beto, NOTIFICATION_TYPES.MENTION).length === 1);
+  check('la autora del post sigue recibiendo "comment"', fromActor(await notifs(ana), beto, NOTIFICATION_TYPES.COMMENT).length >= 1);
+  const raizId = raiz.data.comment.id;
+
+  const resp1 = await addReply(carla, `@${beto.username} claro, ahí estaré`, raizId);
+  show('POST /posts/:id/comments con parent_id (Carla responde a Beto)', resp1);
+  check('responder → 201 con parent_id = el raíz', resp1.status === 201 && resp1.data.comment.parent_id === raizId);
+  const betoDeCarla = fromActor(await notifs(beto), carla);
+  check('al respondido le llega SOLO "comment_reply" (aunque también esté mencionado)', betoDeCarla.length === 1 && betoDeCarla[0].type === NOTIFICATION_TYPES.COMMENT_REPLY, JSON.stringify(betoDeCarla.map((n) => n.type)));
+
+  // Ana (dueña del post) responde a la RESPUESTA de Carla y menciona a Carla y a Beto
+  const resp2 = await addReply(ana, `@${carla.username} perfecto, y @${beto.username} también`, resp1.data.comment.id);
+  check('responder a una respuesta la deja en el mismo hilo (parent_id = raíz)', resp2.status === 201 && resp2.data.comment.parent_id === raizId);
+  const carlaDeAna = fromActor(await notifs(carla), ana);
+  check('el autor de la respuesta respondida recibe "comment_reply" (una sola)', carlaDeAna.length === 1 && carlaDeAna[0].type === NOTIFICATION_TYPES.COMMENT_REPLY, JSON.stringify(carlaDeAna.map((n) => n.type)));
+  const betoDeAna = fromActor(await notifs(beto), ana);
+  check('el otro mencionado recibe "mention" (una sola)', betoDeAna.length === 1 && betoDeAna[0].type === NOTIFICATION_TYPES.MENTION, JSON.stringify(betoDeAna.map((n) => n.type)));
+  check('nadie se notifica a sí mismo (Ana no recibe avisos de su propio comentario)', fromActor(await notifs(ana), ana).length === 0);
+
+  // Beto responde a Ana (la dueña): recibe comment_reply y NO además comment
+  const anaAntes = fromActor(await notifs(ana), beto).length;
+  const resp3 = await addReply(beto, `@${ana.username} gracias`, resp2.data.comment.id);
+  const anaDeBeto = fromActor(await notifs(ana), beto); // de la más nueva a la más vieja
+  const anaNuevas = anaDeBeto.slice(0, anaDeBeto.length - anaAntes);
+  check('la dueña del post respondida recibe solo "comment_reply" (no también "comment")', anaNuevas.length === 1 && anaNuevas[0].type === NOTIFICATION_TYPES.COMMENT_REPLY, JSON.stringify(anaNuevas.map((n) => n.type)));
+  check('comments_count cuenta comentarios y respuestas (4 + 4 = 8)', resp3.data.comments_count === 8, resp3.data.comments_count);
+
+  const hilo = await call('GET', `/posts/${pubId}/comments?limit=30`, carla.token);
+  const raizListado = hilo.data.comments.find((c) => c.id === raizId);
+  show('GET /posts/:id/comments (raíz con sus 2 primeras respuestas)', { status: hilo.status, data: raizListado });
+  check('GET comments devuelve solo comentarios raíz', hilo.data.comments.every((c) => c.parent_id === null));
+  check('el raíz trae replies_count 3 y sus 2 primeras respuestas', raizListado?.replies_count === 3 && raizListado.replies.map((r) => r.id).join() === [resp1, resp2].map((r) => r.data.comment.id).join());
+  check('las respuestas traen sus mentions', raizListado?.replies[1].mentions.map((m) => m.username).join() === [carla.username, beto.username].join());
+  const masRespuestas = await call('GET', `/posts/comments/${raizId}/replies?cursor=${resp2.data.comment.id}`, carla.token);
+  check('GET .../replies?cursor= trae el resto', masRespuestas.status === 200 && masRespuestas.data.replies.length === 1 && masRespuestas.data.replies[0].id === resp3.data.comment.id && masRespuestas.data.nextCursor === null);
+  check('GET .../replies de una respuesta (no raíz) → 404', (await call('GET', `/posts/comments/${resp1.data.comment.id}/replies`, carla.token)).status === 404);
+
+  // parent_id de OTRO post → 400
+  const otroPost = await call('POST', '/posts', ana.token, { content: 'otro post' });
+  check('parent_id de otro post → 400', (await addReply(beto, 'hola', raizId, otroPost.data.post.id)).status === 400);
+  check('parent_id inexistente → 400', (await addReply(beto, 'hola', 999999999)).status === 400);
+  check('parent_id inválido → 400', (await addReply(beto, 'hola', 'abc')).status === 400);
+
+  // Mencionar a quien NO puede ver el post: el post de Amigos de Beto (privado, sin amigos) solo lo ve él
+  const carlaAntes = (await notifs(carla)).length;
+  const anaAntesPriv = (await notifs(ana)).length;
+  const enPrivado = await addReply(beto, `@${carla.username} @${ana.username} miren esto`, null, amigosBeto.data.post.id);
+  check('comentar mencionando a quien no ve el post → 201', enPrivado.status === 201);
+  check('quien no puede ver el post no recibe la mención', (await notifs(carla)).length === carlaAntes && (await notifs(ana)).length === anaAntesPriv);
+  check('GET .../replies de un comentario en un post que no ves → 404', (await call('GET', `/posts/comments/${enPrivado.data.comment.id}/replies`, carla.token)).status === 404);
+  check('mention a un usuario que no existe se ignora', (await addReply(beto, '@nadie_existe_xyz hola')).data.comment.mentions.length === 0);
+
+  // Borrar el raíz borra sus respuestas
+  const borrarRaiz = await call('DELETE', `/posts/comments/${raizId}`, beto.token);
+  check('borrar el raíz → comments_count baja 4 (él y sus 3 respuestas)', borrarRaiz.status === 200 && borrarRaiz.data.comments_count === 5, borrarRaiz.data.comments_count);
+  check('sus respuestas ya no existen', (await call('GET', `/posts/comments/${raizId}/replies`, carla.token)).status === 404 && (await Comment.count({ where: { parent_id: raizId } })) === 0);
 
   // Editar
   const editado = await call('PATCH', `/posts/${pubId}`, ana.token, { content: 'Hola UVAQ (editado)' });

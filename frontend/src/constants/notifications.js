@@ -2,12 +2,16 @@
 export const NOTIFICATION_TYPES = Object.freeze({
   LIKE: 'like', // reference_id = id del post
   COMMENT: 'comment', // reference_id = id del post
+  COMMENT_REPLY: 'comment_reply', // reference_id = id del post (respondieron tu comentario)
+  MENTION: 'mention', // reference_id = id del post (te mencionaron en un comentario)
   FRIEND_REQUEST: 'friend_request', // reference_id = id de la solicitud
   FRIEND_ACCEPTED: 'friend_accepted', // reference_id = id del usuario que aceptó
   MESSAGE: 'message',
   GROUP_INVITE: 'group_invite', // reference_id = id del grupo (preview = su nombre)
   MARKETPLACE_LIKE: 'marketplace_like',
   MARKETPLACE_COMMENT: 'marketplace_comment',
+  MARKETPLACE_COMMENT_REPLY: 'marketplace_comment_reply', // reference_id = id del producto (preview = su título)
+  MARKETPLACE_MENTION: 'marketplace_mention', // reference_id = id del producto (preview = su título)
   EVENT: 'event', // reference_id = id del evento de grupo (preview = { title, group, date })
   NOTICE: 'notice', // reference_id = id de la noticia (preview = su título)
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (preview = su nombre)

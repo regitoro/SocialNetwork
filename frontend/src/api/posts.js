@@ -44,15 +44,23 @@ export async function toggleLike(id) {
   return data
 }
 
-// → { comments, nextCursor }  (del más antiguo al más nuevo)
+// Comentarios raíz del más antiguo al más nuevo, cada uno con replies_count y sus 2 primeras respuestas
+// → { comments, nextCursor }
 export async function getComments(postId, { cursor, limit } = {}) {
   const { data } = await api.get(`/posts/${postId}/comments`, { params: { cursor, limit } })
   return data
 }
 
 // → { comment, comments_count }
-export async function addComment(postId, content) {
-  const { data } = await api.post(`/posts/${postId}/comments`, { content })
+// parentId (opcional): comentario al que respondes (raíz o respuesta; el backend lo guarda en el hilo de la raíz)
+export async function addComment(postId, content, parentId) {
+  const { data } = await api.post(`/posts/${postId}/comments`, { content, ...(parentId && { parent_id: parentId }) })
+  return data
+}
+
+// Más respuestas de un comentario raíz (id > cursor) → { replies, nextCursor }
+export async function getReplies(commentId, { cursor, limit } = {}) {
+  const { data } = await api.get(`/posts/comments/${commentId}/replies`, { params: { cursor, limit } })
   return data
 }
 
@@ -69,4 +77,4 @@ export async function getPost(id) {
 }
 
 // Las funciones de los comentarios con la forma que pide CommentSection
-export const postCommentsApi = { list: getComments, add: addComment, remove: deleteComment }
+export const postCommentsApi = { list: getComments, add: addComment, replies: getReplies, remove: deleteComment }

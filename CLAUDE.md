@@ -407,18 +407,18 @@ Ref: marketplace_comments.marketplace_post_id > marketplace_posts.id [delete: ca
 - **Comentarios = preguntas públicas al vendedor:** las hace cualquiera que vea el producto, **solo si está disponible** (vendido → 400 "Este producto ya no está disponible"); las anteriores se siguen viendo. Texto con `trim`, de 1 a 500 (`MAX_COMMENT`). Las borran su autor, el vendedor o un `Administrador` (este, cualquiera, aunque ya no la vea).
 - Los likes y comentarios de usuarios suspendidos no se ven ni se cuentan.
 - `formatProduct` agrega `likes_count`, `comments_count` y `liked_by_me`, calculados en la misma consulta del listado y del detalle.
-- Endpoints: `POST /marketplace/:id/like` → `{ liked, likes_count }`; `GET /marketplace/:id/comments` (cursor, del más antiguo al más nuevo); `POST /marketplace/:id/comments` → 201 `{ comment, comments_count }`; `DELETE /marketplace/comments/:commentId` → `{ comments_count }`. `comment` = `{ id, marketplace_post_id, content, author: { id, username, role, avatar_url }, created_at }`.
+- Endpoints: `POST /marketplace/:id/like` → `{ liked, likes_count }`; `GET /marketplace/:id/comments` (cursor, del más antiguo al más nuevo); `POST /marketplace/:id/comments` → 201 `{ comment, comments_count }`; `DELETE /marketplace/comments/:commentId` → `{ comments_count }`. `comment` = `{ id, marketplace_post_id, parent_id, content, mentions, author: { id, username, role, avatar_url }, created_at }` (más `replies_count` y `replies` en las raíz). Respuestas y menciones: ver su sección.
 - Notificaciones al vendedor (`notify` / `removeNotification`, `reference_id` = id del producto, `preview` = título; `MARKETPLACE_NOTIFICATION_TYPES` en `libs/notificationTypes.js`): `marketplace_like` (quitar el like borra el aviso: no se acumulan) y `marketplace_comment`. Borrar el producto borra sus avisos.
 - Reportes: `marketplace_comment` (`getCommentReportTarget`: snapshot = el texto; `target_link` → `/marketplace/:id` de su producto; `delete_content` reutiliza `deleteComment`). Con esto ya se pueden reportar todos los tipos.
 
 **Lógica compartida con los posts (`libs/engagement.js`)**
-- `createEngagement(config)` recibe los modelos del like y del comentario, la llave foránea, los nombres de las tablas, el alias de la tabla principal, los tipos de notificación y las funciones de permisos (`getTarget`, `ownerIdOf`, `assertCanLike`, `assertCanComment`, `findCommentToDelete`, `commentOwnerIdOf`, `pageSize`), y devuelve `countAttributes`, `countLikes`, `countComments`, `toggleLike`, `getComments`, `addComment` y `deleteComment`.
+- `createEngagement(config)` recibe los modelos del like y del comentario, la llave foránea, los nombres de las tablas, el alias de la tabla principal, los tipos de notificación y las funciones de permisos (`getTarget`, `ownerIdOf`, `assertCanLike`, `assertCanComment`, `findCommentToDelete`, `commentOwnerIdOf`, `pageSize`), y devuelve `countAttributes`, `countLikes`, `countComments`, `toggleLike`, `getComments`, `getReplies`, `addComment` y `deleteComment`. También vive aquí la lógica de respuestas y menciones (ver "Respuestas a comentarios y menciones").
 - `posts.service` y `marketplace.service` la configuran una vez cada uno con sus reglas (en los posts: `getViewablePost` y `assertCanInteract`; en el Marketplace: el vendedor no se da like y solo se pregunta si está disponible). No hay código de likes ni comentarios copiado.
 - Cambio de comportamiento al unificar: el `likes_count` de los **posts** ya tampoco cuenta los likes de cuentas suspendidas (antes solo `comments_count` los excluía).
 - Frontend:
   - `marketplace/InterestButton`: corazón "Me interesa" optimista (como el like de los posts; ignora respuestas viejas y revierte si falla), en la esquina de la imagen de `ProductCard` (`variant="overlay"`, fuera del enlace) y en `ProductDetail` (`variant="full"`, con "A N personas les interesa"). Nunca en tus propios productos. La cuadrícula actualiza solo esa tarjeta (`onProductChange` → `updateData`).
   - Pestaña **"Guardados"** en `/marketplace` (`?tab=guardados`, `liked=me`). Si le quitas el corazón a uno, se queda en la página hasta recargarla (así se puede deshacer).
-  - `posts/CommentSection` es genérico: recibe `targetId`, `api` (`{ list, add, remove }`: `postCommentsApi` en `api/posts.js`, `productCommentsApi` en `api/marketplace.js`), `canDelete(comment)`, `reportType`, `closedMessage`, `authorBadge(comment)`, `placeholder`, `emptyText` y `maxLength`. Lo usan `PostCard` y "Preguntas al vendedor" en `ProductDetail` (insignia "Vendedor"; si está vendido: "Este producto ya no acepta preguntas"; "Reportar" en las ajenas con `REPORT_TARGETS.MARKETPLACE_COMMENT`). `canDeleteProductComment` en `utils/permissions.js`.
+  - `posts/CommentSection` es genérico: recibe `targetId`, `api` (`{ list, add, replies, remove }`: `postCommentsApi` en `api/posts.js`, `productCommentsApi` en `api/marketplace.js`), `canDelete(comment)`, `reportType`, `closedMessage`, `authorBadge(comment)`, `placeholder`, `emptyText` y `maxLength`. Lo usan `PostCard` y "Preguntas al vendedor" en `ProductDetail` (insignia "Vendedor"; si está vendido: "Este producto ya no acepta preguntas"; "Reportar" en las ajenas con `REPORT_TARGETS.MARKETPLACE_COMMENT`). `canDeleteProductComment` en `utils/permissions.js`.
   - `notificationText.js`: `marketplace_like` ("A {actor} le interesa tu producto {título}") y `marketplace_comment` ("{actor} preguntó sobre tu producto {título}") → `/marketplace/:id`.
 
 **Frontend**
@@ -427,6 +427,35 @@ Ref: marketplace_comments.marketplace_post_id > marketplace_posts.id [delete: ca
 - `/marketplace/:id` (`pages/ProductDetail.jsx`): galería con `ui/ImageCarousel` (proporción fija 4:3, `fit="contain"`, etiqueta "Vendido" encima) y miniaturas que llaman a `goTo`, precio, estado, categoría, descripción con saltos de línea, tarjeta del vendedor, "Contactar al vendedor" (deshabilitado si está vendido; lleva a `/chat/:id` con `state.draft` = "Hola, me interesa tu producto: {título}", sin enviarlo), acciones del vendedor (vendido o disponible, editar, eliminar) y Eliminar para el `Administrador`, "Reportar" en el menú "⋯" y 404 "Este producto no existe o fue eliminado". "Volver" regresa con el historial (y así conserva los filtros).
 - Chat: `ChatWindow` muestra `chat/ProductBar` (miniatura, título, precio y "Vendido") si la conversación tiene `marketplace_post`, y pasa el borrador a `MessageInput` (`initialValue`; se quita del historial para que no se repita). `ConversationList` marca con un icono de etiqueta las conversaciones de un producto.
 - Reutilizables nuevos: `utils/formatPrice.js` (`Intl.NumberFormat('es-MX', MXN)`, 0 → "Gratis"), `hooks/useMarketplaceCategories` (una sola petición compartida), `canEditProduct` / `canDeleteProduct` (`utils/permissions.js`), `constants/marketplace.js` (`productPath`, `contactDraft`, `SORT_OPTIONS`...). `MainLayout` da más ancho a `/marketplace`. `REPORT_TARGETS.MARKETPLACE_POST` en `constants/reports.js` y `ReportDialog` ("Reportar producto").
+
+### Respuestas a comentarios y menciones (posts y Marketplace)
+```
+Table comments {
+  ...
+  parent_id int [null]   // comentario RAÍZ al que responde; null = comentario principal
+}
+Table marketplace_comments {
+  ...
+  parent_id int [null]
+}
+Ref: comments.parent_id > comments.id [delete: cascade]
+Ref: marketplace_comments.parent_id > marketplace_comments.id [delete: cascade]
+```
+- **Un solo nivel de respuestas**, como Instagram: responder a una respuesta la deja en el mismo hilo (`parent_id` = la raíz). El `POST .../comments` recibe `parent_id` = el comentario al que respondes (raíz o respuesta) y debe ser del mismo post o producto (si no, 400). El backend **no** agrega el `@usuario`: lo escribe el frontend en la caja.
+- `comments_count` cuenta comentarios y respuestas (sin las de autores suspendidos ni las de un hilo cuyo raíz es de un suspendido). Borrar un raíz borra sus respuestas (cascade).
+- **Menciones:** `extractMentions(text)` (`libs/engagement.js`, la única regla; el frontend usa la misma en `constants/mentions.js`): un `@` que no va pegado a una letra o número, seguido de letras, números, `_`, `.` o `-` (sin los `.`/`-` del final). Los usernames con espacios u otros símbolos no se pueden mencionar.
+- **Avisos al comentar** (`commentRecipients`): máximo **uno** por persona y nunca a uno mismo; solo a usuarios activos que **pueden ver** el contenido (se reutiliza `getTarget`: `getViewablePost` / `getViewableProduct`).
+  - Autor del comentario al que respondes → `comment_reply` / `marketplace_comment_reply` (le gana a la mención).
+  - Los demás `@usuario` (máximo `MAX_MENTIONS` = 10) → `mention` / `marketplace_mention`.
+  - Dueño del post o producto → `comment` / `marketplace_comment`, salvo que ya reciba otro aviso por ese comentario.
+- Se usan **4 tipos** (y no 2) porque `reference_id` no dice a qué tabla apunta: `comment_reply` y `mention` → id del post (en `POST_NOTIFICATION_TYPES`, que se borran con el post o el grupo); `marketplace_comment_reply` y `marketplace_mention` → id del producto (en `MARKETPLACE_NOTIFICATION_TYPES`; `preview` = título).
+- `GET .../comments` devuelve **solo los raíz**, cada uno con `replies_count` y sus `PREVIEW_REPLIES` (2) primeras respuestas, con consultas fijas por página (raíces, `ROW_NUMBER()` para las primeras respuestas, esas respuestas y las menciones). `GET /posts/comments/:commentId/replies?cursor=` y `GET /marketplace/comments/:commentId/replies?cursor=` → `{ replies, nextCursor }` (404 si no es raíz o no ves el contenido).
+- Cada comentario trae `parent_id` y `mentions: [{ id, username }]` (los `@` que existen y están activos, con una consulta por lista).
+- Frontend:
+  - `posts/CommentSection`: "Responder" en cada comentario (si se puede escribir) → la caja se enfoca con `@usuario ` (no si es un comentario tuyo) y la barra "Respondiendo a @usuario ✕" (Esc también cancela). Las respuestas van debajo de su raíz con sangría y avatar `xs`; "Ver N respuestas más" pide las siguientes desde `repliesCursor` (la última que llegó del servidor; las que escribes se agregan sin moverlo). Borrar un raíz con respuestas avisa que también se borran. `api` ahora es `{ list, add(targetId, content, parentId?), replies, remove }`.
+  - `ui/RichText` (reutilizable): respeta saltos de línea y convierte en enlace al perfil los `@usuario` que vienen en `mentions`.
+  - Autocompletado: `hooks/useMentionAutocomplete` + `posts/MentionSuggestions`. Con `@` y 2 letras busca con `searchUsers` (250 ms, cancela la anterior; solo usernames mencionables); ↑ ↓, Enter o Tab eligen, Esc cierra, clic también.
+  - `notificationText.js`: `comment_reply` ("{actor} respondió a tu comentario") y `mention` ("{actor} te mencionó en un comentario") → `/posts/:id`; `marketplace_comment_reply` ("… respondió a tu comentario en {título}") y `marketplace_mention` ("… te mencionó en un comentario de {título}") → `/marketplace/:id`.
 
 ### Niveles de publicación
 | Nivel | Quién puede usarlo | Quién lo ve |
@@ -464,8 +493,8 @@ Ref: marketplace_comments.marketplace_post_id > marketplace_posts.id [delete: ca
 
 ### Notificaciones
 - `libs/socket.js`: `initSocket(server)` autentica el JWT del handshake (`auth.token`, usuario existente y activo; si no, `"No autorizado"`) y mete cada socket en la sala `user:<id>` (todas las pestañas reciben los eventos). Los services solo usan `emitToUser(userId, event, payload)`, que nunca lanza.
-- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene los 10 tipos; por ahora se usan `like`, `comment`, `friend_request`, `friend_accepted` y `notice`.
-- `reference_id` según el tipo: `like`/`comment` → id del post; `friend_request` → id de la solicitud; `friend_accepted` → id de quien aceptó; `notice` → id de la noticia.
+- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene 16 tipos; todos se usan menos `message`.
+- `reference_id` según el tipo: `like`/`comment`/`comment_reply`/`mention` → id del post; los `marketplace_*` → id del producto; `friend_request` → id de la solicitud; `friend_accepted` → id de quien aceptó; `notice` → id de la noticia.
 - `formatNotification` incluye `preview` (texto corto; para `notice`, el título de la noticia; los demás → `null`), calculado con una subconsulta en la misma consulta (`previewAttribute`).
 - Avisos masivos: `notifyMany(userIds, { actorId, type, referenceId }, { transaction })` inserta todo con **un solo** `bulkCreate` y emite `notification:new` con `unread_count: null` (sin contar por usuario; el frontend suma 1). `removeManyByReference({ types, referenceId })` borra con un solo `DELETE ... RETURNING` y emite `notification:removed` `{ ids, unread_count: null, unread_removed }` (el frontend resta `unread_removed`).
 - `notify(data, { transaction })` crea la notificación y la emite **después del commit**; no notifica si `userId === actorId`. `removeNotification(data)` la borra cuando se deshace la acción (quitar like, cancelar o rechazar solicitud, aceptar → se borra el `friend_request`). Así dar y quitar like no acumula avisos.
@@ -583,6 +612,7 @@ Ref: reports.reviewed_by > users.id [delete: set null]
   - Grupos: solo los admins publican (`can_post`).
   - `ui/ImageCarousel`: una imagen a la vez con `scroll-snap` (deslizar en celular), proporción de la primera imagen limitada entre 4:5 y 1.91:1 (o `ratio` fija), flechas solo con mouse (`pointer-fine`, se ocultan en los extremos), puntos, contador "2/4", ← → con el foco, `loading="lazy"` desde la segunda, clic → `ImageViewer`; props `fit`, `ratio`, `onIndexChange`, `ref.goTo(i)` y `children` encima.
   - Imágenes de más de 5 MB: compresión en el navegador (ver "Publicaciones").
+- Respuestas a comentarios y menciones (parte B), en posts y Marketplace: `parent_id` en `comments` y `marketplace_comments` (requirió `npm run db:reset`), 4 tipos de notificación nuevos, `getReplies`, `extractMentions` y `commentRecipients` en `libs/engagement.js`; en el frontend, hilos y "Responder" en `CommentSection`, `ui/RichText`, autocompletado de menciones y los textos de las notificaciones.
 - `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` (con `test-helpers.js`; de `test:notifications` a `test:calendar` usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
@@ -595,6 +625,8 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña, P3, solo si sobra tiempo)
 
 ### Deuda técnica conocida
+- Las respuestas y menciones no se actualizan en tiempo real: se ven al volver a abrir los comentarios (sí llega la notificación).
+- Los usernames solo validan su longitud: los que tienen espacios u otros símbolos no se pueden mencionar (ni aparecen en el autocompletado).
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
 - TODOs en el código: texto del tipo de notificación `message` en `utils/notificationText.js` (los mensajes del chat no crean notificaciones) y `MESSAGE` en `libs/notificationTypes.js`.
@@ -606,7 +638,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - El índice único de `reports` impide volver a reportar lo mismo aunque el reporte anterior ya se haya resuelto (por ejemplo, a un usuario que reincide).
 - Borrar un mensaje desde un reporte no cambia `updated_at` de la conversación (la bandeja no se reordena).
 - La lista de reportes no se recarga sola con `report:new`: el botón "Actualizar" cambia a "Hay reportes nuevos · Mostrar" (solo con el filtro de pendientes y sin otros filtros).
-- Borrar un comentario no borra su aviso `comment` (`reference_id` es el post, no el comentario).
+- Borrar un comentario no borra sus avisos `comment`, `comment_reply` ni `mention` (`reference_id` es el post, no el comentario).
 - Si un usuario suspendido no recibió `account:suspended` (sin conexión en ese momento), su pestaña sigue abierta y la API le responde 403 "Cuenta suspendida" hasta que recargue (el interceptor de axios solo cierra la sesión con 401).
 - El aviso de cambio de rol también usa la misma esquina que los otros avisos flotantes.
 - El aviso flotante de notificaciones y el del chat usan la misma esquina: si llegan los dos a la vez, uno tapa al otro.

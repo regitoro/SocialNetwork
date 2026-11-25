@@ -4,7 +4,8 @@ import api from './axios.js'
 // product: { id, title, description, price (número; 0 = gratis), is_free, is_available, category: { id, name },
 //            images: [{ id, url }], seller: { id, username, role, avatar_url }, likes_count, comments_count,
 //            liked_by_me, is_edited, created_at }
-// comment: { id, marketplace_post_id, content, author: { id, username, role, avatar_url }, created_at }
+// comment: { id, marketplace_post_id, parent_id, content, mentions: [{ id, username }], author: { id, username, role, avatar_url },
+//           created_at, replies_count?, replies? } (los dos últimos solo en las preguntas raíz)
 
 // → [{ id, name }]
 export async function getCategories() {
@@ -77,15 +78,23 @@ export async function toggleLike(id) {
   return data
 }
 
-// Del más antiguo al más nuevo → { comments, nextCursor }
+// Preguntas raíz del más antiguo al más nuevo, cada una con replies_count y sus 2 primeras respuestas
+// → { comments, nextCursor }
 export async function getComments(productId, { cursor, limit } = {}) {
   const { data } = await api.get(`/marketplace/${productId}/comments`, { params: { cursor, limit } })
   return data
 }
 
 // → { comment, comments_count } (400 si el producto ya no está disponible)
-export async function addComment(productId, content) {
-  const { data } = await api.post(`/marketplace/${productId}/comments`, { content })
+// parentId (opcional): comentario al que respondes (raíz o respuesta; el backend lo guarda en el hilo de la raíz)
+export async function addComment(productId, content, parentId) {
+  const { data } = await api.post(`/marketplace/${productId}/comments`, { content, ...(parentId && { parent_id: parentId }) })
+  return data
+}
+
+// Más respuestas de un comentario raíz (id > cursor) → { replies, nextCursor }
+export async function getReplies(commentId, { cursor, limit } = {}) {
+  const { data } = await api.get(`/marketplace/comments/${commentId}/replies`, { params: { cursor, limit } })
   return data
 }
 
@@ -96,4 +105,4 @@ export async function deleteComment(commentId) {
 }
 
 // Las funciones de las preguntas con la forma que pide CommentSection
-export const productCommentsApi = { list: getComments, add: addComment, remove: deleteComment }
+export const productCommentsApi = { list: getComments, add: addComment, replies: getReplies, remove: deleteComment }

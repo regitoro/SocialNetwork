@@ -6,13 +6,13 @@ const NOTIFICATION_TABLE = 'notifications';
 // Un aviso para user_id provocado por actor_id (null = lo generó el sistema).
 //
 // Qué guarda reference_id según el type (no es FK porque apunta a tablas distintas):
-// - like, comment     → id del post
+// - like, comment, comment_reply, mention → id del post
+// - marketplace_like, marketplace_comment, marketplace_comment_reply, marketplace_mention → id del producto
 // - friend_request    → id de la solicitud (fila de friends)
 // - friend_accepted   → id del usuario que aceptó (igual a actor_id)
 // - notice            → id de la noticia
 // - group_invite, group_join_request, group_join_accepted → id del grupo
 // - event             → id del evento de grupo (school_events)
-// - los demás tipos se documentarán cuando existan sus módulos (marketplace...)
 const NotificationSchema = {
   id: {
     type: DataTypes.INTEGER,
