@@ -4,13 +4,20 @@ import { getErrorMessage } from '../api/axios.js'
 
 // Todo el estado de una lista de posts: posts, cursor, carga, errores y acciones.
 // Sirve para cualquier lista paginada por cursor; solo cambian las funciones que traen cada página y que publican:
-// - Feed general:   useFeed(postsApi.getFeed)
+// - Feed general:   useFeed(postsApi.getFeed, { filter, accepts })  (ver Feed: filtros Todos, Amigos y Oficial)
 // - Perfil:         useFeed(useCallback((opts) => usersApi.getUserPosts(username, opts), [username]))
 // - Grupo:          useFeed(fetchGroupPosts, { create: createGroupPost })  (ver GroupPage)
-// fetchPage({ cursor }) → Promise<{ posts, nextCursor }>. Debe ser estable (useCallback o una función
-// importada): si cambia, se vuelve a pedir la primera página.
-// create(data, options) (opcional) → Promise<post>: cómo se publica (por defecto, en el feed general).
-export function useFeed(fetchPage, { create = postsApi.createPost } = {}) {
+// fetchPage({ cursor, filter, signal }) → Promise<{ posts, nextCursor }>. Debe ser estable (useCallback o una
+// función importada): si cambia, se vuelve a pedir la primera página. signal: AbortSignal de la petición.
+// Opciones:
+// - create(data, options) → Promise<post>: cómo se publica (por defecto, en el feed general).
+// - filter: se manda a fetchPage. Al cambiarlo se vacía la lista, se reinicia el cursor y se cancela la petición
+//   anterior (con AbortController), para que no se mezclen páginas de dos filtros si se cambia rápido.
+// - accepts(post) → boolean: si un post recién publicado entra en la lista (por defecto, siempre). Si no, no se
+//   agrega (la página decide si avisa).
+const acceptAll = () => true
+
+export function useFeed(fetchPage, { create = postsApi.createPost, filter, accepts = acceptAll } = {}) {
   const [posts, setPosts] = useState([])
   const [nextCursor, setNextCursor] = useState(null)
   const [hasMore, setHasMore] = useState(true)
@@ -19,6 +26,8 @@ export function useFeed(fetchPage, { create = postsApi.createPost } = {}) {
 
   // Evita pedir la misma página dos veces (el scroll puede disparar varias veces seguidas)
   const loadingRef = useRef(true)
+  // AbortController de la petición en curso: se cancela si se pide otra lista (otro filtro) o al salir
+  const requestRef = useRef(null)
   // postId → número de la última petición de like (para ignorar respuestas viejas)
   const likeRequestsRef = useRef({})
 
@@ -27,46 +36,65 @@ export function useFeed(fetchPage, { create = postsApi.createPost } = {}) {
     setPosts((prev) => prev.map((post) => (post.id === id ? { ...post, ...changes } : post)))
   }, [])
 
-  // Agrega una página recibida al final (sin repetir posts) y guarda el cursor para la siguiente
-  const applyPage = useCallback((data) => {
-    setPosts((prev) => {
-      const known = new Set(prev.map((post) => post.id))
-      return [...prev, ...data.posts.filter((post) => !known.has(post.id))]
-    })
-    setNextCursor(data.nextCursor)
-    setHasMore(data.nextCursor !== null) // null = ya no hay más
-    loadingRef.current = false
-    setLoading(false)
-  }, [])
+  // Pide una página (cancelando la anterior, si seguía en curso). La agrega al final sin repetir posts y guarda el
+  // cursor para la siguiente. Las respuestas de una petición cancelada se ignoran.
+  const request = useCallback(
+    (cursor) => {
+      requestRef.current?.abort()
+      const controller = new AbortController()
+      requestRef.current = controller
+      loadingRef.current = true
 
-  const applyError = useCallback((err) => {
-    setError(getErrorMessage(err))
-    loadingRef.current = false
-    setLoading(false)
-  }, [])
+      fetchPage({ cursor, filter, signal: controller.signal }).then(
+        (data) => {
+          if (controller.signal.aborted) return
+          setPosts((prev) => {
+            const known = new Set(prev.map((post) => post.id))
+            return [...prev, ...data.posts.filter((post) => !known.has(post.id))]
+          })
+          setNextCursor(data.nextCursor)
+          setHasMore(data.nextCursor !== null) // null = ya no hay más
+          loadingRef.current = false
+          setLoading(false)
+        },
+        (err) => {
+          if (controller.signal.aborted || err.code === 'ERR_CANCELED') return
+          setError(getErrorMessage(err))
+          loadingRef.current = false
+          setLoading(false)
+        },
+      )
+    },
+    [fetchPage, filter],
+  )
 
-  // Primera página al entrar (loading ya empieza en true). Las siguientes las pide el scroll infinito.
-  // cancelled: si se sale del feed antes de que responda, se ignora la respuesta.
+  // Si cambia la lista (otro filtro u otra fetchPage), se vacía todo y se muestran los skeletons. Se hace durante el
+  // render (patrón de React para "reiniciar el estado cuando cambia una prop"), no en el efecto, para no pintar un
+  // instante los posts del filtro anterior.
+  const [list, setList] = useState({ fetchPage, filter })
+  if (list.fetchPage !== fetchPage || list.filter !== filter) {
+    setList({ fetchPage, filter })
+    setPosts([])
+    setNextCursor(null)
+    setHasMore(true)
+    setError('')
+    setLoading(true)
+  }
+
+  // Primera página al entrar y cada vez que cambia la lista. Las siguientes las pide el scroll infinito.
+  // Al cambiar de lista o salir se cancela la petición en curso.
   useEffect(() => {
-    let cancelled = false
-    loadingRef.current = true
-    fetchPage({}).then(
-      (data) => !cancelled && applyPage(data),
-      (err) => !cancelled && applyError(err),
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [fetchPage, applyPage, applyError])
+    request(undefined)
+    return () => requestRef.current?.abort()
+  }, [request])
 
   // Siguiente página: posts con id menor al cursor. También sirve para "Reintentar".
   const loadMore = useCallback(() => {
     if (loadingRef.current || !hasMore) return
-    loadingRef.current = true
     setLoading(true)
     setError('')
-    fetchPage({ cursor: nextCursor ?? undefined }).then(applyPage, applyError)
-  }, [fetchPage, nextCursor, hasMore, applyPage, applyError])
+    request(nextCursor ?? undefined)
+  }, [request, nextCursor, hasMore])
 
   // --- Acciones (lanzan el error para que el componente lo muestre) ---
 
@@ -74,10 +102,10 @@ export function useFeed(fetchPage, { create = postsApi.createPost } = {}) {
   const createPost = useCallback(
     async (data, options) => {
       const post = await create(data, options)
-      setPosts((prev) => [post, ...prev]) // el más nuevo va arriba
+      if (accepts(post)) setPosts((prev) => [post, ...prev]) // el más nuevo va arriba
       return post
     },
-    [create],
+    [create, accepts],
   )
 
   const updatePost = useCallback(

@@ -5,7 +5,8 @@ import PostSkeleton from './PostSkeleton.jsx'
 
 // Lista de posts con scroll infinito, tarjetas de carga, error con "Reintentar" y estado vacío.
 // La usan el feed y el perfil. feed: lo que devuelve useFeed(...).
-// empty (opcional): { icon, title, text } para el mensaje cuando no hay publicaciones.
+// empty (opcional): { icon, title, text?, action? } para el mensaje cuando no hay publicaciones.
+//   action: { label, icon?, onClick } → botón debajo del mensaje (ej. "Buscar personas" en el Feed).
 // onDeleted (opcional): se llama después de borrar un post (ej. el perfil baja su contador).
 // cardProps (opcional): props extra para cada PostCard (ej. en un grupo: showGroup y canModerate).
 const DEFAULT_EMPTY = {
@@ -22,6 +23,7 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
 
   const isFirstLoad = feed.loading && feed.posts.length === 0
   const EmptyIcon = empty.icon ?? DEFAULT_EMPTY.icon
+  const ActionIcon = empty.action?.icon
 
   const handleDelete = async (id) => {
     await feed.deletePost(id)
@@ -71,6 +73,16 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
           <EmptyIcon className="size-10 text-gray-400" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">{empty.title}</p>
           {empty.text && <p className="mt-1 text-sm text-gray-500">{empty.text}</p>}
+          {empty.action && (
+            <button
+              type="button"
+              onClick={empty.action.onClick}
+              className="mt-4 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+            >
+              {ActionIcon && <ActionIcon className="size-4" aria-hidden="true" />}
+              {empty.action.label}
+            </button>
+          )}
         </div>
       )}
 

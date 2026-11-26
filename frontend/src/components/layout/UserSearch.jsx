@@ -14,7 +14,15 @@ import Avatar from '../ui/Avatar.jsx'
 // onDone (opcional): se llama al elegir un resultado o cerrar (ej. el panel de búsqueda en celular).
 // onSelect(user) (opcional): qué hacer al elegir a alguien. Por defecto abre su perfil (Navbar); en un grupo,
 // "Agregar miembro" lo usa para agregarlo. placeholder (opcional): texto de la caja.
-function UserSearch({ autoFocus = false, onDone, onSelect, placeholder = 'Buscar personas...', className = '' }) {
+// focusRequest (opcional): número; cada vez que sube, la caja se enfoca (Navbar, con requestUserSearchFocus).
+function UserSearch({
+  autoFocus = false,
+  focusRequest = 0,
+  onDone,
+  onSelect,
+  placeholder = 'Buscar personas...',
+  className = '',
+}) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -25,6 +33,11 @@ function UserSearch({ autoFocus = false, onDone, onSelect, placeholder = 'Buscar
   const containerRef = useRef(null)
   const inputRef = useRef(null)
   const listId = useId()
+
+  // Si la caja está oculta (ej. la de escritorio en celular), focus() no hace nada
+  useEffect(() => {
+    if (focusRequest > 0) inputRef.current?.focus()
+  }, [focusRequest])
 
   const trimmed = query.trim()
   const debounced = useDebounce(trimmed, 300)

@@ -20,6 +20,16 @@ const MAX_POST_IMAGES = 4;
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 30;
 
+// Filtros del feed general (GET /posts?filter=). Se SUMAN a la visibilidad (buildVisibilityFilter), nunca la reemplazan.
+// - ALL: el feed de siempre.
+// - FRIENDS: solo posts de amigos aceptados de quien consulta (no los propios), de cualquier nivel que pueda ver.
+// - OFFICIAL: solo posts de nivel Institucional.
+const FEED_FILTERS = Object.freeze({
+  ALL: 'all',
+  FRIENDS: 'friends',
+  OFFICIAL: 'official',
+});
+
 // --- Visibilidad (las reglas viven solo aquí) ---
 // - Institucional: cualquier usuario con sesión.
 // - Amigos: si la cuenta del autor es pública, cualquier usuario con sesión;
@@ -320,22 +330,36 @@ async function getLevels(user) {
 
 // --- Posts ---
 
+// Condición extra de cada filtro del feed (null = sin condición). Se agrega con AND a la visibilidad.
+// FRIENDS reutiliza areFriendsSql (EXISTS en la misma consulta); los propios quedan fuera porque nadie es su propio
+// amigo. OFFICIAL usa el nivel ya incluido (levelInclude).
+function feedFilterCondition(viewer, filter) {
+  if (filter === FEED_FILTERS.FRIENDS) return sequelize.literal(areFriendsSql('"Post"."user_id"', viewer.id));
+  if (filter === FEED_FILTERS.OFFICIAL) return { '$level.name$': LEVELS.INSTITUCIONAL };
+  return null;
+}
+
 // Filtro de las listas de posts: visibilidad de viewer + un grupo o el muro general + autor (opcional)
-function buildPostsWhere(viewer, { authorId, groupId, cursor } = {}) {
+// + filtro del feed (opcional, ver FEED_FILTERS)
+function buildPostsWhere(viewer, { authorId, groupId, cursor, filter } = {}) {
   const where = {
     ...buildVisibilityFilter(viewer),
     group_id: groupId || null, // ni el feed ni el perfil muestran posts de grupos
   };
   if (authorId) where.user_id = authorId; // se combina (AND) con la visibilidad
   if (cursor) where.id = { [Op.lt]: cursor };
+  // Op.and (y no otro Op.or) para no pisar el Op.or de buildVisibilityFilter
+  const condition = feedFilterCondition(viewer, filter);
+  if (condition) where[Op.and] = [condition];
   return where;
 }
 
 // Lista de posts que viewer puede ver. La usan el feed general, el perfil de un usuario y los grupos.
 // - Sin authorId ni groupId: feed general.  - Con authorId: solo los posts de ese autor, con las MISMAS reglas.
 // - Con groupId: los posts de ese grupo, si viewer puede ver su contenido (can_view_content); si no, 404.
+// - filter (opcional, FEED_FILTERS): Amigos u Oficial; se suma a la visibilidad (por defecto, ALL).
 // Paginación por cursor: posts con id < cursor, del más nuevo al más viejo.
-async function getPosts(viewer, { authorId, groupId, cursor, limit } = {}) {
+async function getPosts(viewer, { authorId, groupId, cursor, limit, filter } = {}) {
   if (groupId) {
     const { permissions } = await groupsService.loadGroupContext(viewer, groupId);
     if (!permissions.can_view_content) {
@@ -344,7 +368,7 @@ async function getPosts(viewer, { authorId, groupId, cursor, limit } = {}) {
   }
   const size = pageSize(limit);
   const rows = await Post.findAll({
-    where: buildPostsWhere(viewer, { authorId, groupId, cursor }),
+    where: buildPostsWhere(viewer, { authorId, groupId, cursor, filter }),
     attributes: postAttributes(viewer.id),
     include: [authorInclude(), levelInclude(), groupInclude()],
     order: [['id', 'DESC']],
@@ -536,6 +560,7 @@ const addComment = (viewer, postId, content, parentId) => engagement.addComment(
 const deleteComment = (user, commentId) => engagement.deleteComment(user, commentId);
 
 module.exports = {
+  FEED_FILTERS,
   MAX_POST_CONTENT,
   MAX_POST_IMAGES,
   MAX_COMMENT_CONTENT,

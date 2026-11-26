@@ -9,8 +9,10 @@ export async function getLevels() {
 }
 
 // → { posts, nextCursor }  (nextCursor = null cuando ya no hay más)
-export async function getFeed({ cursor, limit } = {}) {
-  const { data } = await api.get('/posts', { params: { cursor, limit } })
+// filter (opcional): FEED_FILTERS (constants/posts.js); sin él, "Todos".
+// signal (opcional): AbortSignal para cancelar la petición si se cambia de filtro antes de que responda.
+export async function getFeed({ cursor, limit, filter, signal } = {}) {
+  const { data } = await api.get('/posts', { params: { cursor, limit, filter }, signal })
   return data
 }
 

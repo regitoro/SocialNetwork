@@ -408,6 +408,97 @@ async function main() {
   check('borrar post con imágenes → 204', borrarConImagenes.status === 204);
   check('sus archivos desaparecieron de uploads/', urls.every((url) => !fileExists(url)));
   check('y sus filas de images también', (await Image.count({ where: { id: imgs.map((img) => img.id) } })) === 0);
+
+  await feedFilters({ ana, carla, instId });
+}
+
+// --- Filtros del feed: ?filter=all|friends|official (se suman a la visibilidad) ---
+// Desde el punto de vista de Ana: Dani es su amigo (cuenta privada) y Eli tiene cuenta pública pero NO es su amiga.
+async function feedFilters({ ana, carla, instId }) {
+  const dani = await createUser('dani');
+  const eli = await createUser('eli');
+  await call('PATCH', '/users/me/privacy', eli.token, { is_private: false });
+  const solicitud = await call('POST', `/users/${dani.user.id}/friend-request`, ana.token);
+  const aceptada = await call('POST', `/users/friend-requests/${solicitud.data.request_id}/accept`, dani.token);
+  check('Ana y Dani ahora son amigos', aceptada.data.friendship_status === 'friends');
+
+  const amigosDani = [];
+  for (let i = 1; i <= 3; i++) {
+    amigosDani.push((await call('POST', '/posts', dani.token, { content: `Dani para amigos ${i}` })).data.post.id);
+  }
+  const privadoDani = (await call('POST', '/posts', dani.token, { content: 'Nota privada de Dani', level_id: await levelIdOf(dani, LEVELS.PRIVADO) })).data.post.id;
+  const publicoEli = (await call('POST', '/posts', eli.token, { content: 'Eli, cuenta pública' })).data.post.id;
+  const propioAna = (await call('POST', '/posts', ana.token, { content: 'Ana en su propio feed' })).data.post.id;
+  const inst2 = (await call('POST', '/posts', carla.token, { content: 'Segundo aviso oficial' })).data.post.id;
+
+  const todos = ids(await call('GET', '/posts?limit=30', ana.token));
+  const todosExplicito = ids(await call('GET', '/posts?limit=30&filter=all', ana.token));
+  check(
+    'filter=all (y sin filtro) = el feed de siempre: amigos, públicas, propios y oficiales',
+    JSON.stringify(todos) === JSON.stringify(todosExplicito) &&
+      [...amigosDani, publicoEli, propioAna, inst2].every((id) => todos.includes(id)) &&
+      !todos.includes(privadoDani)
+  );
+
+  const amigos = await call('GET', '/posts?limit=30&filter=friends', ana.token);
+  show('GET /posts?filter=friends (Ana)', amigos);
+  const amigosIds = ids(amigos);
+  check(
+    'filter=friends: solo posts de amigos aceptados',
+    amigos.status === 200 && amigos.data.posts.every((p) => p.author.id === dani.user.id) &&
+      amigosDani.every((id) => amigosIds.includes(id)),
+    amigosIds.join(', ')
+  );
+  check('filter=friends: no incluye los propios', !amigosIds.includes(propioAna));
+  check('filter=friends: no incluye cuentas públicas que no son amigas', !amigosIds.includes(publicoEli));
+  check('filter=friends: no incluye Institucionales de quien no es amigo', !amigosIds.includes(inst2) && !amigosIds.includes(instId));
+  check('filter=friends: un post Privado de un amigo NO aparece', !amigosIds.includes(privadoDani));
+  const amigosEli = await call('GET', '/posts?limit=30&filter=friends', eli.token);
+  check('filter=friends sin amigos → lista vacía', amigosEli.status === 200 && amigosEli.data.posts.length === 0 && amigosEli.data.nextCursor === null);
+
+  const oficial = await call('GET', '/posts?limit=30&filter=official', ana.token);
+  show('GET /posts?filter=official (Ana)', oficial);
+  const oficialIds = ids(oficial);
+  check(
+    'filter=official: solo Institucionales (is_official) y sin posts de grupos',
+    oficial.status === 200 && oficial.data.posts.length > 0 &&
+      oficial.data.posts.every((p) => p.level === LEVELS.INSTITUCIONAL && p.is_official === true && p.group === null) &&
+      oficialIds.includes(inst2) && oficialIds.includes(instId)
+  );
+  check('filter=official: no incluye los de Amigos', ![...amigosDani, publicoEli, propioAna].some((id) => oficialIds.includes(id)));
+
+  // Paginación por cursor dentro de cada filtro
+  const pagA1 = await call('GET', '/posts?limit=2&filter=friends', ana.token);
+  const pagA2 = await call('GET', `/posts?limit=2&filter=friends&cursor=${pagA1.data.nextCursor}`, ana.token);
+  const recorrido = [...ids(pagA1), ...ids(pagA2)];
+  check(
+    'filter=friends con cursor: 2 + 1 posts, sin repetir, todos de amigos y nextCursor null al final',
+    ids(pagA1).length === 2 && pagA1.data.nextCursor !== null && ids(pagA2).length === 1 && pagA2.data.nextCursor === null &&
+      new Set(recorrido).size === 3 && amigosDani.every((id) => recorrido.includes(id)) &&
+      ids(pagA2).every((id) => id < pagA1.data.nextCursor),
+    `${ids(pagA1)} | ${ids(pagA2)}`
+  );
+  const pagO1 = await call('GET', '/posts?limit=1&filter=official', ana.token);
+  const pagO2 = await call('GET', `/posts?limit=1&filter=official&cursor=${pagO1.data.nextCursor}`, ana.token);
+  check(
+    'filter=official con cursor: la segunda página sigue siendo Institucional y con id menor',
+    ids(pagO1)[0] === inst2 && pagO1.data.nextCursor === inst2 && pagO2.data.posts.length === 1 &&
+      pagO2.data.posts[0].is_official === true && pagO2.data.posts[0].id < inst2,
+    `${ids(pagO1)} | ${ids(pagO2)}`
+  );
+
+  // Validación
+  const malo = await call('GET', '/posts?filter=amigos', ana.token);
+  show('GET /posts?filter=amigos (valor inválido)', malo);
+  check('filter con un valor inválido → 400', malo.status === 400, malo.data.message);
+  const doble = await call('GET', '/posts?filter=friends&filter=official', ana.token);
+  check('filter repetido en la URL → 400', doble.status === 400, doble.data.message);
+}
+
+// Id de un nivel por su nombre (de la lista de niveles que puede usar ese usuario)
+async function levelIdOf(user, name) {
+  const { data } = await call('GET', '/posts/levels', user.token);
+  return data.levels.find((l) => l.name === name).id;
 }
 
 run(main);

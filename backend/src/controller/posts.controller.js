@@ -2,7 +2,8 @@ const postsService = require('../service/posts.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
 const { readPositiveInt, readOptionalPositiveInt, readPagination } = require('../libs/validators');
 
-const { MAX_POST_CONTENT, MAX_COMMENT_CONTENT } = postsService;
+const { MAX_POST_CONTENT, MAX_COMMENT_CONTENT, FEED_FILTERS } = postsService;
+const FEED_FILTER_VALUES = Object.values(FEED_FILTERS);
 
 // --- Validaciones reutilizables (lanzan 400 si algo está mal) ---
 
@@ -31,6 +32,15 @@ function readOptionalContent(value, max) {
   return content;
 }
 
+// ?filter= del feed: all (por defecto), friends u official. Otro valor → 400.
+function readFeedFilter(value) {
+  if (value === undefined || value === '') return FEED_FILTERS.ALL;
+  if (!FEED_FILTER_VALUES.includes(value)) {
+    throw new HttpError(400, `El filtro debe ser uno de: ${FEED_FILTER_VALUES.join(', ')}`);
+  }
+  return value;
+}
+
 // --- Handlers ---
 
 // Solo los niveles que puede usar el rol del usuario → { levels, default_level }
@@ -39,8 +49,10 @@ const getLevels = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+// GET /posts?cursor=&limit=&filter=all|friends|official → { posts, nextCursor }
 const getFeed = asyncHandler(async (req, res) => {
-  const result = await postsService.getPosts(req.user, readPagination(req.query));
+  const filter = readFeedFilter(req.query.filter);
+  const result = await postsService.getPosts(req.user, { ...readPagination(req.query), filter });
   res.json(result);
 });
 

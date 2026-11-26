@@ -11,7 +11,7 @@ router.use(authenticate);
 
 router.get('/levels', postsController.getLevels);
 
-router.get('/', postsController.getFeed); // ?cursor=&limit=
+router.get('/', postsController.getFeed); // ?cursor=&limit=&filter=all|friends|official
 // multipart/form-data con hasta 4 imágenes en el campo "images" (authenticate va antes: sin sesión no se reciben archivos)
 router.post('/', uploadImages('images', MAX_POST_IMAGES), postsController.createPost);
 router.get('/:id', postsController.getPost); // después de /levels: si no, "levels" se tomaría como :id
