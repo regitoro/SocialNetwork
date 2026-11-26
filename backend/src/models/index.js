@@ -26,6 +26,9 @@ const { MarketplacePost, MarketplacePostSchema } = require('./marketplace_post.m
 const { MarketplaceImage, MarketplaceImageSchema } = require('./marketplace_image.model');
 const { MarketplaceLike, MarketplaceLikeSchema } = require('./marketplace_like.model');
 const { MarketplaceComment, MarketplaceCommentSchema } = require('./marketplace_comment.model');
+const { Court, CourtSchema } = require('./court.model');
+const { SportsGame, SportsGameSchema } = require('./sports_game.model');
+const { CourtReservation, CourtReservationSchema } = require('./court_reservation.model');
 
 // Inicializa todos los modelos y define sus asociaciones.
 // Se llama una sola vez desde libs/sequelize.js.
@@ -58,6 +61,9 @@ function setupModels(sequelize) {
   MarketplaceImage.init(MarketplaceImageSchema, MarketplaceImage.config(sequelize));
   MarketplaceLike.init(MarketplaceLikeSchema, MarketplaceLike.config(sequelize));
   MarketplaceComment.init(MarketplaceCommentSchema, MarketplaceComment.config(sequelize));
+  Court.init(CourtSchema, Court.config(sequelize));
+  SportsGame.init(SportsGameSchema, SportsGame.config(sequelize));
+  CourtReservation.init(CourtReservationSchema, CourtReservation.config(sequelize));
 
   // roles 1 ─ N users
   Role.hasMany(User, { as: 'users', foreignKey: 'role_id' });
@@ -238,6 +244,25 @@ function setupModels(sequelize) {
   // marketplace_posts 1 ─ N conversations (desde qué producto se contactó; al borrarlo queda en null)
   MarketplacePost.hasMany(Conversation, { as: 'conversations', foreignKey: 'marketplace_post_id', onDelete: 'SET NULL' });
   Conversation.belongsTo(MarketplacePost, { as: 'marketplacePost', foreignKey: 'marketplace_post_id', onDelete: 'SET NULL' });
+
+  // --- Deportes ---
+  // courts 1 ─ N sports_games (si se borra la cancha, el partido queda sin cancha)
+  Court.hasMany(SportsGame, { as: 'games', foreignKey: 'court_id', onDelete: 'SET NULL' });
+  SportsGame.belongsTo(Court, { as: 'court', foreignKey: 'court_id', onDelete: 'SET NULL' });
+
+  // users 1 ─ N sports_games (RESTRICT: no se borra un usuario que creó partidos)
+  User.hasMany(SportsGame, { as: 'createdGames', foreignKey: 'created_by', onDelete: 'RESTRICT' });
+  SportsGame.belongsTo(User, { as: 'creator', foreignKey: 'created_by', onDelete: 'RESTRICT' });
+
+  // courts 1 ─ N court_reservations (borrar la cancha borra sus apartados)
+  Court.hasMany(CourtReservation, { as: 'reservations', foreignKey: 'court_id', onDelete: 'CASCADE' });
+  CourtReservation.belongsTo(Court, { as: 'court', foreignKey: 'court_id', onDelete: 'CASCADE' });
+
+  // users 1 ─ N court_reservations (el solicitante se llama "requester"; quien la revisó, "reviewer")
+  User.hasMany(CourtReservation, { as: 'courtReservations', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  CourtReservation.belongsTo(User, { as: 'requester', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  User.hasMany(CourtReservation, { as: 'reviewedReservations', foreignKey: 'reviewed_by', onDelete: 'SET NULL' });
+  CourtReservation.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewed_by', onDelete: 'SET NULL' });
 }
 
 module.exports = {
@@ -270,4 +295,7 @@ module.exports = {
   MarketplaceImage,
   MarketplaceLike,
   MarketplaceComment,
+  Court,
+  SportsGame,
+  CourtReservation,
 };

@@ -5,11 +5,12 @@ dotenv.config({ quiet: true });
 
 const bcrypt = require('bcryptjs');
 const sequelize = require('./sequelize');
-const { Role, User, Profile, Level, CalendarCategory, MarketplaceCategory } = require('../models');
+const { Role, User, Profile, Level, CalendarCategory, MarketplaceCategory, Court } = require('../models');
 const { ROLES } = require('./roles');
 const { LEVELS } = require('./levels');
 const { DEFAULT_CATEGORIES, CATEGORY_COLORS } = require('./calendar');
 const { DEFAULT_MARKETPLACE_CATEGORIES } = require('./marketplace');
+const { DEFAULT_COURTS } = require('./sports');
 const { normalizeEmail, isAllowedEmail, emailDomainsMessage } = require('./auth');
 
 // Orden exacto: Alumno debe quedar con id 1 (default de users.role_id)
@@ -97,6 +98,14 @@ async function seedMarketplaceCategories() {
   }
 }
 
+// Canchas iniciales de Deportes (por nombre: si ya existe, no se toca)
+async function seedCourts() {
+  for (const { name, sport } of DEFAULT_COURTS) {
+    const [, created] = await Court.findOrCreate({ where: { name }, defaults: { sport } });
+    console.log(`  Cancha ${name} ${created ? 'creada' : 'ya existía'}`);
+  }
+}
+
 // Siembra todo, en orden. No abre ni cierra la conexión: eso lo hace quien la llama.
 async function runSeed() {
   console.log('Sembrando datos...');
@@ -105,6 +114,7 @@ async function runSeed() {
   const admin = await seedAdmin(roles[ROLES.ADMINISTRADOR]);
   await seedCalendarCategories(admin);
   await seedMarketplaceCategories();
+  await seedCourts();
   console.log('Seed terminado.');
 }
 

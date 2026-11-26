@@ -20,6 +20,9 @@ const NOTIFICATION_TYPES = Object.freeze({
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (a sus admins; actor = quien pide entrar)
   GROUP_JOIN_ACCEPTED: 'group_join_accepted', // reference_id = id del grupo (a quien aceptaron)
   ACCOUNT_REQUEST: 'account_request', // reference_id = id del usuario que se registró (a los administradores)
+  COURT_REQUEST: 'court_request', // reference_id = id del apartado (a los responsables: Administrador y Administrativo)
+  COURT_APPROVED: 'court_approved', // reference_id = id del apartado (al solicitante)
+  COURT_REJECTED: 'court_rejected', // reference_id = id del apartado (al solicitante; también si se rechazó solo)
 });
 
 // Tipos cuyo reference_id es el id de un post (al borrar el post se borran todos)
@@ -45,6 +48,13 @@ const MARKETPLACE_NOTIFICATION_TYPES = Object.freeze([
   NOTIFICATION_TYPES.MARKETPLACE_MENTION,
 ]);
 
+// Tipos cuyo reference_id es el id de un apartado de cancha (su preview es { court, date, start_time, end_time })
+const COURT_NOTIFICATION_TYPES = Object.freeze([
+  NOTIFICATION_TYPES.COURT_REQUEST,
+  NOTIFICATION_TYPES.COURT_APPROVED,
+  NOTIFICATION_TYPES.COURT_REJECTED,
+]);
+
 // Eventos de Socket.IO que el servidor emite al usuario (sala user:<id>)
 const NOTIFICATION_EVENTS = Object.freeze({
   // unread_count: null cuando es un aviso masivo (notifyMany): el frontend suma 1
@@ -59,5 +69,6 @@ module.exports = {
   POST_NOTIFICATION_TYPES,
   GROUP_NOTIFICATION_TYPES,
   MARKETPLACE_NOTIFICATION_TYPES,
+  COURT_NOTIFICATION_TYPES,
   NOTIFICATION_EVENTS,
 };

@@ -8,6 +8,7 @@ import { NOTICES_PATH } from './constants/notices.js'
 import { GROUPS_PATH } from './constants/groups.js'
 import { CALENDAR_PATH } from './constants/calendar.js'
 import { MARKETPLACE_PATH } from './constants/marketplace.js'
+import { SPORTS_PATH } from './constants/sports.js'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import PublicRoute from './routes/PublicRoute.jsx'
 import LoadingScreen from './components/LoadingScreen.jsx'
@@ -24,6 +25,7 @@ import ProductDetail from './pages/ProductDetail.jsx'
 import Notices from './pages/Notices.jsx'
 import NoticeDetail from './pages/NoticeDetail.jsx'
 import Calendar from './pages/Calendar.jsx'
+import Sports from './pages/Sports.jsx'
 import Groups from './pages/Groups.jsx'
 import GroupPage from './pages/GroupPage.jsx'
 import Chat from './pages/Chat.jsx'
@@ -76,6 +78,7 @@ function App() {
             <Route path={NOTICES_PATH} element={<Notices />} />
             <Route path={`${NOTICES_PATH}/:id`} element={<NoticeDetail />} />
             <Route path={CALENDAR_PATH} element={<Calendar />} />
+            <Route path={SPORTS_PATH} element={<Sports />} />
             <Route path={GROUPS_PATH} element={<Groups />} />
             <Route path={`${GROUPS_PATH}/:id`} element={<GroupPage />} />
             {/* Un solo Route con el id opcional: al cambiar de conversación la página (y la bandeja) no se vuelve a montar */}

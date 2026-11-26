@@ -49,3 +49,26 @@ export function formatItemWhen(item) {
   const dates = item.end_date ? `${start} al ${formatDateLabel(item.end_date, { weekday: false })}` : start
   return `${dates} · ${item.time ?? 'Todo el día'}`
 }
+
+// Hora actual en la zona horaria de la institución → 'HH:MM' (ÚNICO lugar del frontend que calcula "ahora")
+export function currentTime() {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
+    new Date(),
+  )
+}
+
+// Lunes de la semana de date → 'YYYY-MM-DD' (las semanas empiezan en lunes, como en el calendario)
+export function startOfWeek(date) {
+  const weekday = toUtc(date).getUTCDay() // 0 = domingo
+  return addDays(date, weekday === 0 ? -6 : 1 - weekday)
+}
+
+// 'YYYY-MM-DD' → { weekday: 'lun', day: '30', month: 'nov' } (en UTC para que el día no se mueva)
+export function formatDayParts(date) {
+  const parts = (options) => new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', ...options }).format(toUtc(date))
+  return {
+    weekday: parts({ weekday: 'short' }).replace('.', ''),
+    day: parts({ day: 'numeric' }),
+    month: parts({ month: 'short' }).replace('.', ''),
+  }
+}

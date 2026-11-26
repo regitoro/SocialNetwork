@@ -1,6 +1,7 @@
 import { ROLES } from '../constants/roles.js'
 import { NOTICE_PUBLISHER_ROLES } from '../constants/notices.js'
 import { CATEGORY_MANAGER_ROLES, SCHOOL_EVENT_CREATOR_ROLES } from '../constants/calendar.js'
+import { SPORTS_MANAGER_ROLES } from '../constants/sports.js'
 
 // Las mismas reglas que aplica el backend (service/posts.service.js y assertCanManageNotice en libs/notices.js).
 // Aquí solo sirven para mostrar u ocultar botones: quien realmente valida es el backend.
@@ -65,4 +66,9 @@ export function canCreateSchoolEvent(user) {
 // Crear, editar y borrar categorías del calendario: Administrativo y Administrador
 export function canManageCategories(user) {
   return CATEGORY_MANAGER_ROLES.includes(user.role)
+}
+
+// Deportes (canManageSports en sports.service): partidos, canchas y revisar solicitudes → Administrador y Administrativo
+export function canManageSports(user) {
+  return SPORTS_MANAGER_ROLES.includes(user.role)
 }

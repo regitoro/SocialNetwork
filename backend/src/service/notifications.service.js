@@ -7,8 +7,12 @@ const {
   NOTIFICATION_TYPES,
   GROUP_NOTIFICATION_TYPES,
   MARKETPLACE_NOTIFICATION_TYPES,
+  COURT_NOTIFICATION_TYPES,
   NOTIFICATION_EVENTS,
 } = require('../libs/notificationTypes');
+
+// Tipos cuyo preview es un objeto (se guarda como JSON en texto y formatNotification lo convierte)
+const JSON_PREVIEW_TYPES = [NOTIFICATION_TYPES.EVENT, ...COURT_NOTIFICATION_TYPES];
 const mediaService = require('./media.service');
 
 // Guarda las notificaciones y las emite en tiempo real. Los demás services llaman a notify / removeNotification
@@ -32,12 +36,14 @@ const actorInclude = () => ({
 // - group_invite, group_join_request, group_join_accepted → nombre del grupo
 // - marketplace_like, marketplace_comment → título del producto
 // - event → { title, group, date } del evento (JSON como texto; formatNotification lo convierte en objeto)
+// - court_request, court_approved, court_rejected → { court, date, start_time, end_time } del apartado (JSON)
 // Los demás tipos → null. "Notification" es el alias de la tabla en el SQL que genera Sequelize.
 function previewAttribute() {
   const noticeType = sequelize.escape(NOTIFICATION_TYPES.NOTICE);
   const eventType = sequelize.escape(NOTIFICATION_TYPES.EVENT);
   const groupTypes = GROUP_NOTIFICATION_TYPES.map((type) => sequelize.escape(type)).join(', ');
   const marketplaceTypes = MARKETPLACE_NOTIFICATION_TYPES.map((type) => sequelize.escape(type)).join(', ');
+  const courtTypes = COURT_NOTIFICATION_TYPES.map((type) => sequelize.escape(type)).join(', ');
   return [
     sequelize.literal(
       `(CASE
@@ -51,6 +57,11 @@ function previewAttribute() {
           THEN (SELECT json_build_object('title', se.title, 'group', eg.name, 'date', se.event_date)::text
                 FROM school_events AS se LEFT JOIN user_groups AS eg ON eg.id = se.group_id
                 WHERE se.id = "Notification"."reference_id")
+        WHEN "Notification"."type" IN (${courtTypes})
+          THEN (SELECT json_build_object('court', ct.name, 'date', cr.reservation_date,
+                  'start_time', to_char(cr.start_time, 'HH24:MI'), 'end_time', to_char(cr.end_time, 'HH24:MI'))::text
+                FROM court_reservations AS cr JOIN courts AS ct ON ct.id = cr.court_id
+                WHERE cr.id = "Notification"."reference_id")
       END)`
     ),
     'preview',
@@ -60,10 +71,10 @@ function previewAttribute() {
 // Opciones de consulta comunes: actor (con avatar) + preview
 const withDetails = () => ({ attributes: { include: [previewAttribute()] }, include: [actorInclude()] });
 
-// preview de la consulta: texto, o un objeto en los tipos que lo guardan como JSON (event)
+// preview de la consulta: texto, o un objeto en los tipos que lo guardan como JSON (event y los de canchas)
 function parsePreview(n) {
   const preview = n.get('preview') ?? null;
-  if (preview && n.type === NOTIFICATION_TYPES.EVENT) {
+  if (preview && JSON_PREVIEW_TYPES.includes(n.type)) {
     try {
       return JSON.parse(preview);
     } catch {

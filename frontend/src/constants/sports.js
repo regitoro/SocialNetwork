@@ -1,0 +1,108 @@
+import { ChessKnight, CircleDot, Goal, Trophy, Volleyball } from 'lucide-react'
+import { ROLES } from './roles.js'
+
+// Mismos valores y límites que el backend (backend/src/libs/sports.js). Úsalos siempre desde aquí, nunca escritos
+// a mano. Fechas y horas: texto 'YYYY-MM-DD' y 'HH:MM' (ver utils/calendarDates.js).
+
+export const SPORTS_PATH = '/deportes'
+
+// Pestañas de /deportes (?tab=)
+export const SPORTS_TABS = Object.freeze({
+  GAMES: 'partidos',
+  COURTS: 'canchas',
+  MINE: 'mis-apartados',
+  REQUESTS: 'solicitudes', // solo Administrador y Administrativo
+})
+
+// /deportes?tab=... (Partidos no lleva parámetro)
+export const sportsPath = (tab) => (tab && tab !== SPORTS_TABS.GAMES ? `${SPORTS_PATH}?tab=${tab}` : SPORTS_PATH)
+
+// Icono del menú
+export const SPORTS_NAV_ICON = Trophy
+
+// Valores del enum sport_type con su nombre en español y su icono
+export const SPORTS = Object.freeze({
+  futbol: { label: 'Fútbol', icon: Goal },
+  basquetbol: { label: 'Básquetbol', icon: CircleDot },
+  voleibol: { label: 'Voleibol', icon: Volleyball },
+  ajedrez: { label: 'Ajedrez', icon: ChessKnight },
+  otro: { label: 'Otro', icon: Trophy },
+})
+export const SPORT_OPTIONS = Object.entries(SPORTS).map(([value, sport]) => ({ value, ...sport }))
+export const getSport = (value) => SPORTS[value] ?? SPORTS.otro
+
+export const GAME_STATUS = Object.freeze({
+  SCHEDULED: 'scheduled',
+  FINISHED: 'finished',
+  CANCELLED: 'cancelled',
+})
+export const GAME_STATUS_LABELS = Object.freeze({
+  [GAME_STATUS.SCHEDULED]: 'Programado',
+  [GAME_STATUS.FINISHED]: 'Terminado',
+  [GAME_STATUS.CANCELLED]: 'Cancelado',
+})
+
+export const GAME_WHEN = Object.freeze({ UPCOMING: 'upcoming', RESULTS: 'results' })
+
+export const RESERVATION_STATUS = Object.freeze({
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  CANCELLED: 'cancelled',
+})
+// Insignia de cada estado: texto y colores (Tailwind)
+export const RESERVATION_STATUS_DISPLAY = Object.freeze({
+  [RESERVATION_STATUS.PENDING]: { label: 'Pendiente', className: 'bg-amber-100 text-amber-800' },
+  [RESERVATION_STATUS.APPROVED]: { label: 'Aprobado', className: 'bg-green-100 text-green-800' },
+  [RESERVATION_STATUS.REJECTED]: { label: 'Rechazado', className: 'bg-red-100 text-red-700' },
+  [RESERVATION_STATUS.CANCELLED]: { label: 'Cancelado', className: 'bg-gray-100 text-gray-600' },
+})
+
+// Quién gestiona partidos y canchas y revisa las solicitudes (la regla la valida el backend)
+export const SPORTS_MANAGER_ROLES = Object.freeze([ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR])
+
+// Horario de las canchas: bloques de 1 hora; un apartado dura de 1 a 3 horas
+export const COURT_HOURS = Object.freeze({ open: '07:00', close: '21:00' })
+export const MIN_RESERVATION_HOURS = 1
+export const MAX_RESERVATION_HOURS = 3
+export const MAX_ADVANCE_DAYS = 30
+export const MAX_PENDING_PER_USER = 3
+export const MAX_SCHEDULE_DAYS = 14
+
+// 'HH:MM' + horas → 'HH:MM'
+export function addHours(time, hours) {
+  return `${String(Number(time.slice(0, 2)) + hours).padStart(2, '0')}:00`
+}
+
+// Inicio de cada bloque de 1 hora: ['07:00', '08:00', ..., '20:00']
+export const COURT_SLOTS = Array.from(
+  { length: Number(COURT_HOURS.close.slice(0, 2)) - Number(COURT_HOURS.open.slice(0, 2)) },
+  (_, index) => addHours(COURT_HOURS.open, index),
+)
+
+// ¿Los intervalos [aStart, aEnd) y [bStart, bEnd) se enciman? (misma regla que el backend; 9-10 y 10-11 no chocan)
+export function overlaps(aStart, aEnd, bStart, bEnd) {
+  return aStart < bEnd && bStart < aEnd
+}
+
+// Límites de los formularios
+export const MIN_GAME_TITLE = 3
+export const MAX_GAME_TITLE = 200
+export const MAX_TEAM = 100
+export const MAX_LOCATION = 200
+export const MAX_DESCRIPTION = 5000
+export const MAX_SCORE = 999
+export const MIN_COURT_NAME = 3
+export const MAX_COURT_NAME = 100
+export const MIN_PURPOSE = 5
+export const MAX_PURPOSE = 300
+export const MIN_REASON = 3
+export const MAX_REASON = 300
+
+export const GAMES_PAGE_SIZE = 10
+export const REQUESTS_PAGE_SIZE = 10
+
+// Eventos de Socket.IO a los responsables
+export const SPORTS_EVENTS = Object.freeze({
+  PENDING_COUNT: 'reservations:pending-count', // { pending_count }
+})

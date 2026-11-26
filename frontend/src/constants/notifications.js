@@ -17,6 +17,10 @@ export const NOTIFICATION_TYPES = Object.freeze({
   GROUP_JOIN_REQUEST: 'group_join_request', // reference_id = id del grupo (preview = su nombre)
   GROUP_JOIN_ACCEPTED: 'group_join_accepted', // reference_id = id del grupo (preview = su nombre)
   ACCOUNT_REQUEST: 'account_request', // reference_id = id de quien se registró (solo a los administradores)
+  // Canchas: reference_id = id del apartado; preview = { court, date, start_time, end_time }
+  COURT_REQUEST: 'court_request', // a los responsables (Administrador y Administrativo)
+  COURT_APPROVED: 'court_approved', // al solicitante
+  COURT_REJECTED: 'court_rejected', // al solicitante (también si se rechazó solo por "Horario ocupado")
 })
 
 // Eventos de Socket.IO que manda el servidor

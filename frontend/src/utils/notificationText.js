@@ -6,6 +6,8 @@ import { productPath } from '../constants/marketplace.js'
 import { postPath } from '../constants/posts.js'
 import { profilePath } from '../constants/users.js'
 import { PENDING_USERS_PATH } from '../constants/admin.js'
+import { SPORTS_TABS, sportsPath } from '../constants/sports.js'
+import { formatDateLabel } from './calendarDates.js'
 
 // ÚNICO lugar que convierte una notificación en texto y enlace (campana, página, aviso flotante).
 // Para agregar un tipo nuevo (marketplace, eventos...), agrégalo aquí.
@@ -19,6 +21,12 @@ import { PENDING_USERS_PATH } from '../constants/admin.js'
 const groupName = (notification) => notification.preview ?? 'un grupo'
 // Título del producto de una notificación del Marketplace (preview; null si el producto ya no existe)
 const productTitle = (notification) => notification.preview ?? 'un producto'
+// Cancha y fecha de un apartado (preview = { court, date, start_time, end_time }; null si ya no existe)
+const courtWhat = (notification) => notification.preview?.court ?? 'una cancha'
+const courtWhen = (notification) => {
+  const preview = notification.preview
+  return preview ? `${formatDateLabel(preview.date, { year: false })} de ${preview.start_time} a ${preview.end_time}` : 'una fecha'
+}
 
 export function getNotificationInfo(notification) {
   const { type, reference_id: referenceId, actor } = notification
@@ -86,6 +94,16 @@ export function getNotificationInfo(notification) {
     // el nombre y la foto no llevan a ningún lado.
     case NOTIFICATION_TYPES.ACCOUNT_REQUEST:
       return { ...build('', ' solicitó una cuenta', PENDING_USERS_PATH), actorLink: null }
+    // Canchas de Deportes
+    case NOTIFICATION_TYPES.COURT_REQUEST:
+      return build('', ` solicitó apartar ${courtWhat(notification)} el ${courtWhen(notification)}`, sportsPath(SPORTS_TABS.REQUESTS))
+    case NOTIFICATION_TYPES.COURT_APPROVED:
+    case NOTIFICATION_TYPES.COURT_REJECTED: {
+      // La frase no lleva el nombre de quien la revisó; su foto sí lleva a su perfil
+      const result = type === NOTIFICATION_TYPES.COURT_APPROVED ? 'aprobado' : 'rechazado'
+      const text = `Tu apartado de ${courtWhat(notification)} el ${courtWhen(notification)} fue ${result}`
+      return { text, link: sportsPath(SPORTS_TABS.MINE), parts: { before: text, name: null, after: '' }, actorLink }
+    }
     default: {
       // TODO: texto del tipo "message" (los mensajes del chat no crean notificaciones por ahora)
       const text = 'Tienes una notificación nueva'

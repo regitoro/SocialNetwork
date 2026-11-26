@@ -114,6 +114,14 @@ function today() {
   );
 }
 
+// Hora actual en la zona horaria de la institución → 'HH:MM' (ÚNICO lugar que calcula "ahora"; lo usa Deportes
+// para no apartar una hora de hoy que ya pasó)
+function currentTime() {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
+    new Date()
+  );
+}
+
 // date + days → 'YYYY-MM-DD' (en UTC, sin zona horaria de por medio)
 function addDays(date, days) {
   const [year, month, day] = date.split('-').map(Number);
@@ -157,6 +165,7 @@ module.exports = {
   TIME_REGEX,
   isValidDate,
   today,
+  currentTime,
   addDays,
   daysBetween,
   formatTime,

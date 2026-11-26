@@ -1,0 +1,44 @@
+import { useId, useState } from 'react'
+import { useCourts } from '../../hooks/useCourts.js'
+import { getSport } from '../../constants/sports.js'
+import CourtSchedule from './CourtSchedule.jsx'
+import { INPUT_CLASS, LABEL_CLASS } from './styles.js'
+
+// Pestaña "Canchas": selector de cancha (solo las activas) y su cuadrícula semanal para apartar.
+function CourtsTab() {
+  const { courts, loading, error } = useCourts()
+  const [courtId, setCourtId] = useState(null) // null = la primera
+  const selectId = useId()
+  const court = courts.find((c) => c.id === courtId) ?? courts[0]
+
+  if (loading) return <div className="h-96 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando canchas" />
+  if (error) return <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">No se pudieron cargar las canchas. {error}</p>
+  if (!court) {
+    return (
+      <p className="rounded-xl border border-dashed border-gray-300 bg-white px-4 py-8 text-center text-sm text-gray-500">
+        Todavía no hay canchas disponibles.
+      </p>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="max-w-sm">
+        <label htmlFor={selectId} className={LABEL_CLASS}>
+          Cancha
+        </label>
+        <select id={selectId} value={court.id} onChange={(e) => setCourtId(Number(e.target.value))} className={INPUT_CLASS}>
+          {courts.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} · {getSport(c.sport).label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {/* key: al cambiar de cancha la cuadrícula vuelve a esta semana */}
+      <CourtSchedule key={court.id} court={court} />
+    </div>
+  )
+}
+
+export default CourtsTab

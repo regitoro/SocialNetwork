@@ -54,6 +54,7 @@ Flujo: `router` → `controller` → `service` → `models`.
 | marketplace | marketplace_posts, marketplace_categories, marketplace_images, marketplace_comments, marketplace_likes |
 | notices | notices |
 | calendar | calendar_categories, school_events, user_calendar |
+| sports | sports_games, courts, court_reservations |
 | groups | user_groups, group_members, group_messages |
 | chat | conversations, messages |
 | notifications | notifications |
@@ -89,7 +90,7 @@ frontend/src/
 
 ## Base de datos
 
-Convenciones: PK `id`, tablas en plural y snake_case, `underscored: true`, `timestamps: true` (`created_at`, `updated_at`), booleanos como `boolean`, FKs hijas con `ON DELETE CASCADE`. El esquema completo (28 tablas) está en el archivo de dbdiagram.io del proyecto.
+Convenciones: PK `id`, tablas en plural y snake_case, `underscored: true`, `timestamps: true` (`created_at`, `updated_at`), booleanos como `boolean`, FKs hijas con `ON DELETE CASCADE`. El esquema completo (31 tablas) está en el archivo de dbdiagram.io del proyecto.
 
 Sincronización del esquema:
 - `server.js` usa `sequelize.sync()` normal, que crea las tablas nuevas pero **no modifica columnas** de las tablas que ya existen.
@@ -102,7 +103,7 @@ Sincronización del esquema:
 2. **levels:** `Institucional`, `Amigos`, `Privado`.
 3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`), ya aprobado (`is_approved = true`). Si `ADMIN_EMAIL` no es institucional (`isAllowedEmail`), el seed se detiene con un error.
    - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores, y **todos** sus usuarios con correos `@uvaq.edu.mx` y nombres ficticios (`DEMO.md` debe listar esos correos). **Todavía no existen** ni el seed de demostración ni `DEMO.md`.
-4. Categorías del marketplace y del calendario (cuando existan esos módulos).
+4. Categorías del marketplace y del calendario, y las canchas de Deportes (`DEFAULT_COURTS`: Cancha de fútbol, Cancha de básquetbol y Cancha de voleibol).
 
 ## Reglas de negocio acordadas
 
@@ -172,6 +173,15 @@ Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección 
 | Borrar un producto | Solo los suyos | Solo los suyos | Solo los suyos | Cualquiera (aunque el vendedor esté suspendido) |
 | Contactar al vendedor (producto disponible, no propio) | ✅ | ✅ | ✅ | ✅ |
 | Reportar un producto (no el propio) | ✅ | ✅ | ✅ | ✅ |
+| **Deportes** | | | | |
+| Ver partidos y resultados | ✅ | ✅ | ✅ | ✅ |
+| Crear, editar, cargar resultado y borrar partidos | ❌ | ❌ | ✅ | ✅ |
+| Ver las canchas activas y su horario (apartados aprobados) | ✅ | ✅ | ✅ | ✅ |
+| Crear, renombrar y activar o desactivar canchas | ❌ | ❌ | ✅ | ✅ |
+| Solicitar un apartado (máximo 3 pendientes) | ✅ | ✅ | ✅ | ✅ |
+| Ver sus solicitudes pendientes en el horario | Solo las suyas | Solo las suyas | Solo las suyas | Solo las suyas |
+| Cancelar un apartado (pendiente o aprobado) | Los suyos, antes de que empiece | Los suyos, antes de que empiece | Los suyos; cualquiera antes de que termine (con motivo) | Los suyos; cualquiera antes de que termine (con motivo) |
+| Ver, aprobar o rechazar (con motivo) las solicitudes | ❌ | ❌ | ✅ | ✅ |
 
 "Admin principal" = el creador del grupo (`user_groups.created_by`).
 
@@ -460,6 +470,109 @@ Ref: marketplace_comments.parent_id > marketplace_comments.id [delete: cascade]
   - Autocompletado: `hooks/useMentionAutocomplete` + `posts/MentionSuggestions`. Con `@` y 2 letras busca con `searchUsers` (250 ms, cancela la anterior; solo usernames mencionables); ↑ ↓, Enter o Tab eligen, Esc cierra, clic también.
   - `notificationText.js`: `comment_reply` ("{actor} respondió a tu comentario") y `mention` ("{actor} te mencionó en un comentario") → `/posts/:id`; `marketplace_comment_reply` ("… respondió a tu comentario en {título}") y `marketplace_mention` ("… te mencionó en un comentario de {título}") → `/marketplace/:id`.
 
+### Deportes (paso 18)
+Tablas (sintaxis dbdiagram.io), tal como están en los modelos:
+```
+Enum sport_type { futbol  basquetbol  voleibol  ajedrez  otro }
+Enum game_status { scheduled  finished  cancelled }
+Enum reservation_status { pending  approved  rejected  cancelled }
+
+Table sports_games {
+  id int [pk, increment]
+  sport sport_type [not null]
+  title varchar(200) [not null]          // p. ej. "Final del torneo interfacultades"
+  home_team varchar(100) [not null]
+  away_team varchar(100) [not null]
+  game_date date [not null]
+  game_time time [null]                  // null = sin hora definida
+  location varchar(200) [null]
+  court_id int [null]
+  status game_status [not null, default: 'scheduled']
+  home_score int [null]                  // solo con status = finished
+  away_score int [null]
+  description text [null]
+  created_by int [not null]
+  created_at timestamp
+  updated_at timestamp
+  indexes { game_date  sport }
+}
+
+Table courts {
+  id int [pk, increment]
+  name varchar(100) [unique, not null]
+  sport sport_type [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table court_reservations {
+  id int [pk, increment]
+  court_id int [not null]
+  user_id int [not null]                 // solicitante
+  reservation_date date [not null]
+  start_time time [not null]             // horas exactas
+  end_time time [not null]
+  purpose varchar(300) [not null]        // p. ej. "Partido amistoso de Ingeniería"
+  status reservation_status [not null, default: 'pending']
+  reviewed_by int [null]
+  reviewed_at timestamp [null]
+  rejection_reason varchar(300) [null]   // también el motivo cuando un responsable cancela uno ajeno
+  created_at timestamp
+  updated_at timestamp
+  indexes { (court_id, reservation_date, status)  user_id }
+}
+
+Ref: sports_games.court_id > courts.id [delete: set null]
+Ref: sports_games.created_by > users.id [delete: restrict]
+Ref: court_reservations.court_id > courts.id [delete: cascade]
+Ref: court_reservations.user_id > users.id [delete: cascade]
+Ref: court_reservations.reviewed_by > users.id [delete: set null]
+```
+- `notification_type` agrega `court_request` (a los responsables, con `notifyMany`), `court_approved` y `court_rejected` (al solicitante). `reference_id` = id del apartado; `preview` = `{ court, date, start_time, end_time }` (objeto, como `event`; `COURT_NOTIFICATION_TYPES`).
+
+**Constantes** (`libs/sports.js`; el frontend tendrá las mismas en `constants/sports.js`): `SPORTS` (valor → nombre en español; el icono lo pone el frontend), `SPORT_TYPES`, `GAME_STATUS`, `RESERVATION_STATUS`, `GAME_WHEN` (`upcoming`, `results`), `SPORTS_MANAGER_ROLES` (`Administrativo`, `Administrador`), `COURT_HOURS = { open: '07:00', close: '21:00' }`, `SLOT_MINUTES` (60), duración de 1 a 3 horas, `MAX_ADVANCE_DAYS` (30), `MAX_PENDING_PER_USER` (3), `MAX_SCHEDULE_DAYS` (14), `AUTO_REJECT_REASON` ("Horario ocupado"), límites (título 3 a 200, equipo 100, lugar 200, descripción 5000, marcador 0 a 999, cancha 3 a 100, propósito 5 a 300, motivo 3 a 300), `DEFAULT_COURTS` y `SPORTS_EVENTS`.
+- **Fechas y horas:** misma regla que el Calendario (`DATEONLY` y texto `YYYY-MM-DD`, horas `HH:MM`). "Hoy" y "ahora" en `America/Mexico_City` con `today()` y `currentTime()` (`libs/calendar.js`, el único lugar con la zona horaria).
+- **Choques:** una sola función `overlaps(aStart, aEnd, bStart, bEnd)` (intervalos semiabiertos: de 9 a 10 y de 10 a 11 **no** chocan) y `slotProblem(start, end)` para el horario de las canchas.
+
+**Permisos** (en `sports.service.js`)
+- `canManageSports` / `assertCanManageSports(user, SPORTS_ACTIONS.X)`: `Administrador` y `Administrativo` crean, editan, cargan resultado y borran partidos, gestionan canchas y revisan solicitudes. Todos ven los partidos y las canchas activas (las inactivas → 404 para los demás; los responsables las piden con `?include_inactive=true`).
+- `canCancelReservation` / `assertCanCancelReservation`: un apartado pendiente o aprobado lo cancela su solicitante **antes de que empiece**, o un responsable **antes de que termine** (con motivo obligatorio si es ajeno, guardado en `rejection_reason`). Otro usuario → 403; ya no se puede → 400. Las respuestas traen `can_cancel`.
+
+**Solicitudes** (`createReservation`, en una transacción con la fila de la cancha bloqueada)
+- Cancha activa; fecha desde hoy hasta 30 días; si es hoy, la hora de inicio todavía no pasa; horas exactas dentro de `COURT_HOURS`, de 1 a 3 horas; `purpose` con `trim` de 5 a 300. Si no → 400.
+- Máximo 3 pendientes por usuario (las de días pasados no cuentan) → 400.
+- Choca con un apartado **aprobado** de esa cancha → 409 "Ese horario ya está apartado". Dos solicitudes **pendientes** sí pueden chocar.
+- Al crearla: `notifyMany` con `court_request` a los responsables activos y `reservations:pending-count` `{ pending_count }` (`SPORTS_EVENTS.PENDING_COUNT`, el mismo número para todos).
+- **Aprobar** (`approveReservation`): en una transacción, bloquea la cancha con `SELECT ... FOR UPDATE` (siempre primero la cancha y luego la solicitud), vuelve a revisar choques con los aprobados (409), la marca `approved` con `reviewed_by` / `reviewed_at`, **rechaza solas** las pendientes que chocan ("Horario ocupado") y, después del commit, avisa `court_approved` al solicitante y `court_rejected` a los rechazados. Una solicitud que ya no está pendiente → 409; una hora que ya pasó → 400.
+- **Rechazar:** `rejection_reason` obligatorio (3 a 300) → `court_rejected`.
+- Al aprobar, rechazar o cancelar se quita el `court_request` a todos los responsables (`removeManyByReference`). Borrar una cancha borra sus apartados (cascade) y sus avisos; sus partidos quedan sin cancha.
+- TODO: no hay tipo de notificación para avisarle al solicitante cuando un responsable cancela su apartado.
+
+**Partidos**
+- `formatGame` → `{ id, sport, title, home_team, away_team, date, time, location, court: { id, name } | null, status, home_score, away_score, description, creator, can_edit, created_at }`. Los equipos deben ser distintos; con `status = finished` los dos marcadores son obligatorios; con otro estado se borran.
+- `when=upcoming`: desde hoy y sin resultado, fecha ascendente (sin hora primero). `when=results`: terminados o con fecha pasada, fecha descendente. No se repiten entre sí.
+
+**Endpoints** (`/sports`, todos con `authenticate`)
+- Partidos: `GET /games?sport=&when=upcoming|results&page=&limit=` → `{ games, total, page, total_pages }`, `GET /games/:id`, `POST /games` (el cliente manda `date` y `time`, como en las respuestas; 201), `PATCH /games/:id` (solo lo que cambió, incluido el marcador y `status`), `DELETE /games/:id` (204).
+- Canchas: `GET /courts?include_inactive=`, `POST /courts { name, sport }` (201; nombre repetido → 409), `PATCH /courts/:id { name?, sport?, is_active? }`, `DELETE /courts/:id` (204).
+- Disponibilidad: `GET /courts/:id/schedule?from=&to=` (máximo 14 días) → `{ court, from, to, approved, my_pending }`: los aprobados (los ven todos) y mis pendientes, en una sola consulta; cada uno `{ id, date, start_time, end_time, purpose, status, user: { id, username }, is_mine }`.
+- Solicitudes: `POST /reservations { court_id, date, start_time, end_time, purpose }` (201), `GET /reservations/mine?status=`, `PATCH /reservations/:id/cancel { reason? }`.
+- Responsables: `GET /reservations?status=pending&court_id=&page=&limit=` (pendientes, la más próxima primero), `PATCH /reservations/:id/approve`, `PATCH /reservations/:id/reject { rejection_reason }`, `GET /reservations/pending-count`.
+- `formatReservation` → `{ id, court: { id, name, sport }, date, start_time, end_time, purpose, status, rejection_reason, user, reviewed_by, reviewed_at, can_cancel, created_at }`.
+- No se puede borrar un usuario que creó partidos (`created_by` es `RESTRICT`); `test-sports.js` los borra antes.
+
+**Frontend**
+- Menú: "Deportes" (trofeo, `SPORTS_PATH` = `/deportes`) con la insignia `NAV_BADGES.SPORTS` = solicitudes pendientes. La lleva `SportsContext` (montado en `MainLayout`; solo Administrador y Administrativo, los demás ven 0), que se actualiza con `reservations:pending-count`: el backend lo manda junto con cada `court_request` y al aprobar, rechazar o cancelar.
+- `api/sports.js` (una función por endpoint), `constants/sports.js` (`SPORTS` con nombre e icono, `SPORT_OPTIONS`, estados con sus textos y colores, `COURT_HOURS`, `COURT_SLOTS`, `addHours`, `overlaps`, límites, `SPORTS_TABS` y `sportsPath(tab)`), `canManageSports` (`utils/permissions.js`), `hooks/useCourts` y, en `utils/calendarDates.js`, `currentTime()`, `startOfWeek()` y `formatDayParts()` (fechas siempre como texto).
+- Página `Sports` (`/deportes?tab=partidos|canchas|mis-apartados|solicitudes`) con `ui/Tabs`:
+  - **Partidos** (`sports/GamesTab`): chips por deporte y dos secciones paginadas ("Próximos" y "Resultados", `usePageQuery`). `sports/GameCard` (icono, título, "A vs B", fecha y hora o el marcador grande, lugar y "Cancelado" tachado). Los responsables: "Nuevo partido" y Editar (`sports/GameFormModal`, también cambia el estado a Programado o Cancelado), Cargar resultado (`sports/GameResultModal`) y Eliminar (`ConfirmDialog`).
+  - **Canchas** (`sports/CourtsTab` + `sports/CourtSchedule`): selector de cancha y cuadrícula semanal (lunes a domingo, flechas de semana sin pasar de hoy + 30 días; en celular un día a la vez). Aprobados en bloque de color con el propósito y "Apartado por @usuario"; tus pendientes con borde punteado; horas pasadas o fuera de rango en gris; una hora libre abre `sports/ReservationFormModal` (cancha, fecha e inicio ya llenos; duración de 1 a 3 horas sin pasar del cierre ni chocar con lo ocupado; propósito). Pide solo la semana visible y cancela la petición anterior.
+  - **Mis apartados** (`sports/MyReservationsTab`): filtro por estado, `sports/ReservationItem` con `sports/ReservationStatusBadge` (y el motivo si se rechazó o canceló) y Cancelar si `can_cancel`.
+  - **Solicitudes** (`sports/RequestsTab`, solo responsables, con la insignia en la pestaña): pendientes filtrables por cancha y paginadas, Aprobar (si responde 409 muestra el mensaje y recarga) y Rechazar (`sports/ReasonDialog` pide el motivo); "Hay solicitudes nuevas · Mostrar" si el contador sube. Debajo, `sports/CourtsManager`: crear, renombrar y activar o desactivar canchas.
+- Notificaciones (`notificationText.js`): `court_request` → "{actor} solicitó apartar {cancha} el {fecha} de {inicio} a {fin}" → `/deportes?tab=solicitudes`; `court_approved` / `court_rejected` → "Tu apartado de {cancha} el {fecha} … fue aprobado / rechazado" → `/deportes?tab=mis-apartados`.
+- Clases compartidas de los formularios en `components/sports/styles.js`. `MainLayout` da más ancho a `/deportes`.
+
 ### Cuentas: aprobación, contraseñas temporales y recuperación (correos simulados)
 **Decisión: esta plataforma NO envía correos reales.** Todos los correos son **simulados**: `libs/mailer.js` (`sendMail({ to, subject, html, text, userId })`) los imprime en la consola del servidor y los guarda en `simulated_emails`, que solo ven los administradores (pestaña "Correos simulados" del panel). No hay nodemailer ni SMTP; si algún día se quieren correos reales, basta con agregar otro "driver" dentro de `mailer.js` sin tocar el resto. `sendMail` nunca lanza: si falla guardar el correo, solo se registra y la acción principal sigue. Las plantillas (texto y HTML sencillo) viven solo en `libs/emailTemplates.js`: recuperar contraseña, cuenta aprobada y contraseña temporal. Los enlaces usan `FRONTEND_URL` (`.env`).
 
@@ -569,7 +682,7 @@ Table recovers { id, user_id, token varchar(255) [unique], expires_at, used_at, 
 
 ### Notificaciones
 - `libs/socket.js`: `initSocket(server)` autentica el JWT del handshake (`auth.token`, usuario existente y activo; si no, `"No autorizado"`) y mete cada socket en la sala `user:<id>` (todas las pestañas reciben los eventos). Los services solo usan `emitToUser(userId, event, payload)`, que nunca lanza.
-- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene 17 tipos; todos se usan menos `message`.
+- Tipos y eventos en constantes: `NOTIFICATION_TYPES` y `NOTIFICATION_EVENTS` (`libs/notificationTypes.js` y `frontend/src/constants/notifications.js`). El enum tiene 20 tipos; todos se usan menos `message`.
 - `reference_id` según el tipo: `like`/`comment`/`comment_reply`/`mention` → id del post; los `marketplace_*` → id del producto; `friend_request` → id de la solicitud; `friend_accepted` → id de quien aceptó; `notice` → id de la noticia.
 - `formatNotification` incluye `preview` (texto corto; para `notice`, el título de la noticia; los demás → `null`), calculado con una subconsulta en la misma consulta (`previewAttribute`).
 - Avisos masivos: `notifyMany(userIds, { actorId, type, referenceId }, { transaction })` inserta todo con **un solo** `bulkCreate` y emite `notification:new` con `unread_count: null` (sin contar por usuario; el frontend suma 1). `removeManyByReference({ types, referenceId })` borra con un solo `DELETE ... RETURNING` y emite `notification:removed` `{ ids, unread_count: null, unread_removed }` (el frontend resta `unread_removed`).
@@ -691,8 +804,9 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - Respuestas a comentarios y menciones (parte B), en posts y Marketplace: `parent_id` en `comments` y `marketplace_comments` (requirió `npm run db:reset`), 4 tipos de notificación nuevos, `getReplies`, `extractMentions` y `commentRecipients` en `libs/engagement.js`; en el frontend, hilos y "Responder" en `CommentSection`, `ui/RichText`, autocompletado de menciones y los textos de las notificaciones.
 - Filtros del Feed (Todos · Amigos · Oficial): `?filter=` en `GET /posts` (sin cambios en la BD), pestañas en el Feed con el filtro en la URL, `useFeed` con `filter` y `AbortController`, estados vacíos por filtro y aviso al publicar algo que no entra en el filtro activo. Ver "Publicaciones".
 - Solo correos institucionales: `ALLOWED_EMAIL_DOMAINS`, `isAllowedEmail` en `libs/auth.js` (registro, "Crear usuario" del panel y seed), `GET /auth/config` y validación con texto de ayuda en Registro y "Crear usuario"; los tests usan `@uvaq.edu.mx`. Ver "Cuentas → Correos institucionales".
+- Deportes (paso 18), **Parte 1: backend**: dominio `sports` (modelos `court`, `sports_game` y `court_reservation`, `libs/sports.js`, service, controller y `sports.router.js` en `/sports`), 3 tipos de notificación nuevos (requirió `npm run db:reset`), canchas en el seed, `currentTime()` en `libs/calendar.js` y `test-sports.js`. **Parte 2: frontend**: página `/deportes` con Partidos, Canchas (cuadrícula semanal), Mis apartados y Solicitudes (con gestión de canchas), insignia del menú con `SportsContext` y los textos de las 3 notificaciones (ver "Deportes → Frontend").
 - Cuentas (parte C): aprobación de cuentas, usuarios creados por el Administrador con contraseña temporal, cambio obligatorio, recuperar contraseña y cerrar sesiones al cambiarla, todo con **correos simulados** (`libs/mailer.js`, tabla `simulated_emails`, pestaña "Correos simulados"); columnas nuevas en `users` (requirió `npm run db:reset`) y `test-auth.js`.
-- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` / `npm run test:auth` (con `test-helpers.js`, cuyo `createUser` registra y aprueba la cuenta en la BD; de `test:notifications` a `test:calendar` usan `socket.io-client`).
+- `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` / `npm run test:auth` / `npm run test:sports` (con `test-helpers.js`, cuyo `createUser` registra y aprueba la cuenta en la BD; de `test:notifications` a `test:calendar` usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
 Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mientras tanto se sigue con `sync()` y `npm run db:reset`.
@@ -700,6 +814,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 2. ~~Grupos / Equipos~~ ✅
 3. ~~Calendario~~ ✅
 4. ~~Marketplace~~ ✅ (con likes "Me interesa" y preguntas al vendedor)
+4b. ~~**Paso 18: Deportes**~~ ✅ (último módulo antes del despliegue). Parte 3 (opcional: apartado automático al crear un partido con cancha y apartados en el calendario personal) solo si se pide.
 5. **28 de noviembre:** migraciones y despliegue ← siguiente (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
 6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña ✅, hecho con correos simulados)
 
@@ -740,6 +855,8 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - Los permisos de un grupo no se actualizan en tiempo real (ej. si te nombran admin): se ven al volver a entrar al grupo.
 - La lista de miembros de un grupo no tiene paginación (pensada para grupos de pocas decenas).
 - El aviso de `group:removed` usa la misma esquina que los otros avisos flotantes.
+- Deportes: la cuadrícula de una cancha no se actualiza en tiempo real (un apartado que aprueban mientras la ves aparece al cambiar de semana o recargar). Si un responsable cancela un apartado ajeno, el solicitante no recibe aviso (no hay tipo de notificación; `TODO` en `sports.service`).
+- Un apartado aprobado no aparece en el calendario personal (Parte 3 opcional, `kind: 'reservation'`).
 
 ## Cómo trabajar conmigo
 - Estoy aprendiendo: explica brevemente qué hace cada archivo nuevo.

@@ -10,6 +10,8 @@ import { NotificationsProvider } from '../../context/NotificationsContext.jsx'
 import { ReportsProvider } from '../../context/ReportsContext.jsx'
 import { PendingUsersProvider } from '../../context/PendingUsersContext.jsx'
 import { GroupsProvider } from '../../context/GroupsContext.jsx'
+import { SportsProvider } from '../../context/SportsContext.jsx'
+import { SPORTS_PATH } from '../../constants/sports.js'
 import NotificationToast from '../notifications/NotificationToast.jsx'
 import ChatToast from '../chat/ChatToast.jsx'
 import Navbar from './Navbar.jsx'
@@ -23,6 +25,7 @@ import Sidebar from './Sidebar.jsx'
 // ReportsProvider: reportes pendientes (menú y panel; solo para el Administrador).
 // PendingUsersProvider: cuentas por aprobar (menú y pestaña Usuarios; solo para el Administrador).
 // GroupsProvider: grupos con mensajes sin leer (menú) y aviso cuando dejas de ser miembro de un grupo.
+// SportsProvider: solicitudes de canchas pendientes (menú y pestaña Solicitudes; solo Administrador y Administrativo).
 // Todos se cargan al entrar con sesión y se actualizan en tiempo real por Socket.IO.
 function MainLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -34,7 +37,9 @@ function MainLayout() {
   const isCalendar = Boolean(useMatch(CALENDAR_PATH))
   // El Marketplace (cuadrícula de productos y detalle con galería) también
   const isMarketplace = Boolean(useMatch(`${MARKETPLACE_PATH}/*`))
-  const isWide = isAdmin || isCalendar || isMarketplace
+  // Deportes (cuadrícula semanal de las canchas) también
+  const isSports = Boolean(useMatch(SPORTS_PATH))
+  const isWide = isAdmin || isCalendar || isMarketplace || isSports
   // La página de un grupo es un poco más ancha (pestañas y chat)
   const isGroup = Boolean(useMatch(`${GROUPS_PATH}/:id`))
 
@@ -45,6 +50,7 @@ function MainLayout() {
           <ReportsProvider>
             <PendingUsersProvider>
               <GroupsProvider>
+                <SportsProvider>
                 <div className="min-h-screen bg-gray-50">
                   <Navbar onMenuClick={() => setSidebarOpen(true)} />
                   <Sidebar open={sidebarOpen} onClose={closeSidebar} />
@@ -67,6 +73,7 @@ function MainLayout() {
                   <NotificationToast />
                   <ChatToast />
                 </div>
+                </SportsProvider>
               </GroupsProvider>
             </PendingUsersProvider>
           </ReportsProvider>
