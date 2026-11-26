@@ -16,6 +16,7 @@ const EVENT_KINDS = Object.freeze({
   SCHOOL: 'school', // evento escolar (global) que el usuario agregó
   GROUP: 'group', // evento de un grupo donde es miembro activo (aparece solo)
   TASK: 'task', // tarea personal
+  RESERVATION: 'reservation', // apartado de cancha APROBADO del usuario (Deportes; no se edita desde el calendario)
 });
 
 // --- Colores: TRES paletas que no comparten ningún color (así nunca se confunde una tarea con un evento) ---
@@ -48,6 +49,9 @@ const DEFAULT_TASK_COLOR = TASK_COLORS[0];
 // Color reservado para los eventos de grupo
 const GROUP_EVENT_COLOR = '#0D9488'; // verde azulado
 
+// Color reservado para los apartados de canchas (Deportes)
+const RESERVATION_COLOR = '#1E3A8A'; // azul marino
+
 // Color por defecto de una categoría nueva y de un evento escolar sin categoría
 const DEFAULT_CATEGORY_COLOR = CATEGORY_COLORS[0];
 
@@ -68,6 +72,7 @@ const COLOR_NAMES = Object.freeze({
   '#F43F5E': 'Coral',
   '#C026D3': 'Fucsia',
   '#0D9488': 'Verde azulado',
+  '#1E3A8A': 'Azul marino',
 });
 
 // Categorías iniciales (las crea el seed, de forma idempotente), con colores de CATEGORY_COLORS
@@ -149,6 +154,7 @@ module.exports = {
   TASK_COLORS,
   DEFAULT_TASK_COLOR,
   GROUP_EVENT_COLOR,
+  RESERVATION_COLOR,
   DEFAULT_CATEGORY_COLOR,
   COLOR_NAMES,
   DEFAULT_CATEGORIES,

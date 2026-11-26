@@ -81,7 +81,11 @@ function CourtSchedule({ court }) {
           {pending && ' · Pendiente'}
         </span>
         <span className={compact ? 'line-clamp-1' : 'line-clamp-2'}>{block.purpose}</span>
-        {!pending && <span className="mt-auto truncate opacity-90">Apartado por @{block.user.username}</span>}
+        {!pending && (
+          <span className="mt-auto truncate opacity-90">
+            {block.game ? 'Partido programado' : `Apartado por @${block.user.username}`}
+          </span>
+        )}
       </div>
     )
   }

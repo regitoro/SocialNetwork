@@ -18,10 +18,14 @@ const {
   SPORTS_EVENTS,
   overlaps,
   slotProblem,
+  gamePurpose,
+  gameReservationEnd,
 } = require('../libs/sports');
 const notificationsService = require('./notifications.service');
 
 // Deportes: partidos, canchas y apartados de canchas.
+// Un partido con cancha y hora futura aparta la cancha solo (syncGameReservation): el apartado se mueve, se cancela y
+// se borra con el partido, y no se cancela desde "Mis apartados".
 // Permisos SOLO en canManageSports / assertCanManageSports (partidos, canchas y revisar solicitudes) y
 // canCancelReservation / assertCanCancelReservation (cancelar un apartado).
 // Fechas y horas: SIEMPRE texto 'YYYY-MM-DD' y 'HH:MM' (ver libs/calendar.js y libs/sports.js). Los choques de
@@ -54,6 +58,7 @@ const nowStamp = () => `${today()} ${currentTime()}`;
 // - El solicitante: antes de que empiece.
 // - Un responsable (Administrador o Administrativo): antes de que termine (con motivo; lo pide el controller).
 function canCancelReservation(user, reservation) {
+  if (reservation.sports_game_id) return false; // se cambia desde el partido
   const open = [RESERVATION_STATUS.PENDING, RESERVATION_STATUS.APPROVED].includes(reservation.status);
   if (!open) return false;
   const now = nowStamp();
@@ -63,6 +68,9 @@ function canCancelReservation(user, reservation) {
 
 function assertCanCancelReservation(user, reservation) {
   if (canCancelReservation(user, reservation)) return;
+  if (reservation.sports_game_id) {
+    throw new HttpError(400, 'Este apartado es de un partido: cambia o cancela el partido');
+  }
   const isOwnerOrManager = reservation.user_id === user.id || canManageSports(user);
   if (!isOwnerOrManager) throw new HttpError(403, 'No puedes cancelar este apartado');
   throw new HttpError(400, 'Este apartado ya no se puede cancelar');
@@ -156,12 +164,14 @@ function formatReservation(r, viewer) {
     user: r.requester ? { id: r.requester.id, username: r.requester.username } : null,
     reviewed_by: r.reviewer ? { id: r.reviewer.id, username: r.reviewer.username } : null,
     reviewed_at: r.reviewed_at,
+    game: r.game ? { id: r.game.id, title: r.game.title } : null, // apartado automático de un partido
     can_cancel: canCancelReservation(viewer, r),
     created_at: r.createdAt,
   };
 }
 
-const reservationIncludes = () => [courtInclude(), userInclude('requester'), userInclude('reviewer')];
+const gameRefInclude = () => ({ model: SportsGame, as: 'game', attributes: ['id', 'title'] });
+const reservationIncludes = () => [courtInclude(), userInclude('requester'), userInclude('reviewer'), gameRefInclude()];
 
 // =====================================================================================
 // Partidos
@@ -234,24 +244,87 @@ function normalizeGame(data) {
 async function createGame(user, data) {
   assertCanManageSports(user, SPORTS_ACTIONS.GAMES);
   await assertCourtExists(data.court_id);
-  const game = await SportsGame.create({
-    ...normalizeGame({ status: GAME_STATUS.SCHEDULED, home_score: null, away_score: null, ...data }),
-    created_by: user.id,
+  const id = await sequelize.transaction(async (transaction) => {
+    const game = await SportsGame.create(
+      {
+        ...normalizeGame({ status: GAME_STATUS.SCHEDULED, home_score: null, away_score: null, ...data }),
+        created_by: user.id,
+      },
+      { transaction }
+    );
+    await syncGameReservation(user, game, transaction);
+    return game.id;
   });
-  return getGame(user, game.id);
+  await emitPendingCount(); // por si se rechazaron solicitudes que chocaban
+  return getGame(user, id);
 }
 
-// changes: solo lo que cambió (incluye cargar el marcador y cambiar status)
+// changes: solo lo que cambió (incluye cargar el marcador y cambiar status). El apartado de la cancha se mueve con él.
 async function updateGame(user, id, changes) {
   assertCanManageSports(user, SPORTS_ACTIONS.GAMES);
   const game = await findGame(id);
   if (changes.court_id !== undefined) await assertCourtExists(changes.court_id);
   const fields = ['sport', 'title', 'home_team', 'away_team', 'game_date', 'game_time', 'location', 'court_id', 'status', 'home_score', 'away_score', 'description'];
   const merged = Object.fromEntries(fields.map((f) => [f, changes[f] !== undefined ? changes[f] : game[f]]));
-  await game.update(normalizeGame(merged));
+  await sequelize.transaction(async (transaction) => {
+    await game.update(normalizeGame(merged), { transaction });
+    await syncGameReservation(user, game, transaction);
+  });
+  await emitPendingCount();
   return getGame(user, id);
 }
 
+// Deja el apartado automático de un partido como debe estar:
+// - Terminado: no se toca (el apartado, si había, queda como historial).
+// - Programado, con cancha y con hora en el futuro: un apartado APROBADO de esa cancha, ese día, de la hora del
+//   partido a GAME_RESERVATION_HOURS después (sin pasar del cierre). La hora debe ser exacta y dentro de COURT_HOURS
+//   (400); la cancha, activa (400); si choca con otro aprobado → 409 (y no se guarda nada: se deshace la transacción).
+//   No aplica el límite de 30 días de las solicitudes. Rechaza solas las pendientes que chocan.
+// - En cualquier otro caso (cancelado, sin cancha, sin hora o ya pasó): se cancela el apartado que tenía, si todavía
+//   no termina.
+async function syncGameReservation(user, game, transaction) {
+  if (game.status === GAME_STATUS.FINISHED) return;
+  const start = formatTime(game.game_time);
+  const date = game.game_date;
+  const wanted = game.status === GAME_STATUS.SCHEDULED && game.court_id && start && `${date} ${start}` > nowStamp();
+
+  if (!wanted) {
+    const existing = await CourtReservation.findOne({ where: { sports_game_id: game.id }, transaction, lock: transaction.LOCK.UPDATE });
+    if (existing && existing.status === RESERVATION_STATUS.APPROVED && nowStamp() < endsAt(existing)) {
+      await existing.update({ status: RESERVATION_STATUS.CANCELLED }, { transaction });
+    }
+    return;
+  }
+
+  const end = gameReservationEnd(start);
+  if (!end) {
+    throw new HttpError(400, 'Para apartar la cancha, el partido debe empezar en una hora exacta entre las 07:00 y las 20:00');
+  }
+  // Primero la cancha y luego el apartado: el mismo orden que al aprobar (para no bloquearse entre sí)
+  const court = await lockCourt(user, game.court_id, transaction);
+  assertCourtAvailable(court);
+  const existing = await CourtReservation.findOne({ where: { sports_game_id: game.id }, transaction, lock: transaction.LOCK.UPDATE });
+  const conflicts = await findApprovedConflicts({ courtId: game.court_id, date, start, end, exceptId: existing?.id }, transaction);
+  if (conflicts.length > 0) throw new HttpError(409, 'La cancha ya está apartada en ese horario');
+
+  const values = {
+    court_id: game.court_id,
+    reservation_date: date,
+    start_time: `${start}:00`,
+    end_time: `${end}:00`,
+    purpose: gamePurpose(game.title),
+    status: RESERVATION_STATUS.APPROVED,
+    rejection_reason: null,
+    reviewed_by: user.id,
+    reviewed_at: new Date(),
+  };
+  if (existing) await existing.update(values, { transaction });
+  else await CourtReservation.create({ ...values, user_id: game.created_by, sports_game_id: game.id }, { transaction });
+
+  await rejectClashingPending({ courtId: game.court_id, date, start, end, exceptId: existing?.id, reviewer: user }, transaction);
+}
+
+// Borra el partido; su apartado automático se borra en cascada (la cancha queda libre)
 async function deleteGame(user, id) {
   assertCanManageSports(user, SPORTS_ACTIONS.GAMES);
   const game = await findGame(id);
@@ -324,7 +397,7 @@ async function getCourtSchedule(user, courtId, { from, to }) {
         { status: RESERVATION_STATUS.PENDING, user_id: user.id },
       ],
     },
-    include: [userInclude('requester')],
+    include: [userInclude('requester'), gameRefInclude()],
     order: [['reservation_date', 'ASC'], ['start_time', 'ASC']],
   });
   const item = (r) => ({
@@ -335,6 +408,7 @@ async function getCourtSchedule(user, courtId, { from, to }) {
     purpose: r.purpose,
     status: r.status,
     user: { id: r.requester.id, username: r.requester.username },
+    game: r.game ? { id: r.game.id, title: r.game.title } : null,
     is_mine: r.user_id === user.id,
   });
   return {
@@ -440,7 +514,8 @@ async function createReservation(user, { court_id, date, start, end, purpose }) 
 // Mis solicitudes (todas o de un estado), de la más próxima en el futuro a la más vieja
 async function listMyReservations(user, { status } = {}) {
   const rows = await CourtReservation.findAll({
-    where: { user_id: user.id, ...(status && { status }) },
+    // Los apartados automáticos de los partidos no son solicitudes de nadie: no salen aquí
+    where: { user_id: user.id, sports_game_id: null, ...(status && { status }) },
     include: reservationIncludes(),
     order: [['reservation_date', 'DESC'], ['start_time', 'DESC'], ['id', 'DESC']],
   });
@@ -471,6 +546,36 @@ function assertPending(reservation) {
   if (reservation.status !== RESERVATION_STATUS.PENDING) throw new HttpError(409, 'Esta solicitud ya fue revisada');
 }
 
+// Rechaza SOLAS las solicitudes pendientes de esa cancha y ese día que chocan con start-end (motivo "Horario ocupado"),
+// les quita el court_request a los responsables y les avisa court_rejected (después del commit). La usan aprobar y el
+// apartado automático de los partidos. → las rechazadas
+async function rejectClashingPending({ courtId, date, start, end, exceptId, reviewer }, transaction) {
+  const pendingSameDay = await CourtReservation.findAll({
+    where: {
+      court_id: courtId,
+      reservation_date: date,
+      status: RESERVATION_STATUS.PENDING,
+      ...(exceptId && { id: { [Op.ne]: exceptId } }),
+    },
+    transaction,
+  });
+  const clashing = pendingSameDay.filter((r) => overlaps(start, end, formatTime(r.start_time), formatTime(r.end_time)));
+  if (clashing.length === 0) return [];
+
+  await CourtReservation.update(
+    { status: RESERVATION_STATUS.REJECTED, rejection_reason: AUTO_REJECT_REASON, reviewed_by: reviewer.id, reviewed_at: new Date() },
+    { where: { id: clashing.map((r) => r.id) }, transaction }
+  );
+  await removeRequestNotifications(clashing.map((r) => r.id), transaction);
+  for (const rejected of clashing) {
+    await notificationsService.notify(
+      { userId: rejected.user_id, actorId: reviewer.id, type: NOTIFICATION_TYPES.COURT_REJECTED, referenceId: rejected.id },
+      { transaction }
+    );
+  }
+  return clashing;
+}
+
 // Aprobar (responsables), en una transacción con la fila de la cancha bloqueada:
 // 1. Vuelve a revisar que no choque con otro aprobado (409).
 // 2. La marca como aprobada (reviewed_by, reviewed_at).
@@ -495,32 +600,14 @@ async function approveReservation(user, id) {
       throw new HttpError(409, 'Ese horario ya está apartado');
     }
 
-    const reviewed = { reviewed_by: user.id, reviewed_at: new Date() };
-    await reservation.update({ status: RESERVATION_STATUS.APPROVED, ...reviewed }, { transaction });
+    await reservation.update({ status: RESERVATION_STATUS.APPROVED, reviewed_by: user.id, reviewed_at: new Date() }, { transaction });
 
-    const pendingSameDay = await CourtReservation.findAll({
-      where: { court_id: courtId, reservation_date: date, status: RESERVATION_STATUS.PENDING, id: { [Op.ne]: id } },
-      transaction,
-    });
-    const clashing = pendingSameDay.filter((r) => overlaps(start, end, formatTime(r.start_time), formatTime(r.end_time)));
-    if (clashing.length > 0) {
-      await CourtReservation.update(
-        { status: RESERVATION_STATUS.REJECTED, rejection_reason: AUTO_REJECT_REASON, ...reviewed },
-        { where: { id: clashing.map((r) => r.id) }, transaction }
-      );
-    }
-
-    await removeRequestNotifications([id, ...clashing.map((r) => r.id)], transaction);
+    await removeRequestNotifications([id], transaction);
     await notificationsService.notify(
       { userId: reservation.user_id, actorId: user.id, type: NOTIFICATION_TYPES.COURT_APPROVED, referenceId: id },
       { transaction }
     );
-    for (const rejected of clashing) {
-      await notificationsService.notify(
-        { userId: rejected.user_id, actorId: user.id, type: NOTIFICATION_TYPES.COURT_REJECTED, referenceId: rejected.id },
-        { transaction }
-      );
-    }
+    await rejectClashingPending({ courtId, date, start, end, exceptId: id, reviewer: user }, transaction);
   });
 
   await emitPendingCount();

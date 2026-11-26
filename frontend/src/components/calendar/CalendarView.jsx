@@ -24,7 +24,8 @@ function toCalendarEvent(item) {
     id: calendarEventId(item),
     title: item.title,
     start: allDay ? item.date : `${item.date}T${item.time}`,
-    end: item.end_date ? addDays(item.end_date, 1) : undefined,
+    // Con hora de fin (los apartados de canchas) el bloque dura lo que dura el apartado
+    end: item.end_date ? addDays(item.end_date, 1) : !allDay && item.end_time ? `${item.date}T${item.end_time}` : undefined,
     allDay,
     ...eventStyle(item),
     extendedProps: { item },

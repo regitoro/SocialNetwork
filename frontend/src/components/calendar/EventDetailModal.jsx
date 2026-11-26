@@ -1,10 +1,11 @@
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarCheck, CalendarMinus, CalendarPlus, Clock, Loader2, MapPin, Pencil, Trash2, UsersRound, X } from 'lucide-react'
+import { CalendarCheck, CalendarMinus, CalendarPlus, ClipboardList, Clock, Loader2, MapPin, Pencil, Trash2, UsersRound, X } from 'lucide-react'
 import * as calendarApi from '../../api/calendar.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { EVENT_KINDS } from '../../constants/calendar.js'
 import { groupPath } from '../../constants/groups.js'
+import { SPORTS_TABS, sportsPath } from '../../constants/sports.js'
 import { formatItemWhen } from '../../utils/calendarDates.js'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import Modal from '../ui/Modal.jsx'
@@ -15,6 +16,7 @@ const KIND_LABELS = {
   [EVENT_KINDS.SCHOOL]: 'Evento escolar',
   [EVENT_KINDS.GROUP]: 'Evento del grupo',
   [EVENT_KINDS.TASK]: 'Tarea personal',
+  [EVENT_KINDS.RESERVATION]: 'Apartado de cancha',
 }
 
 // Detalle de un elemento del calendario (evento escolar, de grupo o tarea) con sus acciones según el tipo y los
@@ -22,6 +24,7 @@ const KIND_LABELS = {
 // - escolar: "Agregar a mi calendario" / "Quitar de mi calendario"
 // - escolar o de grupo con can_edit: Editar (EventFormModal) y Eliminar (ConfirmDialog)
 // - tarea: casilla "Completada", Editar (TaskFormModal) y Eliminar
+// - apartado de cancha: solo se ve (propósito, cancha y horas) con un enlace a "Mis apartados" de Deportes
 // <EventDetailModal item={item} onClose={..} onChanged={() => recargar()} />  (item null = cerrado)
 // onChanged(): algo cambió (para que el calendario o la lista se vuelvan a cargar).
 // onUpdated({ kind, id, ...cambios }) (opcional): para las acciones rápidas (agregar, quitar, completar); si se pasa,
@@ -34,16 +37,18 @@ function EventDetailModal({ item, ...props }) {
 
 function EventDetail({ item, onClose, onChanged, onUpdated }) {
   const isTask = item.kind === EVENT_KINDS.TASK
-  // Los eventos se piden completos (descripción, creador y si ya lo agregaste); la tarea ya viene completa
-  const [detail, setDetail] = useState(isTask ? item : null)
-  const [status, setStatus] = useState(isTask ? 'ready' : 'loading') // loading | ready | notfound | error
+  const isReservation = item.kind === EVENT_KINDS.RESERVATION
+  // Los eventos se piden completos (descripción, creador y si ya lo agregaste); la tarea y el apartado ya vienen completos
+  const isComplete = isTask || isReservation
+  const [detail, setDetail] = useState(isComplete ? item : null)
+  const [status, setStatus] = useState(isComplete ? 'ready' : 'loading') // loading | ready | notfound | error
   const [mode, setMode] = useState('view') // view | edit | delete
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const titleId = useId()
 
   useEffect(() => {
-    if (isTask) return
+    if (isComplete) return
     let cancelled = false
     calendarApi.getEvent(item.id).then(
       (event) => {
@@ -60,7 +65,7 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
     return () => {
       cancelled = true
     }
-  }, [isTask, item.id])
+  }, [isComplete, item.id])
 
   // Acción rápida (agregar, quitar, completar): actualiza el detalle y avisa
   const run = async (action, next) => {
@@ -217,6 +222,16 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
                 {shown.added ? <CalendarMinus className="size-4" aria-hidden="true" /> : <CalendarPlus className="size-4" aria-hidden="true" />}
                 {shown.added ? 'Quitar de mi calendario' : 'Agregar a mi calendario'}
               </button>
+            )}
+            {isReservation && (
+              <Link
+                to={sportsPath(SPORTS_TABS.MINE)}
+                onClick={onClose}
+                className="flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                <ClipboardList className="size-4" aria-hidden="true" />
+                Ver en Mis apartados
+              </Link>
             )}
             {item.kind === EVENT_KINDS.GROUP && (
               <span className="flex items-center gap-1.5 text-xs text-gray-500">

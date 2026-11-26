@@ -1,6 +1,6 @@
 import { CalendarDays, Loader2 } from 'lucide-react'
 import { EVENT_KINDS } from '../../constants/calendar.js'
-import { formatDateLabel, today } from '../../utils/calendarDates.js'
+import { formatDateLabel, formatItemTime, today } from '../../utils/calendarDates.js'
 
 // Lista compacta de próximos elementos del calendario (GET /calendar/upcoming), agrupados por día.
 // La usan el panel "Próximos 7 días" de /calendario y el bloque "Próximos eventos" del Feed.
@@ -56,7 +56,7 @@ function UpcomingList({ items, loading, error, onItemClick, emptyText = 'No tien
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-gray-900">{item.title}</span>
                     <span className="block truncate text-xs text-gray-500">
-                      {item.time ?? 'Todo el día'}
+                      {formatItemTime(item)}
                       {item.group && ` · ${item.group.name}`}
                     </span>
                   </span>

@@ -303,20 +303,20 @@ Ref: user_calendar.event_id > school_events.id [delete: cascade]
 - Categorías: las administran `Administrativo` y `Administrador` (`CATEGORY_MANAGER_ROLES`); color de `CATEGORY_COLORS` (se compara y se guarda en mayúsculas; otro → 400); nombre repetido → 409. Borrar una categoría deja sus eventos sin categoría.
 
 **Colores (tres paletas que no comparten ningún color)**
-- En `libs/calendar.js`: `CATEGORY_COLORS` (10, para las categorías escolares; `DEFAULT_CATEGORY_COLOR` es el primero y también el de un evento escolar sin categoría), `TASK_COLORS` (4, para las tareas; `DEFAULT_TASK_COLOR` es el primero) y `GROUP_EVENT_COLOR` (reservado para los eventos de grupo), más `COLOR_NAMES` (nombre en español de cada color, para la interfaz). `test-calendar.js` comprueba que no se repiten entre sí.
+- En `libs/calendar.js`: `CATEGORY_COLORS` (10, para las categorías escolares; `DEFAULT_CATEGORY_COLOR` es el primero y también el de un evento escolar sin categoría), `TASK_COLORS` (4, para las tareas; `DEFAULT_TASK_COLOR` es el primero), `GROUP_EVENT_COLOR` (reservado para los eventos de grupo) y `RESERVATION_COLOR` (reservado para los apartados de canchas, azul marino), más `COLOR_NAMES` (nombre en español de cada color, para la interfaz). `test-calendar.js` comprueba que no se repiten entre sí.
 - `calendar_categories.color` solo acepta `CATEGORY_COLORS` y `user_calendar.color` (solo tareas) solo `TASK_COLORS` → si no, 400 (`readPaletteColor` en el controller). Una tarea sin color usa `DEFAULT_TASK_COLOR`; en los eventos agregados la columna se ignora (`null`).
 - El frontend **no** tiene las paletas escritas: las pide a `GET /calendar/colors` con el hook `useCalendarColors` (una sola petición compartida, como `useLevels`). Los selectores (`calendar/ColorPicker`, círculos sin selector libre) muestran solo la paleta que corresponde.
 - Estilo en `CalendarView`: los **eventos** (escolares y de grupo) son bloques de color sólido; las **tareas**, borde del color, fondo claro (el color al 12 %) y una casilla ☐ / ☑ (completada). La leyenda de "Mi calendario" lo explica.
 - Las reglas viven en `canManageEvent`, `assertCanManageEvent` y `assertCanViewEvent` (`calendar.service.js`). En las listas, `can_edit` se calcula con las membresías del usuario cargadas en una consulta y `getGroupPermissions` (sin consultas por evento).
-- Constantes en `libs/calendar.js`: `EVENT_KINDS` (`school`, `group`, `task`), las paletas de colores (ver arriba), `DEFAULT_CATEGORIES` (las siembra el seed con el administrador del seed como `created_by` y colores de `CATEGORY_COLORS`: Académico, Exámenes, Cultural, Deportivo, Administrativo y Otro; si ya existen con un color fuera de la paleta, se lo corrige), `SCHOOL_EVENT_CREATOR_ROLES`, `CATEGORY_MANAGER_ROLES`, límites (título 3 a 200, lugar 200, descripción 5000, nombre de categoría 100) y `MAX_RANGE_DAYS` (93).
+- Constantes en `libs/calendar.js`: `EVENT_KINDS` (`school`, `group`, `task`, `reservation`), las paletas de colores (ver arriba), `DEFAULT_CATEGORIES` (las siembra el seed con el administrador del seed como `created_by` y colores de `CATEGORY_COLORS`: Académico, Exámenes, Cultural, Deportivo, Administrativo y Otro; si ya existen con un color fuera de la paleta, se lo corrige), `SCHOOL_EVENT_CREATOR_ROLES`, `CATEGORY_MANAGER_ROLES`, límites (título 3 a 200, lugar 200, descripción 5000, nombre de categoría 100) y `MAX_RANGE_DAYS` (93).
 - Endpoints (`/calendar`, todos con `authenticate`):
-  - `GET /?from=&to=` (rango obligatorio, máximo 93 días): calendario personal = eventos escolares agregados + eventos de mis grupos activos + mis tareas. Cada elemento: `{ id, kind, title, date, end_date, time, location, color, is_completed, group, category, can_edit }` (`color`: el de la categoría, `GROUP_EVENT_COLOR` o el de la tarea) (los ids se repiten entre tipos: la llave es `kind` + `id`). Un evento de varios días aparece si cualquier parte cae en el rango. Tres consultas en total.
+  - `GET /?from=&to=` (rango obligatorio, máximo 93 días): calendario personal = eventos escolares agregados + eventos de mis grupos activos + mis tareas + mis apartados de canchas **aprobados** (`kind: 'reservation'`, no los automáticos de los partidos). Cada elemento: `{ id, kind, title, date, end_date, time, location, color, is_completed, group, category, can_edit }` (`color`: el de la categoría, `GROUP_EVENT_COLOR`, el de la tarea o `RESERVATION_COLOR`) (los ids se repiten entre tipos: la llave es `kind` + `id`). Los apartados traen además `end_time` y `description` (el propósito), `title` = `location` = la cancha y `can_edit: false`. Un evento de varios días aparece si cualquier parte cae en el rango. Cuatro consultas en total.
   - `GET /upcoming?days=7` (máximo 31): desde hoy, sin tareas completadas, ordenado.
   - `GET /events?from=&to=&category_id=&group_id=`: sin `group_id`, todos los eventos escolares con `added` (fuente del calendario institucional); con `group_id`, los del grupo (404 si no puede verlos). Sin `from` ni `to`: desde hoy y los siguientes 93 días.
   - `GET|PATCH|DELETE /events/:id` (detalle con `description` y `creator`; `PATCH` con `group_id` → 400), `POST /events`, `POST|DELETE /events/:id/add`.
   - `POST /tasks` (`title`, `event_date`, `color?`), `PATCH /tasks/:id` (`title`, `event_date`, `color`, `is_completed`), `DELETE /tasks/:id`.
   - `GET|POST /categories`, `PATCH|DELETE /categories/:id`.
-  - `GET /colors` → `{ category_colors, default_category_color, task_colors, default_task_color, group_event_color, names }`.
+  - `GET /colors` → `{ category_colors, default_category_color, task_colors, default_task_color, group_event_color, reservation_color, names }`.
 
 **Calendario institucional** (pestaña de `/calendario?tab=institucional`, reemplaza a la antigua lista "Eventos escolares")
 - `calendar/InstitutionalCalendar`: el mismo `CalendarView` que "Mi calendario" con **todos** los eventos escolares (`GET /calendar/events?from=&to=` según el rango visible, con filtro por categoría), visible para todos.
@@ -518,6 +518,7 @@ Table court_reservations {
   reviewed_by int [null]
   reviewed_at timestamp [null]
   rejection_reason varchar(300) [null]   // también el motivo cuando un responsable cancela uno ajeno
+  sports_game_id int [null, unique]      // apartado automático de un partido (Parte 3); null = solicitud normal
   created_at timestamp
   updated_at timestamp
   indexes { (court_id, reservation_date, status)  user_id }
@@ -528,6 +529,7 @@ Ref: sports_games.created_by > users.id [delete: restrict]
 Ref: court_reservations.court_id > courts.id [delete: cascade]
 Ref: court_reservations.user_id > users.id [delete: cascade]
 Ref: court_reservations.reviewed_by > users.id [delete: set null]
+Ref: court_reservations.sports_game_id > sports_games.id [delete: cascade]
 ```
 - `notification_type` agrega `court_request` (a los responsables, con `notifyMany`), `court_approved` y `court_rejected` (al solicitante). `reference_id` = id del apartado; `preview` = `{ court, date, start_time, end_time }` (objeto, como `event`; `COURT_NOTIFICATION_TYPES`).
 
@@ -572,6 +574,16 @@ Ref: court_reservations.reviewed_by > users.id [delete: set null]
   - **Solicitudes** (`sports/RequestsTab`, solo responsables, con la insignia en la pestaña): pendientes filtrables por cancha y paginadas, Aprobar (si responde 409 muestra el mensaje y recarga) y Rechazar (`sports/ReasonDialog` pide el motivo); "Hay solicitudes nuevas · Mostrar" si el contador sube. Debajo, `sports/CourtsManager`: crear, renombrar y activar o desactivar canchas.
 - Notificaciones (`notificationText.js`): `court_request` → "{actor} solicitó apartar {cancha} el {fecha} de {inicio} a {fin}" → `/deportes?tab=solicitudes`; `court_approved` / `court_rejected` → "Tu apartado de {cancha} el {fecha} … fue aprobado / rechazado" → `/deportes?tab=mis-apartados`.
 - Clases compartidas de los formularios en `components/sports/styles.js`. `MainLayout` da más ancho a `/deportes`.
+
+**Parte 3: apartado automático de los partidos y apartados en el calendario** (requirió `npm run db:reset` por `sports_game_id`)
+- `syncGameReservation(user, game, transaction)` (`sports.service`), dentro de la transacción de `createGame` y `updateGame`:
+  - **Terminado:** no se toca (el apartado, si había, queda como historial).
+  - **Programado, con cancha y con hora en el futuro:** un apartado **aprobado** (`sports_game_id` = el partido, `user_id` = quien creó el partido, `purpose` = "Partido: {título}" con `gamePurpose`) de esa cancha y ese día, de la hora del partido a `GAME_RESERVATION_HOURS` (2) después, sin pasar del cierre (`gameReservationEnd`). Hora no exacta o fuera de 07:00 a 20:00 → 400; cancha inactiva → 400; choca con otro aprobado → 409 "La cancha ya está apartada en ese horario" y no se guarda nada (ni el partido). **No** aplica el límite de 30 días. Rechaza solas las pendientes que chocan (`rejectClashingPending`, la misma que usa aprobar: "Horario ocupado" + `court_rejected`).
+  - **Cualquier otro caso** (cancelado, sin cancha, sin hora o ya pasó): cancela el apartado que tenía si todavía no termina. Cambiar la fecha, la hora o la cancha **mueve** el apartado; reprogramar un cancelado lo vuelve a apartar.
+  - Borrar el partido borra su apartado (cascade): la cancha queda libre.
+- Un apartado de partido no se cancela desde `/reservations/:id/cancel` (400 "Este apartado es de un partido: cambia o cancela el partido"; `can_cancel: false`), no sale en "Mis apartados" de nadie ni en el calendario personal, y nunca está pendiente. `formatReservation` y `schedule` traen `game: { id, title } | null`; en `CourtSchedule` se ve como "Partido programado". `GameFormModal` avisa que la cancha se apartará 2 horas.
+- **Calendario personal:** los apartados **aprobados** del usuario salen con `kind: 'reservation'` (ver "Calendario → Endpoints"), color `RESERVATION_COLOR`, filtro "Apartados" y leyenda en "Mi calendario" y en "Próximos 7 días"; `CalendarView` los pinta como bloque sólido de la hora de inicio a la de fin (`end_time`); `EventDetailModal` los muestra sin pedir nada (propósito, cancha y horas) con "Ver en Mis apartados". `formatItemTime` (`utils/calendarDates.js`) escribe "08:00–09:00".
+- Los filtros de "Mi calendario" ahora guardan los tipos **ocultos** (`calendarHiddenKinds` en `localStorage`), para que un tipo nuevo aparezca solo aunque ya hubiera filtros guardados.
 
 ### Cuentas: aprobación, contraseñas temporales y recuperación (correos simulados)
 **Decisión: esta plataforma NO envía correos reales.** Todos los correos son **simulados**: `libs/mailer.js` (`sendMail({ to, subject, html, text, userId })`) los imprime en la consola del servidor y los guarda en `simulated_emails`, que solo ven los administradores (pestaña "Correos simulados" del panel). No hay nodemailer ni SMTP; si algún día se quieren correos reales, basta con agregar otro "driver" dentro de `mailer.js` sin tocar el resto. `sendMail` nunca lanza: si falla guardar el correo, solo se registra y la acción principal sigue. Las plantillas (texto y HTML sencillo) viven solo en `libs/emailTemplates.js`: recuperar contraseña, cuenta aprobada y contraseña temporal. Los enlaces usan `FRONTEND_URL` (`.env`).
@@ -804,7 +816,7 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - Respuestas a comentarios y menciones (parte B), en posts y Marketplace: `parent_id` en `comments` y `marketplace_comments` (requirió `npm run db:reset`), 4 tipos de notificación nuevos, `getReplies`, `extractMentions` y `commentRecipients` en `libs/engagement.js`; en el frontend, hilos y "Responder" en `CommentSection`, `ui/RichText`, autocompletado de menciones y los textos de las notificaciones.
 - Filtros del Feed (Todos · Amigos · Oficial): `?filter=` en `GET /posts` (sin cambios en la BD), pestañas en el Feed con el filtro en la URL, `useFeed` con `filter` y `AbortController`, estados vacíos por filtro y aviso al publicar algo que no entra en el filtro activo. Ver "Publicaciones".
 - Solo correos institucionales: `ALLOWED_EMAIL_DOMAINS`, `isAllowedEmail` en `libs/auth.js` (registro, "Crear usuario" del panel y seed), `GET /auth/config` y validación con texto de ayuda en Registro y "Crear usuario"; los tests usan `@uvaq.edu.mx`. Ver "Cuentas → Correos institucionales".
-- Deportes (paso 18), **Parte 1: backend**: dominio `sports` (modelos `court`, `sports_game` y `court_reservation`, `libs/sports.js`, service, controller y `sports.router.js` en `/sports`), 3 tipos de notificación nuevos (requirió `npm run db:reset`), canchas en el seed, `currentTime()` en `libs/calendar.js` y `test-sports.js`. **Parte 2: frontend**: página `/deportes` con Partidos, Canchas (cuadrícula semanal), Mis apartados y Solicitudes (con gestión de canchas), insignia del menú con `SportsContext` y los textos de las 3 notificaciones (ver "Deportes → Frontend").
+- Deportes (paso 18), **Parte 1: backend**: dominio `sports` (modelos `court`, `sports_game` y `court_reservation`, `libs/sports.js`, service, controller y `sports.router.js` en `/sports`), 3 tipos de notificación nuevos (requirió `npm run db:reset`), canchas en el seed, `currentTime()` en `libs/calendar.js` y `test-sports.js`. **Parte 2: frontend**: página `/deportes` con Partidos, Canchas (cuadrícula semanal), Mis apartados y Solicitudes (con gestión de canchas), insignia del menú con `SportsContext` y los textos de las 3 notificaciones (ver "Deportes → Frontend"). **Parte 3**: `court_reservations.sports_game_id` (requirió `npm run db:reset`), apartado automático de los partidos con cancha y hora, y los apartados aprobados en el calendario personal (`kind: 'reservation'`, `RESERVATION_COLOR`).
 - Cuentas (parte C): aprobación de cuentas, usuarios creados por el Administrador con contraseña temporal, cambio obligatorio, recuperar contraseña y cerrar sesiones al cambiarla, todo con **correos simulados** (`libs/mailer.js`, tabla `simulated_emails`, pestaña "Correos simulados"); columnas nuevas en `users` (requirió `npm run db:reset`) y `test-auth.js`.
 - `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` / `npm run test:auth` / `npm run test:sports` (con `test-helpers.js`, cuyo `createUser` registra y aprueba la cuenta en la BD; de `test:notifications` a `test:calendar` usan `socket.io-client`).
 
@@ -814,7 +826,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 2. ~~Grupos / Equipos~~ ✅
 3. ~~Calendario~~ ✅
 4. ~~Marketplace~~ ✅ (con likes "Me interesa" y preguntas al vendedor)
-4b. ~~**Paso 18: Deportes**~~ ✅ (último módulo antes del despliegue). Parte 3 (opcional: apartado automático al crear un partido con cancha y apartados en el calendario personal) solo si se pide.
+4b. ~~**Paso 18: Deportes**~~ ✅ (último módulo antes del despliegue), con la Parte 3 (apartado automático de los partidos y apartados en el calendario personal).
 5. **28 de noviembre:** migraciones y despliegue ← siguiente (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
 6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña ✅, hecho con correos simulados)
 
@@ -856,7 +868,8 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - La lista de miembros de un grupo no tiene paginación (pensada para grupos de pocas decenas).
 - El aviso de `group:removed` usa la misma esquina que los otros avisos flotantes.
 - Deportes: la cuadrícula de una cancha no se actualiza en tiempo real (un apartado que aprueban mientras la ves aparece al cambiar de semana o recargar). Si un responsable cancela un apartado ajeno, el solicitante no recibe aviso (no hay tipo de notificación; `TODO` en `sports.service`).
-- Un apartado aprobado no aparece en el calendario personal (Parte 3 opcional, `kind: 'reservation'`).
+- Un partido aparta siempre 2 horas (`GAME_RESERVATION_HOURS`): no se puede elegir otra duración.
+- Un partido que ya pasó sin cargar el resultado conserva su apartado como historial; si se edita para una fecha futura, el apartado se mueve.
 
 ## Cómo trabajar conmigo
 - Estoy aprendiendo: explica brevemente qué hace cada archivo nuevo.

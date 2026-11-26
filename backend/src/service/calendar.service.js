@@ -1,16 +1,18 @@
 const { Op, UniqueConstraintError } = require('sequelize');
 const sequelize = require('../libs/sequelize');
-const { SchoolEvent, UserCalendar, CalendarCategory, UserGroup, GroupMember, User } = require('../models');
+const { SchoolEvent, UserCalendar, CalendarCategory, UserGroup, GroupMember, User, CourtReservation, Court } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { ROLES } = require('../libs/roles');
 const { activeMemberSql } = require('../libs/groups');
 const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
+const { RESERVATION_STATUS } = require('../libs/sports');
 const {
   EVENT_KINDS,
   CATEGORY_COLORS,
   TASK_COLORS,
   DEFAULT_TASK_COLOR,
   GROUP_EVENT_COLOR,
+  RESERVATION_COLOR,
   DEFAULT_CATEGORY_COLOR,
   COLOR_NAMES,
   SCHOOL_EVENT_CREATOR_ROLES,
@@ -172,6 +174,27 @@ function formatTask(t) {
   };
 }
 
+// Un apartado de cancha APROBADO del usuario (Deportes) como elemento del calendario. Solo se ve: se cancela desde
+// "Mis apartados" de Deportes. time = inicio y end_time = fin ('HH:MM'); location = la cancha.
+function formatReservationItem(r) {
+  return {
+    id: r.id,
+    kind: EVENT_KINDS.RESERVATION,
+    title: r.court.name,
+    date: r.reservation_date,
+    end_date: null,
+    time: formatTime(r.start_time),
+    end_time: formatTime(r.end_time),
+    location: r.court.name,
+    description: r.purpose,
+    color: RESERVATION_COLOR,
+    is_completed: false,
+    group: null,
+    category: null,
+    can_edit: false,
+  };
+}
+
 function formatCategory(c) {
   return { id: c.id, name: c.name, color: c.color };
 }
@@ -192,11 +215,13 @@ function compareItems(a, b) {
 // GET /calendar: todo lo de user que cae en [from, to] (rango ya validado por el controller):
 // - eventos escolares que agregó (fila en user_calendar),
 // - eventos de sus grupos activos (aparecen solos, sin fila en user_calendar),
-// - sus tareas (completedTasks: false las quita).
-// Tres consultas en total (eventos, tareas y membresías para can_edit), sin consultas por elemento. → { items }
+// - sus tareas (completedTasks: false las quita),
+// - sus apartados de canchas APROBADOS (Deportes; no los automáticos de los partidos).
+// Cuatro consultas en total (eventos, tareas, apartados y membresías para can_edit), sin consultas por elemento.
+// → { items }
 async function getCalendar(user, { from, to }, { completedTasks = true } = {}) {
   const me = sequelize.escape(user.id);
-  const [events, tasks] = await Promise.all([
+  const [events, tasks, reservations] = await Promise.all([
     SchoolEvent.findAll({
       where: {
         [Op.and]: [
@@ -226,12 +251,22 @@ async function getCalendar(user, { from, to }, { completedTasks = true } = {}) {
         ...(completedTasks ? {} : { is_completed: false }),
       },
     }),
+    CourtReservation.findAll({
+      where: {
+        user_id: user.id,
+        status: RESERVATION_STATUS.APPROVED,
+        sports_game_id: null,
+        reservation_date: { [Op.between]: [from, to] },
+      },
+      include: [{ model: Court, as: 'court', attributes: ['id', 'name'] }],
+    }),
   ]);
 
   const memberships = await loadMemberships(user, [...new Set(events.filter((e) => e.group_id).map((e) => e.group_id))]);
   const items = [
     ...events.map((e) => formatEventItem(e, canManageEvent(user, e, loadedGroupPermissions(user, e, memberships)))),
     ...tasks.map(formatTask),
+    ...reservations.map(formatReservationItem),
   ];
   return { items: items.sort(compareItems) };
 }
@@ -407,6 +442,7 @@ function getColors() {
     task_colors: TASK_COLORS,
     default_task_color: DEFAULT_TASK_COLOR,
     group_event_color: GROUP_EVENT_COLOR,
+    reservation_color: RESERVATION_COLOR,
     names: COLOR_NAMES,
   };
 }

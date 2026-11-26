@@ -7,6 +7,7 @@ export const EVENT_KINDS = Object.freeze({
   SCHOOL: 'school', // evento escolar que agregaste
   GROUP: 'group', // evento de uno de tus grupos (aparece solo)
   TASK: 'task', // tarea personal
+  RESERVATION: 'reservation', // apartado de cancha aprobado (Deportes; solo se ve, se cancela en "Mis apartados")
 })
 
 // Los COLORES (paletas de categorías, de tareas y el de los eventos de grupo) no se escriben aquí: vienen del
@@ -17,6 +18,7 @@ export const KIND_OPTIONS = [
   { value: EVENT_KINDS.SCHOOL, label: 'Escolares' },
   { value: EVENT_KINDS.GROUP, label: 'Grupos' },
   { value: EVENT_KINDS.TASK, label: 'Tareas' },
+  { value: EVENT_KINDS.RESERVATION, label: 'Apartados' },
 ]
 
 // Quién crea eventos escolares y administra las categorías (el backend es quien valida)
@@ -30,8 +32,9 @@ export const MAX_EVENT_LOCATION = 200
 export const MAX_CATEGORY_NAME = 100
 export const UPCOMING_DAYS = 7
 
-// localStorage: qué tipos se muestran en "Mi calendario"
-export const CALENDAR_FILTERS_KEY = 'calendarFilters'
+// localStorage: qué tipos se OCULTAN en "Mi calendario" (se guardan los ocultos y no los visibles para que un tipo
+// nuevo, como los apartados, aparezca solo aunque ya hubiera filtros guardados)
+export const CALENDAR_FILTERS_KEY = 'calendarHiddenKinds'
 
 export const CALENDAR_PATH = '/calendario'
 

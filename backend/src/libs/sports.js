@@ -48,6 +48,8 @@ const MIN_RESERVATION_HOURS = 1;
 const MAX_RESERVATION_HOURS = 3;
 const MAX_ADVANCE_DAYS = 30; // se aparta desde hoy hasta 30 días después
 const MAX_PENDING_PER_USER = 3;
+// Un partido con cancha y hora aparta la cancha solo, por 2 horas (o menos si la cancha cierra antes)
+const GAME_RESERVATION_HOURS = 2;
 const MAX_SCHEDULE_DAYS = 14; // rango máximo de GET /sports/courts/:id/schedule
 
 // Motivo con que se rechazan solas las solicitudes pendientes que chocan con una que se aprobó
@@ -83,6 +85,11 @@ const SPORTS_EVENTS = Object.freeze({
   PENDING_COUNT: 'reservations:pending-count', // { pending_count } (el mismo número para todos los responsables)
 });
 
+// Propósito del apartado automático de un partido (cabe en MAX_PURPOSE)
+function gamePurpose(title) {
+  return `Partido: ${title}`.slice(0, MAX_PURPOSE);
+}
+
 // --- Horas como texto 'HH:MM' ---
 
 // 'HH:MM' → minutos desde las 00:00
@@ -95,6 +102,20 @@ function toMinutes(time) {
 // Son intervalos semiabiertos: de 9 a 10 y de 10 a 11 NO chocan.
 function overlaps(aStart, aEnd, bStart, bEnd) {
   return aStart < bEnd && bStart < aEnd;
+}
+
+// 'HH:MM' + horas → 'HH:MM' (en horas exactas)
+function addHours(time, hours) {
+  const minutes = toMinutes(time) + hours * 60;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+// Fin del apartado automático de un partido que empieza a las start: GAME_RESERVATION_HOURS después, sin pasar del
+// cierre. null si start no sirve para apartar (no es una hora exacta o está fuera del horario de las canchas).
+function gameReservationEnd(start) {
+  if (toMinutes(start) % SLOT_MINUTES !== 0 || start < COURT_HOURS.open || start >= COURT_HOURS.close) return null;
+  const end = addHours(start, GAME_RESERVATION_HOURS);
+  return end > COURT_HOURS.close ? COURT_HOURS.close : end;
 }
 
 // Mensaje del primer problema del bloque start-end ('HH:MM'), o null si cumple el horario de las canchas:
@@ -126,6 +147,7 @@ module.exports = {
   MAX_RESERVATION_HOURS,
   MAX_ADVANCE_DAYS,
   MAX_PENDING_PER_USER,
+  GAME_RESERVATION_HOURS,
   MAX_SCHEDULE_DAYS,
   AUTO_REJECT_REASON,
   MIN_TITLE,
@@ -145,6 +167,9 @@ module.exports = {
   DEFAULT_COURTS,
   SPORTS_EVENTS,
   toMinutes,
+  addHours,
   overlaps,
   slotProblem,
+  gamePurpose,
+  gameReservationEnd,
 };

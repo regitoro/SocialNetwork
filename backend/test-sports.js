@@ -78,7 +78,7 @@ async function tests() {
     home_team: 'Ingeniería',
     away_team: 'Derecho',
     date: '2026-12-31',
-    time: '18:30',
+    time: '18:00',
     location: 'Campo principal',
     court_id: court.id,
   };
@@ -94,7 +94,7 @@ async function tests() {
     'un Administrativo crea un partido → 201 (programado, sin marcador)',
     gameRes.status === 201 && game.status === 'scheduled' && game.home_score === null && game.court?.id === court.id
   );
-  check('la fecha del partido no se desplaza (texto) y la hora es HH:MM', game.date === '2026-12-31' && game.time === '18:30', `${game.date} ${game.time}`);
+  check('la fecha del partido no se desplaza (texto) y la hora es HH:MM', game.date === '2026-12-31' && game.time === '18:00', `${game.date} ${game.time}`);
   check('mismo equipo de los dos lados → 400', (await call('POST', '/sports/games', carla.token, { ...gameData, away_team: 'ingeniería' })).status === 400);
   check('sin título → 400', (await call('POST', '/sports/games', carla.token, { ...gameData, title: '' })).status === 400);
 
@@ -291,12 +291,106 @@ async function tests() {
     !(await call('GET', `/sports/courts/${court.id}/schedule?from=${D}&to=${D}`, beto.token)).data.approved.some((r) => r.id === anaReservation.id)
   );
 
+  await gameReservations({ ana, beto, dani, carla, admin, court, D, D2 });
+  await calendarReservations({ ana, beto, carla, court, D, before: before.data.reservation });
+
   // Borrar una cancha borra sus apartados y deja sus partidos sin cancha
   check('un Alumno no borra canchas → 403', (await call('DELETE', `/sports/courts/${court.id}`, ana.token)).status === 403);
   const deletedCourt = await call('DELETE', `/sports/courts/${court.id}`, carla.token);
   check('borrar la cancha → 204', deletedCourt.status === 204);
   check('su partido queda sin cancha', (await call('GET', `/sports/games/${game.id}`, ana.token)).data.game.court === null);
   check('sus apartados ya no existen (mis apartados vacío para esa cancha)', !(await call('GET', '/sports/reservations/mine', ana.token)).data.reservations.some((r) => r.id === anaReservation.id));
+}
+
+// =====================================================================================
+// Parte 3: un partido con cancha y hora aparta la cancha solo (2 horas) y se mueve con el partido
+// =====================================================================================
+async function gameReservations({ dani, carla, admin, court, D, D2 }) {
+  const scheduleOf = async (user, date) => (await call('GET', `/sports/courts/${court.id}/schedule?from=${date}&to=${date}`, user.token)).data;
+  const gameSlot = (schedule, gameId) => schedule.approved.find((r) => r.game?.id === gameId);
+  const base = { sport: 'futbol', home_team: 'Medicina', away_team: 'Contaduría', court_id: court.id };
+
+  // Dani tenía una solicitud pendiente que va a chocar con el partido
+  const daniPending = await reserve(dani, { court_id: court.id, date: D, start_time: '17:00', end_time: '18:00' });
+  check('Dani solicita 17-18 (pendiente)', daniPending.status === 201, daniPending.data.message);
+
+  const created = await call('POST', '/sports/games', carla.token, { ...base, title: 'Semifinal con cancha', date: D, time: '16:00' });
+  show('POST /sports/games con cancha y hora', created);
+  const gameId = created.data.game?.id;
+  if (gameId) createdGames.push(gameId);
+  const slot = gameSlot(await scheduleOf(dani, D), gameId);
+  check(
+    'crear un partido con cancha y hora aparta la cancha 2 horas (aprobado, ligado al partido)',
+    created.status === 201 && slot?.start_time === '16:00' && slot.end_time === '18:00' && slot.purpose === 'Partido: Semifinal con cancha',
+    JSON.stringify(slot)
+  );
+  const daniAfter = (await call('GET', '/sports/reservations/mine', dani.token)).data.reservations.find((r) => r.id === daniPending.data.reservation.id);
+  check('la pendiente que chocaba se rechaza sola con "Horario ocupado"', daniAfter?.status === 'rejected' && daniAfter.rejection_reason === AUTO_REJECT_REASON);
+  check('y Dani recibe court_rejected', Boolean(findNotification(await notificationsOf(dani), NOTIFICATION_TYPES.COURT_REJECTED, daniPending.data.reservation.id)));
+  check(
+    'el apartado del partido no sale en "Mis apartados" de quien creó el partido',
+    !(await call('GET', '/sports/reservations/mine', carla.token)).data.reservations.some((r) => r.game?.id === gameId)
+  );
+  const gameReservation = (await call('GET', '/sports/reservations?status=approved&court_id=' + court.id + '&limit=50', carla.token)).data.reservations.find((r) => r.game?.id === gameId);
+  check('los responsables lo ven en la lista de aprobados, con su partido', gameReservation?.game?.title === 'Semifinal con cancha' && gameReservation.can_cancel === false);
+  const directCancel = await call('PATCH', `/sports/reservations/${gameReservation.id}/cancel`, carla.token, { reason: 'Quiero liberarla' });
+  check('el apartado de un partido no se cancela directo → 400', directCancel.status === 400, directCancel.data.message);
+
+  // Choques, horas inválidas y el cierre
+  const gamesBefore = await SportsGame.count();
+  const clash = await call('POST', '/sports/games', admin.token, { ...base, title: 'Choca', date: D, time: '17:00' });
+  check('un partido que choca con un apartado aprobado → 409 y no se crea', clash.status === 409 && (await SportsGame.count()) === gamesBefore, clash.data.message);
+  const halfHour = await call('POST', '/sports/games', admin.token, { ...base, title: 'Media hora', date: D, time: '18:30' });
+  check('con cancha y una hora no exacta → 400', halfHour.status === 400, halfHour.data.message);
+  const late = await call('POST', '/sports/games', admin.token, { ...base, title: 'Nocturno', date: D2, time: '20:00' });
+  if (late.data.game) createdGames.push(late.data.game.id);
+  const lateSlot = gameSlot(await scheduleOf(dani, D2), late.data.game?.id);
+  check('a las 20:00 el apartado termina al cierre (20-21)', late.status === 201 && lateSlot?.end_time === '21:00', JSON.stringify(lateSlot));
+  const noTime = await call('POST', '/sports/games', admin.token, { ...base, title: 'Sin hora', date: D2 });
+  if (noTime.data.game) createdGames.push(noTime.data.game.id);
+  check('con cancha pero sin hora → se crea sin apartar', noTime.status === 201 && !(await scheduleOf(dani, D2)).approved.some((r) => r.game?.id === noTime.data.game.id));
+
+  // Se mueve con el partido
+  const moved = await call('PATCH', `/sports/games/${gameId}`, carla.token, { time: '13:00' });
+  const afterMove = await scheduleOf(dani, D);
+  check(
+    'cambiar la hora del partido mueve su apartado (13-15) y libera la hora anterior',
+    moved.status === 200 && gameSlot(afterMove, gameId)?.start_time === '13:00' && !afterMove.approved.some((r) => r.start_time === '16:00'),
+    JSON.stringify(gameSlot(afterMove, gameId))
+  );
+  const freed = await reserve(dani, { court_id: court.id, date: D, start_time: '16:00', end_time: '17:00' });
+  check('la hora que dejó libre ya se puede solicitar → 201', freed.status === 201, freed.data.message);
+
+  const cancelled = await call('PATCH', `/sports/games/${gameId}`, carla.token, { status: 'cancelled' });
+  check('cancelar el partido libera la cancha', cancelled.status === 200 && !gameSlot(await scheduleOf(dani, D), gameId));
+  const reopened = await call('PATCH', `/sports/games/${gameId}`, carla.token, { status: 'scheduled' });
+  check('reprogramarlo la vuelve a apartar', reopened.status === 200 && gameSlot(await scheduleOf(dani, D), gameId)?.start_time === '13:00');
+
+  const removed = await call('DELETE', `/sports/games/${gameId}`, carla.token);
+  check('borrar el partido → 204 y su apartado desaparece', removed.status === 204 && !(await scheduleOf(dani, D)).approved.some((r) => r.purpose === 'Partido: Semifinal con cancha'));
+}
+
+// =====================================================================================
+// Parte 3: los apartados aprobados aparecen en el calendario personal (kind: 'reservation')
+// =====================================================================================
+async function calendarReservations({ ana, beto, carla, court, D, before }) {
+  const calendarOf = async (user) => (await call('GET', `/calendar?from=${D}&to=${D}`, user.token)).data.items;
+  const reservationItem = (items, id) => items.find((i) => i.kind === 'reservation' && i.id === id);
+
+  check('una solicitud PENDIENTE no aparece en el calendario', !reservationItem(await calendarOf(ana), before.id));
+  await call('PATCH', `/sports/reservations/${before.id}/approve`, carla.token);
+  const item = reservationItem(await calendarOf(ana), before.id);
+  show('GET /calendar (Ana, con su apartado aprobado)', { status: 200, data: item });
+  check(
+    'aprobada: aparece en el calendario de Ana con la cancha, la fecha y las horas',
+    item?.title === court.name && item.date === D && item.time === '08:00' && item.end_time === '09:00' && item.can_edit === false,
+    JSON.stringify(item)
+  );
+  const colors = (await call('GET', '/calendar/colors', ana.token)).data;
+  check('usa el color reservado de los apartados (reservation_color)', item?.color === colors.reservation_color && Boolean(colors.names[colors.reservation_color]));
+  check('no aparece en el calendario de otro usuario', !reservationItem(await calendarOf(beto), before.id));
+  const upcoming = (await call('GET', '/calendar/upcoming?days=7', ana.token)).data.items;
+  check('y sí en "Próximos 7 días"', Boolean(reservationItem(upcoming, before.id)));
 }
 
 run(main);

@@ -60,20 +60,23 @@ function Calendar() {
   )
 }
 
-// Filtros guardados en localStorage (puede fallar en modo privado: entonces se muestran todos)
+// Filtros guardados en localStorage: los tipos OCULTOS (puede fallar en modo privado: entonces se muestran todos).
+// Devuelve los tipos que se MUESTRAN.
 function readFilters() {
+  const all = KIND_OPTIONS.map((option) => option.value)
   try {
-    const saved = JSON.parse(localStorage.getItem(CALENDAR_FILTERS_KEY))
-    if (Array.isArray(saved)) return new Set(saved)
+    const hidden = JSON.parse(localStorage.getItem(CALENDAR_FILTERS_KEY))
+    if (Array.isArray(hidden)) return new Set(all.filter((kind) => !hidden.includes(kind)))
   } catch {
     // sin localStorage o con un valor dañado
   }
-  return new Set(KIND_OPTIONS.map((option) => option.value))
+  return new Set(all)
 }
 
 function saveFilters(kinds) {
   try {
-    localStorage.setItem(CALENDAR_FILTERS_KEY, JSON.stringify([...kinds]))
+    const hidden = KIND_OPTIONS.map((option) => option.value).filter((kind) => !kinds.has(kind))
+    localStorage.setItem(CALENDAR_FILTERS_KEY, JSON.stringify(hidden))
   } catch {
     // si no se puede guardar, solo dura mientras la página está abierta
   }
@@ -103,6 +106,7 @@ function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
     [EVENT_KINDS.SCHOOL]: colors?.default_category_color,
     [EVENT_KINDS.GROUP]: colors?.group_event_color,
     [EVENT_KINDS.TASK]: colors?.default_task_color,
+    [EVENT_KINDS.RESERVATION]: colors?.reservation_color,
   }
   const [kinds, setKinds] = useState(readFilters)
   const [localKey, setLocalKey] = useState(0)
@@ -175,7 +179,8 @@ function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
         color de su categoría; los de tus grupos, siempre del mismo color
         {colors && ` (${colors.names[colors.group_event_color]?.toLowerCase()})`}). Las{' '}
         <strong className="font-semibold">tareas</strong> llevan borde de color, fondo claro y una casilla: ☐ pendiente,
-        ☑ completada. Toca un día para agregar una tarea.
+        ☑ completada. Tus <strong className="font-semibold">apartados de canchas</strong> aprobados también aparecen
+        {colors && ` (${colors.names[colors.reservation_color]?.toLowerCase()})`}. Toca un día para agregar una tarea.
       </p>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">

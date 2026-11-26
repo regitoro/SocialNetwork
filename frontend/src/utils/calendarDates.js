@@ -43,11 +43,17 @@ export function formatDateLabel(date, { weekday = true, year = true } = {}) {
   }).format(toUtc(date))
 }
 
+// Hora de un elemento: "09:30", "08:00–09:00" (con hora de fin, como los apartados) o "Todo el día"
+export function formatItemTime(item) {
+  if (!item.time) return 'Todo el día'
+  return item.end_time ? `${item.time}–${item.end_time}` : item.time
+}
+
 // Fechas y hora de un elemento del calendario: "25 de diciembre de 2026 · 09:30", "1 – 3 de diciembre · Todo el día"
 export function formatItemWhen(item) {
   const start = formatDateLabel(item.date, { weekday: !item.end_date })
   const dates = item.end_date ? `${start} al ${formatDateLabel(item.end_date, { weekday: false })}` : start
-  return `${dates} · ${item.time ?? 'Todo el día'}`
+  return `${dates} · ${formatItemTime(item)}`
 }
 
 // Hora actual en la zona horaria de la institución → 'HH:MM' (ÚNICO lugar del frontend que calcula "ahora")

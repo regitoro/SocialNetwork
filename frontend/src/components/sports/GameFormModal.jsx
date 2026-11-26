@@ -3,6 +3,9 @@ import { Loader2, X } from 'lucide-react'
 import * as sportsApi from '../../api/sports.js'
 import { getErrorMessage } from '../../api/axios.js'
 import {
+  COURT_HOURS,
+  COURT_SLOTS,
+  GAME_RESERVATION_HOURS,
   GAME_STATUS,
   GAME_STATUS_LABELS,
   MAX_DESCRIPTION,
@@ -19,6 +22,8 @@ import { INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './st
 // "Nuevo partido" y "Editar partido" (solo Administrador y Administrativo). La fecha es texto 'YYYY-MM-DD' y la hora
 // 'HH:MM' (opcional). Al editar solo se mandan los campos que cambiaron. El marcador se carga con GameResultModal;
 // aquí se puede cambiar el estado a Programado o Cancelado.
+// Con cancha y hora futura, el backend aparta la cancha solo (GAME_RESERVATION_HOURS) y mueve o cancela ese apartado
+// cuando cambia el partido; si choca con otro apartado responde 409 y el mensaje se muestra aquí.
 // - Crear: <GameFormModal open courts={courts} onClose={..} onSaved={(game) => ..} />
 // - Editar: <GameFormModal open game={game} courts={courts} ... />
 function GameFormModal({ open, ...props }) {
@@ -201,6 +206,13 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
             </label>
             <input id={id('location')} value={values.location} onChange={set('location')} maxLength={MAX_LOCATION} className={INPUT_CLASS} />
           </div>
+          {values.court_id && (
+            <p className="-mt-2 text-xs text-gray-500 sm:col-span-2">
+              {values.time
+                ? `La cancha se apartará ${GAME_RESERVATION_HOURS} horas desde la hora del partido (o hasta el cierre, a las ${COURT_HOURS.close}). La hora debe ser exacta, entre las ${COURT_HOURS.open} y las ${COURT_SLOTS.at(-1)}.`
+                : 'Sin hora, la cancha no se aparta.'}
+            </p>
+          )}
           <div className="sm:col-span-2">
             <label htmlFor={id('description')} className={LABEL_CLASS}>
               Descripción (opcional)

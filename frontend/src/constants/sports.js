@@ -67,6 +67,8 @@ export const MIN_RESERVATION_HOURS = 1
 export const MAX_RESERVATION_HOURS = 3
 export const MAX_ADVANCE_DAYS = 30
 export const MAX_PENDING_PER_USER = 3
+// Un partido con cancha y hora aparta la cancha solo por 2 horas (o hasta el cierre)
+export const GAME_RESERVATION_HOURS = 2
 export const MAX_SCHEDULE_DAYS = 14
 
 // 'HH:MM' + horas → 'HH:MM'

@@ -8,7 +8,7 @@ let request = null // promesa compartida
 let loaded = null // ya cargadas (para no parpadear al montar otro componente)
 
 // → { colors: { category_colors, default_category_color, task_colors, default_task_color, group_event_color,
-//               names } | null (cargando), error }
+//               reservation_color, names } | null (cargando), error }
 export function useCalendarColors() {
   const [colors, setColors] = useState(loaded)
   const [error, setError] = useState('')

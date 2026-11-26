@@ -8,7 +8,7 @@ const { io } = require('socket.io-client');
 const { SchoolEvent, CalendarCategory, UserGroup } = require('./src/models');
 const { ROLES } = require('./src/libs/roles');
 const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
-const { CATEGORY_COLORS, TASK_COLORS, DEFAULT_TASK_COLOR, GROUP_EVENT_COLOR } = require('./src/libs/calendar');
+const { CATEGORY_COLORS, TASK_COLORS, DEFAULT_TASK_COLOR, GROUP_EVENT_COLOR, RESERVATION_COLOR } = require('./src/libs/calendar');
 const { call, check, show, createUser, suffix, run } = require('./test-helpers');
 
 const SOCKET_URL = `http://localhost:${(process.env.PORT || '3001').trim()}`;
@@ -72,7 +72,7 @@ async function main() {
 
 // Las tres paletas no comparten colores (ni repiten dentro de sí mismas) y el predeterminado es de su paleta
 function checkPalettes() {
-  const all = [...CATEGORY_COLORS, ...TASK_COLORS, GROUP_EVENT_COLOR];
+  const all = [...CATEGORY_COLORS, ...TASK_COLORS, GROUP_EVENT_COLOR, RESERVATION_COLOR];
   const repeated = all.filter((color, i) => all.indexOf(color) !== i);
   check('las paletas de colores no se repiten entre sí', repeated.length === 0, repeated.join(', '));
   check('todos los colores tienen formato #RRGGBB en mayúsculas', all.every((color) => /^#[0-9A-F]{6}$/.test(color)));
