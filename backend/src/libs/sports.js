@@ -43,6 +43,10 @@ const SPORTS_MANAGER_ROLES = Object.freeze([ROLES.ADMINISTRATIVO, ROLES.ADMINIST
 
 // Horario de las canchas: bloques de 1 hora; un apartado dura de 1 a 3 horas
 const COURT_HOURS = Object.freeze({ open: '07:00', close: '21:00' });
+// Días en que abren las canchas, con los números de getUTCDay (0 = domingo … 6 = sábado): de lunes a sábado.
+// La universidad no abre los domingos.
+const COURT_DAYS = Object.freeze([1, 2, 3, 4, 5, 6]);
+const CLOSED_DAY_MESSAGE = 'La universidad no abre los domingos';
 const SLOT_MINUTES = 60;
 const MIN_RESERVATION_HOURS = 1;
 const MAX_RESERVATION_HOURS = 3;
@@ -142,6 +146,8 @@ module.exports = {
   GAME_WHEN,
   SPORTS_MANAGER_ROLES,
   COURT_HOURS,
+  COURT_DAYS,
+  CLOSED_DAY_MESSAGE,
   SLOT_MINUTES,
   MIN_RESERVATION_HOURS,
   MAX_RESERVATION_HOURS,

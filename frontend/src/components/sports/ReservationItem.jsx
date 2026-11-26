@@ -1,14 +1,29 @@
-import { Clock, User } from 'lucide-react'
+import { ChevronRight, Clock } from 'lucide-react'
 import { getSport } from '../../constants/sports.js'
 import { formatDateLabel } from '../../utils/calendarDates.js'
+import RequesterLink from './RequesterLink.jsx'
 import ReservationStatusBadge from './ReservationStatusBadge.jsx'
 
 // Fila de un apartado: cancha, fecha y hora, propósito, estado (con el motivo si se rechazó o canceló) y, opcional,
-// el solicitante (showUser, en "Solicitudes") y los botones (actions).
-function ReservationItem({ reservation, showUser = false, actions }) {
+// el solicitante con su avatar y enlace a su perfil (showUser, en "Solicitudes") y los botones (actions).
+// onOpen (opcional): al tocar la fila se abre el detalle (ReservationDetailModal). Un botón invisible cubre la fila
+// y los botones y el enlace al perfil quedan encima (z-10), para no meter un botón dentro de otro.
+function ReservationItem({ reservation, showUser = false, actions, onOpen }) {
   const SportIcon = getSport(reservation.court?.sport).icon
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-start">
+    <li
+      className={`relative flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-start ${
+        onOpen ? 'hover:border-gray-300 hover:bg-gray-50' : ''
+      }`}
+    >
+      {onOpen && (
+        <button
+          type="button"
+          onClick={() => onOpen(reservation)}
+          className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          aria-label={`Ver el detalle de la solicitud de ${reservation.court?.name ?? 'la cancha'}, ${reservation.start_time} a ${reservation.end_time}`}
+        />
+      )}
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
         <SportIcon className="size-5" />
       </span>
@@ -23,9 +38,9 @@ function ReservationItem({ reservation, showUser = false, actions }) {
           {reservation.end_time}
         </p>
         {showUser && reservation.user && (
-          <p className="flex items-center gap-1.5 text-sm text-gray-700">
-            <User className="size-4 shrink-0 text-gray-400" aria-hidden="true" />@{reservation.user.username}
-          </p>
+          <div className="text-sm">
+            <RequesterLink user={reservation.user} size="xs" />
+          </div>
         )}
         <p className="text-sm break-words text-gray-600">{reservation.purpose}</p>
         {reservation.rejection_reason && (
@@ -34,7 +49,10 @@ function ReservationItem({ reservation, showUser = false, actions }) {
           </p>
         )}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+      <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-2">
+        {actions}
+        {onOpen && <ChevronRight className="hidden size-5 text-gray-400 sm:block" aria-hidden="true" />}
+      </div>
     </li>
   )
 }

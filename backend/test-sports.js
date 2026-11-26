@@ -6,8 +6,8 @@
 const { Court, SportsGame } = require('./src/models');
 const { ROLES } = require('./src/libs/roles');
 const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
-const { today, currentTime, addDays } = require('./src/libs/calendar');
-const { DEFAULT_COURTS, AUTO_REJECT_REASON, MAX_ADVANCE_DAYS, COURT_HOURS } = require('./src/libs/sports');
+const { today, currentTime, addDays, weekdayOf } = require('./src/libs/calendar');
+const { DEFAULT_COURTS, AUTO_REJECT_REASON, MAX_ADVANCE_DAYS, COURT_HOURS, COURT_DAYS, CLOSED_DAY_MESSAGE } = require('./src/libs/sports');
 const { suffix, call, check, show, createUser, loginAdmin, run } = require('./test-helpers');
 
 const createdCourts = [];
@@ -17,6 +17,9 @@ const reserve = (user, data) =>
   call('POST', '/sports/reservations', user.token, { purpose: 'Partido amistoso de prueba', ...data });
 const notificationsOf = async (user) => (await call('GET', '/notifications?limit=50', user.token)).data.notifications;
 const findNotification = (list, type, referenceId) => list.find((n) => n.type === type && n.reference_id === referenceId);
+const isOpenDay = (date) => COURT_DAYS.includes(weekdayOf(date));
+// El primer día con canchas abiertas desde date (avanzando o retrocediendo): así las pruebas no caen en domingo
+const openDayFrom = (date, step = 1) => (isOpenDay(date) ? date : openDayFrom(addDays(date, step), step));
 
 async function main() {
   try {
@@ -36,8 +39,8 @@ async function tests() {
   const admin = await loginAdmin();
 
   const day = today();
-  const D = addDays(day, 1); // mañana: todas sus horas están en el futuro
-  const D2 = addDays(day, 2);
+  const D = openDayFrom(addDays(day, 1)); // desde mañana: todas sus horas están en el futuro (nunca domingo)
+  const D2 = openDayFrom(addDays(D, 1));
 
   // =====================================================================================
   // Canchas
@@ -97,6 +100,12 @@ async function tests() {
   check('la fecha del partido no se desplaza (texto) y la hora es HH:MM', game.date === '2026-12-31' && game.time === '18:00', `${game.date} ${game.time}`);
   check('mismo equipo de los dos lados → 400', (await call('POST', '/sports/games', carla.token, { ...gameData, away_team: 'ingeniería' })).status === 400);
   check('sin título → 400', (await call('POST', '/sports/games', carla.token, { ...gameData, title: '' })).status === 400);
+  const { time: _omit, ...withoutTime } = gameData;
+  void _omit;
+  const noTimeGame = await call('POST', '/sports/games', carla.token, withoutTime);
+  check('sin hora de inicio → 400 (es obligatoria)', noTimeGame.status === 400, noTimeGame.data.message);
+  const clearTime = await call('PATCH', `/sports/games/${game.id}`, carla.token, { time: null });
+  check('quitarle la hora a un partido → 400', clearTime.status === 400, clearTime.data.message);
 
   const noScore = await call('PATCH', `/sports/games/${game.id}`, carla.token, { status: 'finished' });
   check('terminar sin marcador → 400', noScore.status === 400, noScore.data.message);
@@ -110,7 +119,7 @@ async function tests() {
   check('terminado: aparece en Resultados y no en Próximos', results.data.games.some((g) => g.id === game.id) && !upcoming.data.games.some((g) => g.id === game.id));
   check('el Alumno ve el partido con can_edit false', results.data.games.find((g) => g.id === game.id)?.can_edit === false);
 
-  const nextGame = await call('POST', '/sports/games', admin.token, { ...gameData, title: 'Semifinal', date: D2, time: null });
+  const nextGame = await call('POST', '/sports/games', admin.token, { ...gameData, title: 'Semifinal', date: D2, time: '12:00', court_id: null });
   createdGames.push(nextGame.data.game.id);
   const laterGame = await call('POST', '/sports/games', admin.token, { ...gameData, title: 'Cuartos', date: D, time: '10:00' });
   createdGames.push(laterGame.data.game.id);
@@ -143,6 +152,14 @@ async function tests() {
     const res = await reserve(ana, data);
     check(`solicitud con ${label} → 400`, res.status === 400, res.data.message);
   }
+  let sunday = addDays(day, 1);
+  while (weekdayOf(sunday) !== 0) sunday = addDays(sunday, 1);
+  const closed = await reserve(ana, { ...slot, date: sunday });
+  show(`POST /sports/reservations en domingo (${sunday})`, closed);
+  check('solicitar un domingo → 400 "La universidad no abre los domingos"', closed.status === 400 && closed.data.message === CLOSED_DAY_MESSAGE, closed.data.message);
+  const sundayGame = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Domingo', date: sunday, time: '10:00' });
+  if (sundayGame.data.game) createdGames.push(sundayGame.data.game.id);
+  check('un partido con cancha en domingo → 400 (no se aparta)', sundayGame.status === 400 && sundayGame.data.message === CLOSED_DAY_MESSAGE, sundayGame.data.message);
   const now = currentTime();
   if (now >= '08:00' && now < COURT_HOURS.close) {
     const past = await reserve(ana, { ...slot, date: day, start_time: '07:00', end_time: '08:00' });
@@ -150,8 +167,9 @@ async function tests() {
   } else {
     console.log(`(se omite "hora de hoy que ya pasó": son las ${now})`);
   }
-  const limit30 = await reserve(admin, { ...slot, date: addDays(day, MAX_ADVANCE_DAYS) });
-  check(`a ${MAX_ADVANCE_DAYS} días exactos sí se puede → 201`, limit30.status === 201, limit30.data.message);
+  const lastDay = openDayFrom(addDays(day, MAX_ADVANCE_DAYS), -1);
+  const limit30 = await reserve(admin, { ...slot, date: lastDay });
+  check(`el último día hábil dentro de ${MAX_ADVANCE_DAYS} días sí se puede → 201`, limit30.status === 201, limit30.data.message);
   await call('PATCH', `/sports/reservations/${limit30.data.reservation.id}/cancel`, admin.token);
 
   // =====================================================================================
@@ -169,6 +187,24 @@ async function tests() {
   check('otra solicitud PENDIENTE que choca sí se puede (solo choca con aprobados)', betoRes.status === 201);
   const betoReservation = betoRes.data.reservation;
 
+  const anaDetail = await call('GET', `/sports/reservations/${anaReservation.id}`, ana.token);
+  show('GET /sports/reservations/:id (Ana, su solicitud)', anaDetail);
+  const detail = anaDetail.data.reservation;
+  check(
+    'detalle para el solicitante: cancha, horario, duración, propósito, estado y solicitante con rol y avatar',
+    anaDetail.status === 200 && detail.court.id === court.id && detail.date === D && detail.start_time === '09:00' &&
+      detail.end_time === '11:00' && detail.duration_hours === 2 && detail.status === 'pending' && Boolean(detail.created_at) &&
+      detail.user.id === ana.user.id && detail.user.role === ROLES.ALUMNO && 'avatar_url' in detail.user
+  );
+  check('el solicitante NO recibe las solicitudes que chocan', !('conflicts' in detail));
+  check('otro usuario no ve la solicitud → 404', (await call('GET', `/sports/reservations/${anaReservation.id}`, beto.token)).status === 404);
+  check('una solicitud que no existe → 404', (await call('GET', '/sports/reservations/999999999', carla.token)).status === 404);
+  const managerDetail = (await call('GET', `/sports/reservations/${anaReservation.id}`, carla.token)).data.reservation;
+  check(
+    'detalle para un responsable: las otras pendientes que chocan (la de Beto)',
+    managerDetail?.conflicts?.length === 1 && managerDetail.conflicts[0].id === betoReservation.id && managerDetail.conflicts[0].user.username === beto.username,
+    JSON.stringify(managerDetail?.conflicts)
+  );
   const carlaNotifications = await notificationsOf(carla);
   const request = findNotification(carlaNotifications, NOTIFICATION_TYPES.COURT_REQUEST, anaReservation.id);
   check(
@@ -348,7 +384,7 @@ async function gameReservations({ dani, carla, admin, court, D, D2 }) {
   check('a las 20:00 el apartado termina al cierre (20-21)', late.status === 201 && lateSlot?.end_time === '21:00', JSON.stringify(lateSlot));
   const noTime = await call('POST', '/sports/games', admin.token, { ...base, title: 'Sin hora', date: D2 });
   if (noTime.data.game) createdGames.push(noTime.data.game.id);
-  check('con cancha pero sin hora → se crea sin apartar', noTime.status === 201 && !(await scheduleOf(dani, D2)).approved.some((r) => r.game?.id === noTime.data.game.id));
+  check('con cancha pero sin hora → 400 (la hora es obligatoria)', noTime.status === 400, noTime.data.message);
 
   // Se mueve con el partido
   const moved = await call('PATCH', `/sports/games/${gameId}`, carla.token, { time: '13:00' });

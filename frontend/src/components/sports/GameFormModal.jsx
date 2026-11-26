@@ -20,7 +20,7 @@ import Modal from '../ui/Modal.jsx'
 import { INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './styles.js'
 
 // "Nuevo partido" y "Editar partido" (solo Administrador y Administrativo). La fecha es texto 'YYYY-MM-DD' y la hora
-// 'HH:MM' (opcional). Al editar solo se mandan los campos que cambiaron. El marcador se carga con GameResultModal;
+// de inicio 'HH:MM' (obligatoria). Al editar solo se mandan los campos que cambiaron. El marcador se carga con GameResultModal;
 // aquí se puede cambiar el estado a Programado o Cancelado.
 // Con cancha y hora futura, el backend aparta la cancha solo (GAME_RESERVATION_HOURS) y mueve o cancela ese apartado
 // cuando cambia el partido; si choca con otro apartado responde 409 y el mensaje se muestra aquí.
@@ -61,7 +61,7 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
     home_team: values.home_team.trim(),
     away_team: values.away_team.trim(),
     date: values.date,
-    time: values.time || null,
+    time: values.time,
     location: values.location.trim() || null,
     court_id: values.court_id ? Number(values.court_id) : null,
     description: values.description.trim() || null,
@@ -87,7 +87,12 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
 
   const sameTeams = payload.home_team && payload.home_team.toLowerCase() === payload.away_team.toLowerCase()
   const valid =
-    payload.title.length >= MIN_GAME_TITLE && payload.home_team && payload.away_team && !sameTeams && isValidDate(payload.date)
+    payload.title.length >= MIN_GAME_TITLE &&
+    payload.home_team &&
+    payload.away_team &&
+    !sameTeams &&
+    isValidDate(payload.date) &&
+    Boolean(payload.time) // la hora de inicio es obligatoria
   const canSubmit = valid && Object.keys(changes).length > 0 && !saving
 
   const handleSubmit = async (event) => {
@@ -182,9 +187,9 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
           </div>
           <div>
             <label htmlFor={id('time')} className={LABEL_CLASS}>
-              Hora (opcional)
+              Hora de inicio <span className="text-red-600" aria-hidden="true">*</span>
             </label>
-            <input id={id('time')} type="time" value={values.time} onChange={set('time')} className={INPUT_CLASS} />
+            <input id={id('time')} type="time" required aria-required="true" value={values.time} onChange={set('time')} className={INPUT_CLASS} />
           </div>
           <div>
             <label htmlFor={id('court')} className={LABEL_CLASS}>
@@ -208,9 +213,7 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
           </div>
           {values.court_id && (
             <p className="-mt-2 text-xs text-gray-500 sm:col-span-2">
-              {values.time
-                ? `La cancha se apartará ${GAME_RESERVATION_HOURS} horas desde la hora del partido (o hasta el cierre, a las ${COURT_HOURS.close}). La hora debe ser exacta, entre las ${COURT_HOURS.open} y las ${COURT_SLOTS.at(-1)}.`
-                : 'Sin hora, la cancha no se aparta.'}
+              {`La cancha se apartará ${GAME_RESERVATION_HOURS} horas desde la hora del partido (o hasta el cierre, a las ${COURT_HOURS.close}). La hora debe ser exacta, entre las ${COURT_HOURS.open} y las ${COURT_SLOTS.at(-1)}, de lunes a sábado.`}
             </p>
           )}
           <div className="sm:col-span-2">

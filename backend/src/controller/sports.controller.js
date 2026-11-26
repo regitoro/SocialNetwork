@@ -71,10 +71,12 @@ function readTime(value, label) {
   return value.slice(0, 5);
 }
 
-// Hora opcional de un partido (vacía o null = sin hora) → 'HH:MM:00' para la columna TIME
-function readOptionalGameTime(value) {
-  if (value === undefined || value === null || value === '') return null;
-  return `${readTime(value, 'La hora')}:00`;
+// Hora de inicio de un partido (obligatoria) → 'HH:MM:00' para la columna TIME
+function readGameTime(value) {
+  if (value === undefined || value === null || value === '') {
+    throw new HttpError(400, 'La hora de inicio del partido es obligatoria');
+  }
+  return `${readTime(value, 'La hora de inicio')}:00`;
 }
 
 // Marcador: entero de 0 a MAX_SCORE; vacío o null → null
@@ -102,7 +104,7 @@ const GAME_READERS = {
   home_team: (v) => readText(v, 1, MAX_TEAM, 'El equipo local'),
   away_team: (v) => readText(v, 1, MAX_TEAM, 'El equipo visitante'),
   game_date: (v) => readDate(v, 'La fecha'),
-  game_time: (v) => readOptionalGameTime(v),
+  game_time: (v) => readGameTime(v),
   location: (v) => readOptionalText(v, MAX_LOCATION, 'El lugar'),
   court_id: (v) => readOptionalCourtId(v),
   status: (v) => readOneOf(v, GAME_STATUS_VALUES, 'El estado'),
@@ -110,7 +112,7 @@ const GAME_READERS = {
   away_score: (v) => readScore(v, 'El marcador visitante'),
   description: (v) => readOptionalText(v, MAX_DESCRIPTION, 'La descripción'),
 };
-const REQUIRED_GAME_FIELDS = ['sport', 'title', 'home_team', 'away_team', 'game_date'];
+const REQUIRED_GAME_FIELDS = ['sport', 'title', 'home_team', 'away_team', 'game_date', 'game_time'];
 
 // Campos de un partido. El cliente manda la fecha como "date" y la hora como "time" (igual que en las respuestas).
 // partial: en PATCH solo se leen los que vienen.
@@ -163,7 +165,7 @@ const getGame = asyncHandler(async (req, res) => {
   res.json({ game: await sportsService.getGame(req.user, readId(req)) });
 });
 
-// POST /sports/games { sport, title, home_team, away_team, date, time?, location?, court_id?, status?, home_score?,
+// POST /sports/games { sport, title, home_team, away_team, date, time, location?, court_id?, status?, home_score?,
 // away_score?, description? } → 201 { game }
 const createGame = asyncHandler(async (req, res) => {
   res.status(201).json({ game: await sportsService.createGame(req.user, readGame(req.body || {})) });
@@ -252,6 +254,11 @@ const listReservations = asyncHandler(async (req, res) => {
   );
 });
 
+// GET /sports/reservations/:id (el solicitante o un responsable; si no, 404) → { reservation } con el detalle
+const getReservation = asyncHandler(async (req, res) => {
+  res.json({ reservation: await sportsService.getReservation(req.user, readId(req)) });
+});
+
 // GET /sports/reservations/pending-count (responsables) → { pending_count }
 const getPendingCount = asyncHandler(async (req, res) => {
   res.json(await sportsService.getPendingCount(req.user));
@@ -291,6 +298,7 @@ module.exports = {
   createReservation,
   listMyReservations,
   listReservations,
+  getReservation,
   getPendingCount,
   approveReservation,
   rejectReservation,

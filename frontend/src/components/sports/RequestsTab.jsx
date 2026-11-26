@@ -10,13 +10,15 @@ import FeedbackToast from '../ui/FeedbackToast.jsx'
 import Pagination from '../ui/Pagination.jsx'
 import CourtsManager from './CourtsManager.jsx'
 import ReasonDialog from './ReasonDialog.jsx'
+import ReservationDetailModal from './ReservationDetailModal.jsx'
 import ReservationItem from './ReservationItem.jsx'
 import { INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './styles.js'
 
 // Pestaña "Solicitudes" (solo Administrador y Administrativo): las solicitudes pendientes, filtrables por cancha,
 // con Aprobar y Rechazar (pide el motivo). Al aprobar, el backend rechaza solas las que chocaban, por eso la lista
 // se recarga después de cada acción. Si al aprobar responde 409 (otro responsable aprobó un horario que choca),
-// se muestra el mensaje y también se recarga. Debajo, la gestión de canchas.
+// se muestra el mensaje y también se recarga. Al tocar una se abre su detalle (con las otras pendientes que chocan).
+// Debajo, la gestión de canchas.
 function RequestsTab() {
   const { pendingCount, refresh: refreshCount } = useSports()
   const { courts, setCourts } = useCourts({ includeInactive: true })
@@ -24,6 +26,7 @@ function RequestsTab() {
   const [page, setPage] = useState(1)
   const [approvingId, setApprovingId] = useState(null)
   const [rejecting, setRejecting] = useState(null)
+  const [detailId, setDetailId] = useState(null)
   const [toast, setToast] = useState(null)
   const closeToast = useCallback(() => setToast(null), [])
   const filterId = useId()
@@ -118,6 +121,7 @@ function RequestsTab() {
                   key={reservation.id}
                   reservation={reservation}
                   showUser
+                  onOpen={(r) => setDetailId(r.id)}
                   actions={
                     <>
                       <button type="button" onClick={() => approve(reservation)} disabled={approvingId !== null} className={PRIMARY_BUTTON}>
@@ -153,6 +157,8 @@ function RequestsTab() {
         }}
         onClose={() => setRejecting(null)}
       />
+      {/* Detalle con las que chocan, Aprobar, Rechazar y Cancelar; después de una acción, la lista se recarga */}
+      <ReservationDetailModal reservationId={detailId} onClose={() => setDetailId(null)} onChanged={reload} />
       {toast && <FeedbackToast key={toast.id} tone={toast.tone} text={toast.text} onClose={closeToast} />}
     </div>
   )

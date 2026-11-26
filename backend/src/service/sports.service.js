@@ -4,24 +4,28 @@ const { SportsGame, Court, CourtReservation, User, Role } = require('../models')
 const { HttpError } = require('../libs/errors');
 const { NOTIFICATION_TYPES, COURT_NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const { emitToUser } = require('../libs/socket');
-const { today, currentTime, addDays, formatTime } = require('../libs/calendar');
+const { today, currentTime, addDays, formatTime, weekdayOf } = require('../libs/calendar');
 const {
   GAME_STATUS,
   RESERVATION_STATUS,
   GAME_WHEN,
   SPORTS_MANAGER_ROLES,
+  COURT_DAYS,
+  CLOSED_DAY_MESSAGE,
   MAX_ADVANCE_DAYS,
   MAX_PENDING_PER_USER,
   AUTO_REJECT_REASON,
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
   SPORTS_EVENTS,
+  toMinutes,
   overlaps,
   slotProblem,
   gamePurpose,
   gameReservationEnd,
 } = require('../libs/sports');
 const notificationsService = require('./notifications.service');
+const usersService = require('./users.service');
 
 // Deportes: partidos, canchas y apartados de canchas.
 // Un partido con cancha y hora futura aparta la cancha solo (syncGameReservation): el apartado se mueve, se cancela y
@@ -80,6 +84,8 @@ function assertCanCancelReservation(user, reservation) {
 
 const courtInclude = () => ({ model: Court, as: 'court', attributes: ['id', 'name', 'sport', 'is_active'] });
 const userInclude = (as) => ({ model: User, as, attributes: ['id', 'username'] });
+// Con rol y avatar (formatUserSummary): el solicitante, que se muestra con su foto y enlace al perfil
+const requesterInclude = () => ({ model: User, as: 'requester', attributes: ['id', 'username'], include: usersService.userIncludes() });
 
 function pageSize(limit) {
   return Math.min(limit || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
@@ -161,7 +167,7 @@ function formatReservation(r, viewer) {
     purpose: r.purpose,
     status: r.status,
     rejection_reason: r.rejection_reason,
-    user: r.requester ? { id: r.requester.id, username: r.requester.username } : null,
+    user: r.requester ? usersService.formatUserSummary(r.requester) : null, // { id, username, role, avatar_url }
     reviewed_by: r.reviewer ? { id: r.reviewer.id, username: r.reviewer.username } : null,
     reviewed_at: r.reviewed_at,
     game: r.game ? { id: r.game.id, title: r.game.title } : null, // apartado automático de un partido
@@ -171,7 +177,7 @@ function formatReservation(r, viewer) {
 }
 
 const gameRefInclude = () => ({ model: SportsGame, as: 'game', attributes: ['id', 'title'] });
-const reservationIncludes = () => [courtInclude(), userInclude('requester'), userInclude('reviewer'), gameRefInclude()];
+const reservationIncludes = () => [courtInclude(), requesterInclude(), userInclude('reviewer'), gameRefInclude()];
 
 // =====================================================================================
 // Partidos
@@ -200,7 +206,7 @@ async function listGames(viewer, { sport, when = GAME_WHEN.UPCOMING, page = 1, l
     // Sin hora (todo el día) va primero en cada día
     order: [
       ['game_date', direction],
-      [sequelize.literal('"SportsGame"."game_time"'), `${direction} NULLS FIRST`],
+      ['game_time', direction],
       ['id', direction],
     ],
     limit: size,
@@ -227,8 +233,10 @@ async function assertCourtExists(courtId) {
 }
 
 // Marcador según el estado: terminado → los dos marcadores son obligatorios; si no, se borran.
-// Los equipos deben ser distintos. data: el partido completo (lo que ya tenía + los cambios).
+// La hora de inicio es obligatoria y los equipos deben ser distintos. data: el partido completo (lo que ya tenía +
+// los cambios).
 function normalizeGame(data) {
+  if (!data.game_time) throw new HttpError(400, 'La hora de inicio del partido es obligatoria');
   if (data.home_team.toLowerCase() === data.away_team.toLowerCase()) {
     throw new HttpError(400, 'Los dos equipos deben ser distintos');
   }
@@ -276,17 +284,17 @@ async function updateGame(user, id, changes) {
 
 // Deja el apartado automático de un partido como debe estar:
 // - Terminado: no se toca (el apartado, si había, queda como historial).
-// - Programado, con cancha y con hora en el futuro: un apartado APROBADO de esa cancha, ese día, de la hora del
+// - Programado, con cancha y en el futuro: un apartado APROBADO de esa cancha, ese día, de la hora del
 //   partido a GAME_RESERVATION_HOURS después (sin pasar del cierre). La hora debe ser exacta y dentro de COURT_HOURS
-//   (400); la cancha, activa (400); si choca con otro aprobado → 409 (y no se guarda nada: se deshace la transacción).
+//   (400), no en domingo (400); la cancha, activa (400); si choca con otro aprobado → 409 (y no se guarda nada: se deshace la transacción).
 //   No aplica el límite de 30 días de las solicitudes. Rechaza solas las pendientes que chocan.
-// - En cualquier otro caso (cancelado, sin cancha, sin hora o ya pasó): se cancela el apartado que tenía, si todavía
+// - En cualquier otro caso (cancelado, sin cancha o ya pasó): se cancela el apartado que tenía, si todavía
 //   no termina.
 async function syncGameReservation(user, game, transaction) {
   if (game.status === GAME_STATUS.FINISHED) return;
   const start = formatTime(game.game_time);
   const date = game.game_date;
-  const wanted = game.status === GAME_STATUS.SCHEDULED && game.court_id && start && `${date} ${start}` > nowStamp();
+  const wanted = game.status === GAME_STATUS.SCHEDULED && game.court_id && `${date} ${start}` > nowStamp();
 
   if (!wanted) {
     const existing = await CourtReservation.findOne({ where: { sports_game_id: game.id }, transaction, lock: transaction.LOCK.UPDATE });
@@ -296,6 +304,7 @@ async function syncGameReservation(user, game, transaction) {
     return;
   }
 
+  assertCourtDay(date);
   const end = gameReservationEnd(start);
   if (!end) {
     throw new HttpError(400, 'Para apartar la cancha, el partido debe empezar en una hora exacta entre las 07:00 y las 20:00');
@@ -397,7 +406,7 @@ async function getCourtSchedule(user, courtId, { from, to }) {
         { status: RESERVATION_STATUS.PENDING, user_id: user.id },
       ],
     },
-    include: [userInclude('requester'), gameRefInclude()],
+    include: [requesterInclude(), gameRefInclude()],
     order: [['reservation_date', 'ASC'], ['start_time', 'ASC']],
   });
   const item = (r) => ({
@@ -407,7 +416,7 @@ async function getCourtSchedule(user, courtId, { from, to }) {
     end_time: formatTime(r.end_time),
     purpose: r.purpose,
     status: r.status,
-    user: { id: r.requester.id, username: r.requester.username },
+    user: usersService.formatUserSummary(r.requester),
     game: r.game ? { id: r.game.id, title: r.game.title } : null,
     is_mine: r.user_id === user.id,
   });
@@ -439,14 +448,21 @@ async function findApprovedConflicts({ courtId, date, start, end, exceptId }, tr
   return approved.filter((r) => overlaps(start, end, formatTime(r.start_time), formatTime(r.end_time)));
 }
 
+// La universidad no abre los domingos (COURT_DAYS) → 400
+function assertCourtDay(date) {
+  if (!COURT_DAYS.includes(weekdayOf(date))) throw new HttpError(400, CLOSED_DAY_MESSAGE);
+}
+
 // Reglas de fecha y hora de una solicitud (start y end ya con formato 'HH:MM'; date 'YYYY-MM-DD'):
-// desde hoy hasta MAX_ADVANCE_DAYS días; si es hoy, la hora de inicio todavía no pasa; horario de las canchas.
+// desde hoy hasta MAX_ADVANCE_DAYS días; nunca en domingo (COURT_DAYS); si es hoy, la hora de inicio todavía no pasa;
+// horario de las canchas.
 function assertValidSlot(date, start, end) {
   const day = today();
   if (date < day) throw new HttpError(400, 'No se puede apartar una fecha que ya pasó');
   if (date > addDays(day, MAX_ADVANCE_DAYS)) {
     throw new HttpError(400, `Solo se puede apartar con máximo ${MAX_ADVANCE_DAYS} días de anticipación`);
   }
+  assertCourtDay(date);
   if (end <= start) throw new HttpError(400, 'La hora de fin debe ser posterior a la de inicio');
   const problem = slotProblem(start, end);
   if (problem) throw new HttpError(400, problem);
@@ -535,6 +551,39 @@ async function listReservations(user, { status = RESERVATION_STATUS.PENDING, cou
     offset: (page - 1) * size,
   });
   return paged(rows, count, page, size, 'reservations', (r) => formatReservation(r, user));
+}
+
+// Detalle de una solicitud: lo ven su solicitante y los responsables (los demás → 404, sin revelar que existe).
+// Agrega duration_hours y, SOLO para los responsables, las OTRAS solicitudes pendientes de esa cancha y ese día que
+// chocan con su horario (para decidir cuál aprobar). Dos consultas (la solicitud y las que chocan).
+async function getReservation(user, id) {
+  const reservation = await CourtReservation.findByPk(id, { include: reservationIncludes() });
+  const isManager = canManageSports(user);
+  if (!reservation || (reservation.user_id !== user.id && !isManager)) throw new HttpError(404, 'Apartado no encontrado');
+
+  const start = formatTime(reservation.start_time);
+  const end = formatTime(reservation.end_time);
+  let conflicts;
+  if (isManager) {
+    const pendingSameDay = await CourtReservation.findAll({
+      where: {
+        court_id: reservation.court_id,
+        reservation_date: reservation.reservation_date,
+        status: RESERVATION_STATUS.PENDING,
+        id: { [Op.ne]: id },
+      },
+      include: reservationIncludes(),
+      order: [['start_time', 'ASC'], ['id', 'ASC']],
+    });
+    conflicts = pendingSameDay
+      .filter((r) => overlaps(start, end, formatTime(r.start_time), formatTime(r.end_time)))
+      .map((r) => formatReservation(r, user));
+  }
+  return {
+    ...formatReservation(reservation, user),
+    duration_hours: (toMinutes(end) - toMinutes(start)) / 60,
+    ...(isManager && { conflicts }),
+  };
 }
 
 async function getPendingCount(user) {
@@ -673,6 +722,7 @@ module.exports = {
   createReservation,
   listMyReservations,
   listReservations,
+  getReservation,
   getPendingCount,
   approveReservation,
   rejectReservation,

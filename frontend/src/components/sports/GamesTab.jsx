@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { CalendarClock, Pencil, Plus, RefreshCw, Trash2, Trophy } from 'lucide-react'
+import { CalendarClock, Loader2, Pencil, Plus, RefreshCw, Trash2, Trophy } from 'lucide-react'
 import * as sportsApi from '../../api/sports.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { GAME_STATUS, GAME_WHEN, GAMES_PAGE_SIZE, SPORT_OPTIONS } from '../../constants/sports.js'
@@ -85,9 +85,10 @@ function GamesTab() {
         )}
       </div>
 
-      {/* key: al cambiar de deporte cada sección vuelve a su página 1 */}
-      <GamesSection key={`up-${sport}`} title="Próximos" when={GAME_WHEN.UPCOMING} sport={sport} version={version} actionsFor={actionsFor} emptyText="No hay partidos próximos." />
-      <GamesSection key={`res-${sport}`} title="Resultados" when={GAME_WHEN.RESULTS} sport={sport} version={version} actionsFor={actionsFor} emptyText="Todavía no hay resultados." />
+      {/* Sin key: al cambiar de deporte las secciones NO se vuelven a montar, así se quedan los resultados anteriores
+          (atenuados) mientras llegan los nuevos, en lugar de vaciarse y saltar de alto */}
+      <GamesSection title="Próximos" when={GAME_WHEN.UPCOMING} sport={sport} version={version} actionsFor={actionsFor} emptyText="No hay partidos próximos." />
+      <GamesSection title="Resultados" when={GAME_WHEN.RESULTS} sport={sport} version={version} actionsFor={actionsFor} emptyText="Todavía no hay resultados." />
 
       <GameFormModal
         open={Boolean(editing)}
@@ -112,9 +113,16 @@ function GamesTab() {
   )
 }
 
-// Una sección paginada ("Próximos" o "Resultados")
+// Una sección paginada ("Próximos" o "Resultados").
+// - La página vuelve a 1 al cambiar de deporte (se guarda junto con el deporte para el que se eligió).
+// - usePageQuery cancela la petición anterior (AbortController) y, mientras llega la nueva, sigue dando los datos
+//   anteriores: se muestran atenuados en lugar de vaciar la lista.
+// - Los skeletons solo salen en la primera carga, y el estado vacío solo cuando la carga terminó y de verdad no hay
+//   partidos. min-h reserva el alto para que el contenido no salte.
 function GamesSection({ title, when, sport, version, actionsFor, emptyText }) {
-  const [page, setPage] = useState(1)
+  const [pageState, setPageState] = useState({ sport, page: 1 })
+  const page = pageState.sport === sport ? pageState.page : 1
+  const setPage = (next) => setPageState({ sport, page: next })
   const { data, loading, error, retry } = usePageQuery(fetchGames, { when, sport, page, limit: GAMES_PAGE_SIZE, version })
   const games = data?.games ?? []
 
@@ -123,32 +131,38 @@ function GamesSection({ title, when, sport, version, actionsFor, emptyText }) {
       <h2 id={`games-${when}`} className="mb-3 flex items-center gap-2 text-lg font-semibold text-gray-900">
         <CalendarClock className="size-5 text-gray-400" aria-hidden="true" />
         {title}
-        {data && <span className="text-sm font-normal text-gray-500">({data.total})</span>}
+        {data && <span className={`text-sm font-normal text-gray-500 ${loading ? 'opacity-50' : ''}`}>({data.total})</span>}
+        <Loader2 className={`size-4 animate-spin text-gray-400 ${loading && data ? '' : 'invisible'}`} aria-hidden="true" />
       </h2>
 
-      {error ? (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <span>No se pudieron cargar los partidos. {error}</span>
-          <button type="button" onClick={retry} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
-            <RefreshCw className="size-4" aria-hidden="true" />
-            Reintentar
-          </button>
-        </div>
-      ) : !data ? (
-        <div className="grid gap-3 sm:grid-cols-2" aria-hidden="true">
-          {[0, 1].map((i) => (
-            <div key={i} className="h-40 animate-pulse rounded-xl bg-gray-200" />
-          ))}
-        </div>
-      ) : games.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-gray-300 bg-white px-4 py-8 text-center text-sm text-gray-500">{emptyText}</p>
-      ) : (
-        <div className={`grid gap-3 sm:grid-cols-2 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
-          {games.map((game) => (
-            <GameCard key={game.id} game={game} actions={actionsFor(game)} />
-          ))}
-        </div>
-      )}
+      <div className="min-h-40" aria-busy={loading}>
+        {error ? (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <span>No se pudieron cargar los partidos. {error}</span>
+            <button type="button" onClick={retry} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Reintentar
+            </button>
+          </div>
+        ) : !data || (loading && games.length === 0) ? (
+          // Primera carga, o la anterior estaba vacía: skeletons del alto de una tarjeta
+          <div className="grid gap-3 sm:grid-cols-2" aria-hidden="true">
+            {[0, 1].map((i) => (
+              <div key={i} className="h-40 animate-pulse rounded-xl bg-gray-200" />
+            ))}
+          </div>
+        ) : games.length === 0 ? (
+          <p className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white px-4 text-center text-sm text-gray-500">
+            {emptyText}
+          </p>
+        ) : (
+          <div className={`grid gap-3 transition-opacity sm:grid-cols-2 ${loading ? 'pointer-events-none opacity-50' : ''}`}>
+            {games.map((game) => (
+              <GameCard key={game.id} game={game} actions={actionsFor(game)} />
+            ))}
+          </div>
+        )}
+      </div>
 
       {data && (
         <div className="mt-3">

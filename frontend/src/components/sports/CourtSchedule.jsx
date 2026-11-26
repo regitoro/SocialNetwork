@@ -2,35 +2,50 @@ import { useCallback, useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2, RefreshCw } from 'lucide-react'
 import * as sportsApi from '../../api/sports.js'
 import { getErrorMessage } from '../../api/axios.js'
-import { COURT_SLOTS, MAX_ADVANCE_DAYS, addHours, overlaps } from '../../constants/sports.js'
-import { addDays, currentTime, formatDateLabel, formatDayParts, startOfWeek, today } from '../../utils/calendarDates.js'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { COURT_DAYS, COURT_SLOTS, MAX_ADVANCE_DAYS, RESERVATION_STATUS, addHours, overlaps } from '../../constants/sports.js'
+import { addDays, currentTime, formatDateLabel, formatDayParts, startOfWeek, today, weekdayOf } from '../../utils/calendarDates.js'
+import { canManageSports } from '../../utils/permissions.js'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
+import RequesterLink from './RequesterLink.jsx'
+import ReservationDetailModal from './ReservationDetailModal.jsx'
 import ReservationFormModal from './ReservationFormModal.jsx'
 
 const ROW_HEIGHT = 'h-14' // alto de cada bloque de 1 hora (en el escritorio y en el celular)
 const ROW_PX = 56 // el mismo alto en px, para los apartados de varias horas
 
-// Cuadrícula semanal de una cancha: columnas = días (lunes a domingo) y filas = horas de COURT_HOURS.
-// - Apartados aprobados: bloque de color con el propósito y "Apartado por @usuario".
+// ¿Abren las canchas ese día? (COURT_DAYS: de lunes a sábado)
+const isOpenDay = (date) => COURT_DAYS.includes(weekdayOf(date))
+// El primer día abierto desde date, avanzando (step 1) o retrocediendo (step -1)
+const openDayFrom = (date, step) => (isOpenDay(date) ? date : openDayFrom(addDays(date, step), step))
+
+// Cuadrícula semanal de una cancha: columnas = días abiertos (lunes a sábado, COURT_DAYS) y filas = horas de
+// COURT_HOURS. Arriba, la leyenda con los mismos estilos que los bloques.
+// - Apartados aprobados: bloque de color con el propósito y el solicitante (enlace a su perfil).
 // - Tus solicitudes pendientes: bloque con borde punteado y "Pendiente".
 // - Horas que ya pasaron (o a más de 30 días): gris.
 // - Hora libre: al tocarla se abre ReservationFormModal con la cancha, la fecha y la hora ya llenas.
-// En el escritorio se ve la semana completa (flechas = semana anterior / siguiente, sin pasar de 30 días adelante);
-// en el celular, un solo día (flechas = día anterior / siguiente). Las fechas son texto 'YYYY-MM-DD'.
+// - Tus bloques (y todos, para los responsables) abren ReservationDetailModal.
+// En el escritorio se ve la semana (flechas = semana anterior / siguiente, sin pasar de 30 días adelante); en el
+// celular, un solo día (las flechas se saltan el domingo). Las fechas son texto 'YYYY-MM-DD'.
+// Al cambiar de cancha o de semana NO se vacía: lo anterior se queda atenuado (y sin poder tocarse) hasta que llega
+// lo nuevo, y la petición anterior se cancela.
 function CourtSchedule({ court }) {
-  const firstDay = today()
-  const lastDay = addDays(firstDay, MAX_ADVANCE_DAYS)
+  const { user } = useAuth()
+  const isManager = canManageSports(user)
+  const realToday = today()
+  const firstDay = openDayFrom(realToday, 1)
+  const lastDay = openDayFrom(addDays(realToday, MAX_ADVANCE_DAYS), -1)
   const [focusDate, setFocusDate] = useState(firstDay) // día del celular; su semana es la del escritorio
   const weekStart = startOfWeek(focusDate)
-  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).filter(isOpenDay)
   const [reloadKey, setReloadKey] = useState(0)
   const [loaded, setLoaded] = useState({ key: null, data: null, error: '' })
   const [picked, setPicked] = useState(null) // { date, start } de la hora libre que se tocó
+  const [detailId, setDetailId] = useState(null)
   const [toast, setToast] = useState(null)
   const closeToast = useCallback(() => setToast(null), [setToast])
 
-  // Se pide la semana visible (7 días; el máximo del backend es 14). Si cambias de semana antes de que responda,
-  // la petición anterior se cancela.
   const requestKey = `${court.id}|${weekStart}|${reloadKey}`
   useEffect(() => {
     const controller = new AbortController()
@@ -44,8 +59,9 @@ function CourtSchedule({ court }) {
   }, [court.id, weekStart, requestKey])
 
   const loading = loaded.key !== requestKey
-  const data = loaded.data?.court.id === court.id ? loaded.data : null
-  const blocks = data ? [...data.approved, ...data.my_pending] : []
+  const reload = () => setReloadKey((k) => k + 1)
+  // Mientras carga se siguen viendo los bloques anteriores (aunque sean de otra cancha o semana), atenuados
+  const blocks = loaded.data ? [...loaded.data.approved, ...loaded.data.my_pending] : []
   const blocksOf = (date) => blocks.filter((b) => b.date === date).sort((a, b) => (a.start_time < b.start_time ? -1 : 1))
 
   // ¿Qué hay en esa hora de ese día?
@@ -53,37 +69,57 @@ function CourtSchedule({ court }) {
   const cellOf = (date, slot) => {
     const block = blocksOf(date).find((b) => overlaps(slot, addHours(slot, 1), b.start_time, b.end_time))
     if (block) return { kind: block.start_time === slot ? 'start' : 'covered', block }
-    if (date < firstDay || (date === firstDay && slot <= now) || date > lastDay) return { kind: 'unavailable' }
+    if (date < realToday || (date === realToday && slot <= now) || date > lastDay) return { kind: 'unavailable' }
     return { kind: 'free' }
   }
 
-  // Cambiar de semana (escritorio) o de día (celular) sin salir de hoy … hoy + 30 días
-  const clamp = (date) => (date < firstDay ? firstDay : date > lastDay ? lastDay : date)
+  // Semana (escritorio) y día (celular), siempre dentro de [firstDay, lastDay] y en un día abierto
+  const clamp = (date, step) => {
+    const inRange = date < firstDay ? firstDay : date > lastDay ? lastDay : date
+    const open = openDayFrom(inRange, step)
+    return open > lastDay ? openDayFrom(lastDay, -1) : open < firstDay ? firstDay : open
+  }
   const canPrevWeek = weekStart > firstDay
   const canNextWeek = addDays(weekStart, 7) <= lastDay
-  const moveWeek = (delta) => setFocusDate(clamp(addDays(weekStart, delta * 7)))
-  const canPrevDay = focusDate > firstDay
-  const canNextDay = focusDate < lastDay
+  const moveWeek = (delta) => setFocusDate(clamp(addDays(weekStart, delta * 7), 1))
+  const prevDay = openDayFrom(addDays(focusDate, -1), -1)
+  const nextDay = openDayFrom(addDays(focusDate, 1), 1)
+  const canPrevDay = prevDay >= firstDay
+  const canNextDay = nextDay <= lastDay
 
   const renderBlock = (block, { compact = false } = {}) => {
     const hours = Number(block.end_time.slice(0, 2)) - Number(block.start_time.slice(0, 2))
-    const pending = block.status === 'pending'
+    const pending = block.status === RESERVATION_STATUS.PENDING
+    const canOpen = block.is_mine || isManager // el detalle solo lo ven el solicitante y los responsables
     return (
       <div
         style={{ height: `${hours * ROW_PX - 4}px` }}
-        className={`flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs ${
+        className={`relative flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs ${
           pending ? 'border-2 border-dashed border-amber-400 bg-amber-50 text-amber-900' : 'bg-primary text-white'
-        }`}
+        } ${canOpen ? 'hover:brightness-110' : ''}`}
         title={`${block.start_time}–${block.end_time} · ${block.purpose}`}
       >
+        {/* El botón cubre todo el bloque; el enlace al perfil queda encima (z-10) */}
+        {canOpen && (
+          <button
+            type="button"
+            onClick={() => setDetailId(block.id)}
+            className="absolute inset-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+            aria-label={`Ver la solicitud de ${block.start_time} a ${block.end_time}`}
+          />
+        )}
         <span className="font-semibold">
           {block.start_time}–{block.end_time}
           {pending && ' · Pendiente'}
         </span>
         <span className={compact ? 'line-clamp-1' : 'line-clamp-2'}>{block.purpose}</span>
         {!pending && (
-          <span className="mt-auto truncate opacity-90">
-            {block.game ? 'Partido programado' : `Apartado por @${block.user.username}`}
+          <span className="mt-auto min-w-0">
+            {block.game ? (
+              <span className="opacity-90">Partido programado</span>
+            ) : (
+              <RequesterLink user={block.user} className="text-white" />
+            )}
           </span>
         )}
       </div>
@@ -101,31 +137,52 @@ function CourtSchedule({ court }) {
     </button>
   )
 
-  const busyOfPicked = picked ? blocksOf(picked.date) : []
+  // Atenuado y sin poder tocarse mientras llega lo nuevo
+  const gridState = loading ? 'pointer-events-none opacity-50 transition-opacity' : 'transition-opacity'
 
   return (
     <div className="space-y-3">
+      {/* Leyenda: los mismos estilos que los bloques. En celular se acomoda en dos líneas */}
+      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-600" aria-label="Leyenda">
+        <li className="flex items-center gap-1.5">
+          <span className="size-3.5 rounded-sm border border-dashed border-primary bg-white" aria-hidden="true" />
+          Libre, toca para apartar
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-3.5 rounded-sm bg-primary" aria-hidden="true" />
+          Apartado
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-3.5 rounded-sm border-2 border-dashed border-amber-400 bg-amber-50" aria-hidden="true" />
+          Tu solicitud pendiente
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-3.5 rounded-sm bg-gray-100 ring-1 ring-gray-200" aria-hidden="true" />
+          No disponible
+        </li>
+      </ul>
+
       {loaded.error && !loading && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           <span>No se pudo cargar el horario. {loaded.error}</span>
-          <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
+          <button type="button" onClick={reload} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
           </button>
         </div>
       )}
 
-      {/* Escritorio: semana completa */}
+      {/* Escritorio: la semana (lunes a sábado) */}
       <div className="hidden md:block">
         <div className="mb-2 flex items-center justify-between">
           <NavButton direction="prev" disabled={!canPrevWeek} onClick={() => moveWeek(-1)} label="Semana anterior" />
           <p className="flex items-center gap-2 text-sm font-medium text-gray-700" aria-live="polite">
-            {formatDateLabel(days[0], { weekday: false, year: false })} – {formatDateLabel(days[6], { weekday: false })}
-            {loading && <Loader2 className="size-4 animate-spin text-gray-400" aria-label="Cargando" />}
+            {formatDateLabel(days[0], { weekday: false, year: false })} – {formatDateLabel(days.at(-1), { weekday: false })}
+            <Loader2 className={`size-4 animate-spin text-gray-400 ${loading ? '' : 'invisible'}`} aria-hidden="true" />
           </p>
           <NavButton direction="next" disabled={!canNextWeek} onClick={() => moveWeek(1)} label="Semana siguiente" />
         </div>
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <div className={`overflow-x-auto rounded-xl border border-gray-200 bg-white ${gridState}`} aria-busy={loading}>
           <table className="w-full table-fixed border-collapse text-sm">
             <caption className="sr-only">Horario de {court.name}</caption>
             <thead>
@@ -136,7 +193,7 @@ function CourtSchedule({ court }) {
                 {days.map((date) => {
                   const parts = formatDayParts(date)
                   return (
-                    <th key={date} scope="col" className={`p-2 text-center ${date === firstDay ? 'text-primary' : 'text-gray-700'}`}>
+                    <th key={date} scope="col" className={`p-2 text-center ${date === realToday ? 'text-primary' : 'text-gray-700'}`}>
                       <span className="block text-xs font-medium uppercase">{parts.weekday}</span>
                       <span className="text-base font-semibold">{parts.day}</span>
                     </th>
@@ -174,17 +231,17 @@ function CourtSchedule({ court }) {
         </div>
       </div>
 
-      {/* Celular: un día a la vez */}
+      {/* Celular: un día a la vez (las flechas se saltan el domingo) */}
       <div className="md:hidden">
         <div className="mb-2 flex items-center justify-between">
-          <NavButton direction="prev" disabled={!canPrevDay} onClick={() => setFocusDate(clamp(addDays(focusDate, -1)))} label="Día anterior" />
+          <NavButton direction="prev" disabled={!canPrevDay} onClick={() => setFocusDate(clamp(prevDay, -1))} label="Día anterior" />
           <p className="flex items-center gap-2 text-sm font-medium text-gray-700 first-letter:uppercase" aria-live="polite">
             {formatDateLabel(focusDate, { year: false })}
-            {loading && <Loader2 className="size-4 animate-spin text-gray-400" aria-label="Cargando" />}
+            <Loader2 className={`size-4 animate-spin text-gray-400 ${loading ? '' : 'invisible'}`} aria-hidden="true" />
           </p>
-          <NavButton direction="next" disabled={!canNextDay} onClick={() => setFocusDate(clamp(addDays(focusDate, 1)))} label="Día siguiente" />
+          <NavButton direction="next" disabled={!canNextDay} onClick={() => setFocusDate(clamp(nextDay, 1))} label="Día siguiente" />
         </div>
-        <ul className="rounded-xl border border-gray-200 bg-white p-1">
+        <ul className={`rounded-xl border border-gray-200 bg-white p-1 ${gridState}`} aria-busy={loading}>
           {COURT_SLOTS.map((slot) => {
             const cell = cellOf(focusDate, slot)
             if (cell.kind === 'covered') return null
@@ -202,38 +259,19 @@ function CourtSchedule({ court }) {
         </ul>
       </div>
 
-      {/* Leyenda */}
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
-        <li className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm border border-dashed border-gray-300 bg-white" aria-hidden="true" />
-          Libre (toca para apartar)
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-primary" aria-hidden="true" />
-          Apartado
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm border-2 border-dashed border-amber-400 bg-amber-50" aria-hidden="true" />
-          Tu solicitud pendiente
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-gray-200" aria-hidden="true" />
-          No disponible
-        </li>
-      </ul>
-
       <ReservationFormModal
         open={Boolean(picked)}
         court={court}
         date={picked?.date}
         start={picked?.start}
-        busy={busyOfPicked}
+        busy={picked ? blocksOf(picked.date) : []}
         onClose={() => setPicked(null)}
         onCreated={() => {
-          setReloadKey((k) => k + 1)
+          reload()
           setToast({ id: Date.now(), text: 'Solicitud enviada. Te avisaremos cuando la revisen.' })
         }}
       />
+      <ReservationDetailModal reservationId={detailId} onClose={() => setDetailId(null)} onChanged={reload} />
       {toast && <FeedbackToast key={toast.id} text={toast.text} onClose={closeToast} />}
     </div>
   )

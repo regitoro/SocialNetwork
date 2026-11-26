@@ -133,6 +133,12 @@ function addDays(date, days) {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
+// Día de la semana de 'YYYY-MM-DD' (0 = domingo … 6 = sábado), en UTC para que no se mueva
+function weekdayOf(date) {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
 // Días de from a to (to - from). Como son 'YYYY-MM-DD', también se pueden comparar como texto (from <= to).
 function daysBetween(from, to) {
   const toUtc = (date) => {
@@ -174,5 +180,6 @@ module.exports = {
   currentTime,
   addDays,
   daysBetween,
+  weekdayOf,
   formatTime,
 };

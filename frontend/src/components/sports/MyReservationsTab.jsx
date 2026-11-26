@@ -6,6 +6,7 @@ import { MAX_PENDING_PER_USER, RESERVATION_STATUS, RESERVATION_STATUS_DISPLAY } 
 import { today } from '../../utils/calendarDates.js'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
+import ReservationDetailModal from './ReservationDetailModal.jsx'
 import ReservationItem from './ReservationItem.jsx'
 import { SECONDARY_BUTTON, chipClass } from './styles.js'
 
@@ -13,11 +14,13 @@ const STATUS_FILTERS = [{ value: '', label: 'Todos' }, ...Object.entries(RESERVA
 
 // Pestaña "Mis apartados": tus solicitudes con su estado (Pendiente, Aprobado, Rechazado con el motivo, Cancelado)
 // y "Cancelar" cuando se puede (can_cancel, lo calcula el backend: pendiente o aprobado y antes de que empiece).
+// Al tocar una se abre su detalle (ReservationDetailModal).
 function MyReservationsTab() {
   const [status, setStatus] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [loaded, setLoaded] = useState({ key: null, list: null, error: '' })
   const [cancelling, setCancelling] = useState(null)
+  const [detailId, setDetailId] = useState(null)
   const [toast, setToast] = useState(null)
   const closeToast = useCallback(() => setToast(null), [])
 
@@ -77,6 +80,7 @@ function MyReservationsTab() {
             <ReservationItem
               key={reservation.id}
               reservation={reservation}
+              onOpen={(r) => setDetailId(r.id)}
               actions={
                 reservation.can_cancel && (
                   <button type="button" onClick={() => setCancelling(reservation)} className={SECONDARY_BUTTON}>
@@ -103,6 +107,8 @@ function MyReservationsTab() {
         }}
         onClose={() => setCancelling(null)}
       />
+      {/* Al cancelar desde el detalle, la lista se vuelve a pedir */}
+      <ReservationDetailModal reservationId={detailId} onClose={() => setDetailId(null)} onChanged={() => setReloadKey((k) => k + 1)} />
       {toast && <FeedbackToast key={toast.id} text={toast.text} onClose={closeToast} />}
     </div>
   )

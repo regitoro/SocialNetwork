@@ -4,7 +4,7 @@ const { SPORT_TYPES, GAME_STATUS, MAX_TITLE, MAX_TEAM, MAX_LOCATION } = require(
 const SPORTS_GAME_TABLE = 'sports_games';
 
 // Un partido (próximo o con resultado). Lo crean, editan y borran Administrador y Administrativo.
-// game_date es DATEONLY (texto 'YYYY-MM-DD'); game_time null = sin hora definida.
+// game_date es DATEONLY (texto 'YYYY-MM-DD'); game_time (hora de inicio) es obligatoria.
 // home_score y away_score solo tienen valor cuando status = finished.
 // court_id (opcional): cancha donde se juega (si se borra la cancha, queda en null).
 const SportsGameSchema = {
@@ -36,7 +36,7 @@ const SportsGameSchema = {
   },
   game_time: {
     type: DataTypes.TIME,
-    allowNull: true,
+    allowNull: false,
   },
   location: {
     type: DataTypes.STRING(MAX_LOCATION),

@@ -55,8 +55,7 @@ function GameCard({ game, actions }) {
 
       <div className="space-y-1 text-sm text-gray-600">
         <p>
-          {formatDateLabel(game.date)}
-          {game.time ? ` · ${game.time}` : ''}
+          {formatDateLabel(game.date)} · {game.time}
           {finished && <span className="ml-2 font-medium text-green-700">Terminado</span>}
         </p>
         {place && (

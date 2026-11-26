@@ -4,7 +4,7 @@ import { getSport } from '../../constants/sports.js'
 import CourtSchedule from './CourtSchedule.jsx'
 import { INPUT_CLASS, LABEL_CLASS } from './styles.js'
 
-// Pestaña "Canchas": selector de cancha (solo las activas) y su cuadrícula semanal para apartar.
+// Pestaña "Canchas": selector de cancha (solo las activas), la leyenda y su cuadrícula semanal para apartar.
 function CourtsTab() {
   const { courts, loading, error } = useCourts()
   const [courtId, setCourtId] = useState(null) // null = la primera
@@ -35,8 +35,9 @@ function CourtsTab() {
           ))}
         </select>
       </div>
-      {/* key: al cambiar de cancha la cuadrícula vuelve a esta semana */}
-      <CourtSchedule key={court.id} court={court} />
+      {/* Sin key: al cambiar de cancha la cuadrícula no se vuelve a montar (no se vacía ni salta de alto); se queda en
+          la misma semana y muestra lo anterior atenuado hasta que llega el horario de la nueva cancha */}
+      <CourtSchedule court={court} />
     </div>
   )
 }

@@ -86,6 +86,13 @@ export async function cancelReservation(id, reason) {
   return data.reservation
 }
 
+// Detalle (el solicitante o un responsable): con duration_hours y, para los responsables, conflicts (las otras
+// pendientes que chocan) → reservation
+export async function getReservation(id) {
+  const { data } = await api.get(`/sports/reservations/${id}`)
+  return data.reservation
+}
+
 // --- Responsables (Administrador y Administrativo) ---
 
 // params: { status?, court_id?, page?, limit? } → { reservations, total, page, total_pages }

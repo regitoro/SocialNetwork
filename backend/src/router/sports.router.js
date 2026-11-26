@@ -27,6 +27,7 @@ router.post('/reservations', sportsController.createReservation); // { court_id,
 router.get('/reservations/mine', sportsController.listMyReservations); // ?status=
 router.get('/reservations/pending-count', sportsController.getPendingCount); // responsables
 router.get('/reservations', sportsController.listReservations); // ?status=pending&court_id=&page= (responsables)
+router.get('/reservations/:id', sportsController.getReservation); // el solicitante o un responsable
 router.patch('/reservations/:id/approve', sportsController.approveReservation);
 router.patch('/reservations/:id/reject', sportsController.rejectReservation); // { rejection_reason }
 router.patch('/reservations/:id/cancel', sportsController.cancelReservation); // { reason? }

@@ -78,3 +78,8 @@ export function formatDayParts(date) {
     month: parts({ month: 'short' }).replace('.', ''),
   }
 }
+
+// Día de la semana de 'YYYY-MM-DD' (0 = domingo … 6 = sábado), en UTC para que no se mueva
+export function weekdayOf(date) {
+  return toUtc(date).getUTCDay()
+}
