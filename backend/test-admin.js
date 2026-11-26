@@ -112,7 +112,7 @@ async function tests() {
     fila && fila.posts_count === 2 && fila.email === alumno.user.email && fila.is_active === true &&
       fila.role === ROLES.ALUMNO && 'avatar_url' in fila && 'created_at' in fila
   );
-  const byEmail = await list(admin, { q: `docente_${suffix}@prueba` });
+  const byEmail = await list(admin, { q: `docente_${suffix}@uvaq` });
   check('búsqueda por email → 1', byEmail.data.total === 1 && byEmail.data.users[0].id === docente.user.id);
   const admins = await list(admin, { q: suffix, role: ROLES.ADMINISTRADOR });
   check('filtro rol Administrador → 2', admins.data.total === 2);

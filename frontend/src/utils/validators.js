@@ -5,10 +5,33 @@ export const MIN_PASSWORD = 8
 export const MIN_USERNAME = 3
 export const MAX_USERNAME = 100
 
-export function validateEmail(email) {
+// allowedDomains (opcional): en el registro y en "Crear usuario", los dominios de GET /auth/config
+// (hooks/useAuthConfig). Sin la lista (todavía cargando) no se revisa el dominio: el backend lo valida igual.
+export function validateEmail(email, { allowedDomains } = {}) {
   if (!email.trim()) return 'El email es obligatorio'
   if (!EMAIL_REGEX.test(email.trim())) return 'El email no es válido'
+  if (allowedDomains && !isAllowedEmail(email, allowedDomains)) return emailDomainsMessage(allowedDomains)
   return null
+}
+
+// --- Correos institucionales: misma regla y mismos textos que backend/src/libs/auth.js ---
+// Compara EXACTAMENTE lo que va después de la última @ (sin espacios y en minúsculas) con la lista de dominios
+export function isAllowedEmail(email, allowedDomains) {
+  const normalized = email.trim().toLowerCase()
+  const at = normalized.lastIndexOf('@')
+  return at > 0 && allowedDomains.includes(normalized.slice(at + 1))
+}
+
+const domainList = (allowedDomains) => allowedDomains.map((domain) => `@${domain}`).join(', ')
+
+// Mismo mensaje que el 400 del backend
+export function emailDomainsMessage(allowedDomains) {
+  return `Solo se permiten correos institucionales (${domainList(allowedDomains)})`
+}
+
+// Texto de ayuda debajo del campo de email (sin la lista todavía: el texto general)
+export function emailDomainsHint(allowedDomains) {
+  return allowedDomains?.length ? `Usa tu correo institucional (${domainList(allowedDomains)})` : 'Usa tu correo institucional'
 }
 
 export function validatePassword(password, { checkLength = true } = {}) {

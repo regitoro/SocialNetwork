@@ -3,7 +3,14 @@ import { Loader2, X } from 'lucide-react'
 import * as adminApi from '../../api/admin.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { ROLES } from '../../constants/roles.js'
-import { MAX_USERNAME, compactErrors, validateEmail, validateUsername } from '../../utils/validators.js'
+import { useAuthConfig } from '../../hooks/useAuthConfig.js'
+import {
+  MAX_USERNAME,
+  compactErrors,
+  emailDomainsHint,
+  validateEmail,
+  validateUsername,
+} from '../../utils/validators.js'
 import FormField from '../FormField.jsx'
 import Modal from '../ui/Modal.jsx'
 import { TempPasswordNotice } from './TempPassword.jsx'
@@ -28,6 +35,7 @@ function CreateUserForm({ titleId, onClose, onCreated }) {
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState(null) // { user, temp_password } al crearlo
   const roleId = useId()
+  const { allowedEmailDomains } = useAuthConfig() // solo correos institucionales (como en el registro)
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -38,7 +46,10 @@ function CreateUserForm({ titleId, onClose, onCreated }) {
   const handleSubmit = async (event) => {
     event.preventDefault()
     setServerError('')
-    const newErrors = compactErrors({ username: validateUsername(form.username), email: validateEmail(form.email) })
+    const newErrors = compactErrors({
+      username: validateUsername(form.username),
+      email: validateEmail(form.email, { allowedDomains: allowedEmailDomains }),
+    })
     setErrors(newErrors)
     if (Object.keys(newErrors).length > 0) return
 
@@ -106,6 +117,7 @@ function CreateUserForm({ titleId, onClose, onCreated }) {
               value={form.email}
               onChange={handleChange}
               error={errors.email}
+              hint={emailDomainsHint(allowedEmailDomains)}
             />
             <div className="mb-4">
               <label htmlFor={roleId} className="mb-1 block text-sm font-medium text-gray-700">

@@ -3,7 +3,7 @@ const { HttpError, asyncHandler } = require('../libs/errors');
 const { readBoolean, readPositiveInt, readOptionalPositiveInt } = require('../libs/validators');
 const { ROLES } = require('../libs/roles');
 const { USER_STATUS } = require('../libs/admin');
-const { readEmail, readUsername } = require('./auth.controller');
+const { readNewAccountEmail, readUsername } = require('./auth.controller');
 
 const { MAX_QUERY_LENGTH } = adminService;
 const ROLE_NAMES = Object.values(ROLES);
@@ -94,7 +94,7 @@ const createUser = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const result = await adminService.createUser(req.user, {
     username: readUsername(body.username),
-    email: readEmail(body.email),
+    email: readNewAccountEmail(body.email), // solo correos institucionales (como en el registro)
     role: readRole(body.role),
   });
   res.status(201).json(result);

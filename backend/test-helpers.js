@@ -47,7 +47,7 @@ const trackUser = (id) => createdUsers.push(id);
 // la aprobación están en test-auth.js). Si se pide otro rol, también se cambia en la BD. → { token, user, username }
 async function createUser(name, role) {
   const username = `${name}_${suffix}`;
-  const email = `${username}@prueba.test`;
+  const email = `${username}@uvaq.edu.mx`;
   const password = 'password123';
   const reg = await call('POST', '/auth/register', null, { username, email, password });
   if (reg.status !== 201) throw new Error(`No se pudo registrar ${username}: ${reg.data?.message}`);

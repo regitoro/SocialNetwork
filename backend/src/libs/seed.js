@@ -10,6 +10,7 @@ const { ROLES } = require('./roles');
 const { LEVELS } = require('./levels');
 const { DEFAULT_CATEGORIES, CATEGORY_COLORS } = require('./calendar');
 const { DEFAULT_MARKETPLACE_CATEGORIES } = require('./marketplace');
+const { normalizeEmail, isAllowedEmail, emailDomainsMessage } = require('./auth');
 
 // Orden exacto: Alumno debe quedar con id 1 (default de users.role_id)
 const ROLE_ORDER = [ROLES.ALUMNO, ROLES.DOCENTE, ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR];
@@ -40,7 +41,11 @@ async function seedAdmin(adminRole) {
     throw new Error('Faltan ADMIN_EMAIL, ADMIN_USERNAME o ADMIN_PASSWORD en el .env');
   }
 
-  const email = ADMIN_EMAIL.trim().toLowerCase();
+  const email = normalizeEmail(ADMIN_EMAIL);
+  // El administrador también debe tener un correo institucional (misma regla que el registro)
+  if (!isAllowedEmail(email)) {
+    throw new Error(`ADMIN_EMAIL (${email}) no es un correo institucional. ${emailDomainsMessage()}: cámbialo en el .env`);
+  }
   const existing = await User.findOne({ where: { email } });
   if (existing) {
     // Datos de antes de la aprobación de cuentas: el administrador del seed siempre queda aprobado

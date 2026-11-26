@@ -7,7 +7,16 @@ const { io } = require('socket.io-client');
 const { User, Recover, SimulatedEmail } = require('./src/models');
 const { ROLES } = require('./src/libs/roles');
 const { ADMIN_EVENTS } = require('./src/libs/admin');
-const { AUTH_MESSAGES, FORGOT_PASSWORD_MESSAGE, TEMP_PASSWORD_LENGTH, hashToken } = require('./src/libs/auth');
+const {
+  AUTH_MESSAGES,
+  FORGOT_PASSWORD_MESSAGE,
+  TEMP_PASSWORD_LENGTH,
+  hashToken,
+  parseEmailDomains,
+  getAllowedEmailDomains,
+  isAllowedEmail,
+  emailDomainsMessage,
+} = require('./src/libs/auth');
 const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
 const { suffix, call, check, show, createUser, trackUser, loginAdmin, run } = require('./test-helpers');
 
@@ -51,6 +60,65 @@ async function forgot(email, rateKey = `auth-${suffix}`) {
 const login = (email, password) => call('POST', '/auth/login', null, { email, password });
 const lastEmailTo = (email) => SimulatedEmail.findOne({ where: { to_email: email }, order: [['id', 'DESC']] });
 
+// =====================================================================================
+// Solo correos institucionales (ALLOWED_EMAIL_DOMAINS) en el registro y en "Crear usuario" del panel
+// =====================================================================================
+async function institutionalEmails(admin) {
+  const domains = getAllowedEmailDomains();
+  const domainMessage = emailDomainsMessage();
+  const register = (name, email) => call('POST', '/auth/register', null, { username: `${name}_${suffix}`, email, password: 'password123' });
+  const trackByEmail = async (email) => {
+    const user = await User.findOne({ where: { email } });
+    if (user) trackUser(user.id);
+    return user;
+  };
+
+  const config = await call('GET', '/auth/config');
+  show('GET /auth/config (sin sesión)', config);
+  check('GET /auth/config es pública y devuelve los dominios del .env', config.status === 200 && JSON.stringify(config.data.allowed_email_domains) === JSON.stringify(domains));
+  check('el .env de las pruebas permite @uvaq.edu.mx', domains.includes('uvaq.edu.mx'), domains.join(', '));
+  check('el mensaje muestra los dominios de la configuración', domainMessage === `Solo se permiten correos institucionales (${domains.map((d) => `@${d}`).join(', ')})`, domainMessage);
+
+  const gmail = await register('d_gmail', `d_gmail_${suffix}@gmail.com`);
+  show('POST /auth/register con @gmail.com', gmail);
+  check('registro con @gmail.com → 400 con el mensaje de los dominios', gmail.status === 400 && gmail.data.message === domainMessage, gmail.data.message);
+  check('y no se creó la cuenta', (await trackByEmail(`d_gmail_${suffix}@gmail.com`)) === null);
+
+  const okEmail = `d_ok_${suffix}@uvaq.edu.mx`;
+  const ok = await register('d_ok', okEmail);
+  const okUser = await trackByEmail(okEmail);
+  check('registro con @uvaq.edu.mx → 201 y queda pendiente de aprobación', ok.status === 201 && ok.data.pending === true && okUser?.is_approved === false);
+
+  const upperEmail = `  D_MAYUS_${suffix}@UVAQ.EDU.MX  `;
+  const upper = await register('d_mayus', upperEmail);
+  const upperUser = await trackByEmail(`d_mayus_${suffix}@uvaq.edu.mx`);
+  check('email con mayúsculas y espacios → se acepta y se guarda en minúsculas', upper.status === 201 && upperUser?.email === `d_mayus_${suffix}@uvaq.edu.mx`, upperUser?.email);
+
+  for (const [index, [label, email]] of [
+    ['x@uvaq.edu.mx.otro.com', `d_otro_${suffix}@uvaq.edu.mx.otro.com`],
+    ['x@fakeuvaq.edu.mx', `d_fake_${suffix}@fakeuvaq.edu.mx`],
+    ['x@sub.uvaq.edu.mx (subdominio no listado)', `d_sub_${suffix}@sub.uvaq.edu.mx`],
+    ['dos @ (x@uvaq.edu.mx@gmail.com)', `d_dos_${suffix}@uvaq.edu.mx@gmail.com`],
+  ].entries()) {
+    const res = await register(`d_malo${index}`, email);
+    await trackByEmail(email.toLowerCase());
+    check(`registro con ${label} → 400`, res.status === 400, res.data.message);
+  }
+
+  const adminOther = await call('POST', '/admin/users', admin.token, { username: `d_panel_${suffix}`, email: `d_panel_${suffix}@gmail.com`, role: ROLES.DOCENTE });
+  await trackByEmail(`d_panel_${suffix}@gmail.com`);
+  show('POST /admin/users con @gmail.com', adminOther);
+  check('crear usuario desde el panel con otro dominio → 400 con el mismo mensaje', adminOther.status === 400 && adminOther.data.message === domainMessage, adminOther.data.message);
+
+  // Con dos dominios en ALLOWED_EMAIL_DOMAINS (se prueba la función directamente: el .env del servidor no cambia)
+  const two = parseEmailDomains(' uvaq.edu.mx , @Otra.Edu.MX ');
+  check('ALLOWED_EMAIL_DOMAINS con dos dominios (con espacios, @ y mayúsculas) → se normalizan', JSON.stringify(two) === JSON.stringify(['uvaq.edu.mx', 'otra.edu.mx']), two.join(', '));
+  check('con dos dominios, ambos se aceptan', isAllowedEmail('ana@uvaq.edu.mx', two) && isAllowedEmail(' BETO@OTRA.EDU.MX ', two));
+  check('con dos dominios, los demás siguen rechazados', !isAllowedEmail('ana@gmail.com', two) && !isAllowedEmail('ana@otra.edu.mx.com', two) && !isAllowedEmail('@uvaq.edu.mx', two));
+  check('el mensaje lista los dos dominios', emailDomainsMessage(two) === 'Solo se permiten correos institucionales (@uvaq.edu.mx, @otra.edu.mx)');
+  check('una lista vacía no acepta ningún correo', !isAllowedEmail('ana@uvaq.edu.mx', parseEmailDomains('')));
+}
+
 async function main() {
   try {
     await tests();
@@ -70,7 +138,7 @@ async function tests() {
   const requestEvent = nextEvent(adminSocket, 'notification:new');
   const countEvent = nextEvent(adminSocket, ADMIN_EVENTS.PENDING_USERS);
 
-  const pendingEmail = `a_pend_${suffix}@prueba.test`;
+  const pendingEmail = `a_pend_${suffix}@uvaq.edu.mx`;
   const pendingName = `a_pend_${suffix}`;
   const reg = await call('POST', '/auth/register', null, { username: pendingName, email: pendingEmail, password: 'password123' });
   show('POST /auth/register', reg);
@@ -112,7 +180,7 @@ async function tests() {
   check('ya aprobada, inicia sesión', approvedLogin.status === 200 && Boolean(approvedLogin.data.token));
 
   // Rechazar: borra la cuenta (solo si nunca fue aprobada)
-  const rejectEmail = `a_rech_${suffix}@prueba.test`;
+  const rejectEmail = `a_rech_${suffix}@uvaq.edu.mx`;
   await call('POST', '/auth/register', null, { username: `a_rech_${suffix}`, email: rejectEmail, password: 'password123' });
   const toReject = await User.findOne({ where: { email: rejectEmail } });
   trackUser(toReject.id);
@@ -121,10 +189,12 @@ async function tests() {
   check('rechazar una pendiente → 204 y la cuenta se borra', rejected.status === 204 && (await User.count({ where: { id: toReject.id } })) === 0);
   check('rechazar un usuario que no existe → 404', (await call('DELETE', `/admin/users/${toReject.id}/reject`, admin.token)).status === 404);
 
+  await institutionalEmails(admin);
+
   // =====================================================================================
   // 2. Usuario creado por el Administrador (contraseña temporal) y cambio obligatorio
   // =====================================================================================
-  const newEmail = `a_nuevo_${suffix}@prueba.test`;
+  const newEmail = `a_nuevo_${suffix}@uvaq.edu.mx`;
   const createdRes = await call('POST', '/admin/users', admin.token, { username: `a_nuevo_${suffix}`, email: newEmail, role: ROLES.DOCENTE });
   show('POST /admin/users', { status: createdRes.status, data: { ...createdRes.data, temp_password: '(oculta en el log)' } });
   if (createdRes.data?.user) trackUser(createdRes.data.user.id);
@@ -134,8 +204,8 @@ async function tests() {
   const welcome = await lastEmailTo(newEmail);
   check('la contraseña temporal también va en el correo simulado', welcome?.subject === 'Tu cuenta fue creada' && welcome.body_text.includes(temp));
   check('email repetido → 409', (await call('POST', '/admin/users', admin.token, { username: `a_otro_${suffix}`, email: newEmail, role: ROLES.ALUMNO })).status === 409);
-  check('rol inválido → 400', (await call('POST', '/admin/users', admin.token, { username: `a_otro_${suffix}`, email: `x_${suffix}@prueba.test`, role: 'Rey' })).status === 400);
-  check('un no administrador no crea usuarios → 403', (await call('POST', '/admin/users', alumno.token, { username: `a_otro_${suffix}`, email: `y_${suffix}@prueba.test`, role: ROLES.ALUMNO })).status === 403);
+  check('rol inválido → 400', (await call('POST', '/admin/users', admin.token, { username: `a_otro_${suffix}`, email: `x_${suffix}@uvaq.edu.mx`, role: 'Rey' })).status === 400);
+  check('un no administrador no crea usuarios → 403', (await call('POST', '/admin/users', alumno.token, { username: `a_otro_${suffix}`, email: `y_${suffix}@uvaq.edu.mx`, role: ROLES.ALUMNO })).status === 403);
 
   const tempLogin = await login(newEmail, temp);
   check('con la contraseña temporal el login funciona (must_change_password true)', tempLogin.status === 200 && tempLogin.data.user.must_change_password === true);
@@ -176,7 +246,7 @@ async function tests() {
   // 3. Recuperar contraseña (correo simulado)
   // =====================================================================================
   const target = alumno.user;
-  const unknown = await forgot(`nadie_${suffix}@prueba.test`);
+  const unknown = await forgot(`nadie_${suffix}@prueba.test`); // otro dominio: mismo mensaje genérico
   const known = await forgot(target.email);
   show('POST /auth/forgot-password', known);
   check('forgot-password responde lo mismo exista o no el correo', unknown.status === 200 && known.status === 200 && unknown.raw === known.raw && known.data.message === FORGOT_PASSWORD_MESSAGE);
@@ -187,6 +257,8 @@ async function tests() {
   check('el correo queda en simulated_emails con el enlace /recuperar/:token', resetMail?.subject === 'Recupera tu contraseña' && Boolean(token1));
   const stored = await Recover.findOne({ where: { user_id: target.id, used_at: null } });
   check('en recovers solo está el hash SHA-256 del token', stored?.token === hashToken(token1) && stored.token !== token1);
+  const otherDomain = await forgot(`alguien_${suffix}@gmail.com`, `auth-domain-${suffix}`);
+  check('forgot-password con un correo de otro dominio → el mismo mensaje genérico (200)', otherDomain.status === 200 && otherDomain.raw === known.raw);
   check('no hay correo para el email inexistente', (await lastEmailTo(`nadie_${suffix}@prueba.test`)) === null);
 
   await forgot(target.email); // pide otro: el anterior se invalida

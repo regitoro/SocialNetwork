@@ -32,13 +32,13 @@ async function main() {
   // --- Nombres reservados ---
   const reservado = await call('POST', '/auth/register', null, {
     username: 'Search',
-    email: `search_${suffix}@prueba.test`,
+    email: `search_${suffix}@uvaq.edu.mx`,
     password: 'password123',
   });
   check('no se puede registrar el username "search" (chocaría con la ruta)', reservado.status === 400, reservado.data.message);
   const corto = await call('POST', '/auth/register', null, {
     username: 'ab',
-    email: `corto_${suffix}@prueba.test`,
+    email: `corto_${suffix}@uvaq.edu.mx`,
     password: 'password123',
   });
   check('username de 2 caracteres → 400 (mínimo 3, para que el buscador lo encuentre)', corto.status === 400, corto.data.message);

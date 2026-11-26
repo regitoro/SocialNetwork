@@ -2,6 +2,12 @@ import api from './axios.js'
 
 // Cada función devuelve directamente el JSON del backend (response.data).
 
+// Configuración pública (sin sesión) → { allowed_email_domains: ['uvaq.edu.mx'] }
+export async function getConfig() {
+  const { data } = await api.get('/auth/config')
+  return data
+}
+
 // → { token, user } (403 si la cuenta está suspendida o pendiente de aprobación, con su mensaje)
 export async function login(email, password) {
   const { data } = await api.post('/auth/login', { email, password })

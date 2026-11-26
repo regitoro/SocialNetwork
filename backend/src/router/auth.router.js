@@ -6,6 +6,7 @@ const { FORGOT_PASSWORD_LIMIT } = require('../libs/auth');
 
 const router = express.Router();
 
+router.get('/config', authController.getConfig); // pública → { allowed_email_domains }
 router.post('/register', authController.register); // → 201 { pending: true }
 router.post('/login', authController.login);
 // Las dos únicas rutas que puede usar alguien con contraseña temporal (must_change_password)

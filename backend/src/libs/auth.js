@@ -27,6 +27,47 @@ const AUTH_MESSAGES = Object.freeze({
   SESSION_EXPIRED: 'Tu sesión se cerró porque cambió la contraseña. Inicia sesión de nuevo',
 });
 
+// --- Correos institucionales ---
+// Solo se crean cuentas con un correo de los dominios de ALLOWED_EMAIL_DOMAINS (.env, separados por comas). Se suma a
+// la aprobación del Administrador: el dominio filtra la entrada y el Administrador confirma que la persona sí es de
+// la institución (sin correos reales no se puede comprobar que el correo sea de quien se registra).
+// Si la variable no existe se usa el dominio de la institución; si existe pero está vacía, no se acepta ninguno.
+const DEFAULT_ALLOWED_EMAIL_DOMAINS = 'uvaq.edu.mx';
+
+// "uvaq.edu.mx, @Otra.edu.mx" → ['uvaq.edu.mx', 'otra.edu.mx']
+function parseEmailDomains(value) {
+  return String(value)
+    .split(',')
+    .map((domain) => domain.trim().toLowerCase().replace(/^@/, ''))
+    .filter(Boolean);
+}
+
+// Se lee en cada llamada (es barato) para no depender del orden en que se carga dotenv
+function getAllowedEmailDomains() {
+  return parseEmailDomains(process.env.ALLOWED_EMAIL_DOMAINS ?? DEFAULT_ALLOWED_EMAIL_DOMAINS);
+}
+
+// Forma única en que se guarda y se compara un email: sin espacios alrededor y en minúsculas
+function normalizeEmail(email) {
+  return typeof email === 'string' ? email.trim().toLowerCase() : '';
+}
+
+// ÚNICA regla de "¿este correo puede tener una cuenta?". Compara EXACTAMENTE lo que va después de la última @ con la
+// lista: x@uvaq.edu.mx.otro.com, x@fakeuvaq.edu.mx y x@sub.uvaq.edu.mx no pasan (salvo que ese dominio esté en la
+// lista). La usan el registro, "Crear usuario" del panel y el seed; un futuro "cambiar email" también debe usarla.
+// domains (opcional): para las pruebas; por defecto, los de ALLOWED_EMAIL_DOMAINS.
+function isAllowedEmail(email, domains = getAllowedEmailDomains()) {
+  const normalized = normalizeEmail(email);
+  const at = normalized.lastIndexOf('@');
+  if (at < 1) return false;
+  return domains.includes(normalized.slice(at + 1));
+}
+
+// "Solo se permiten correos institucionales (@uvaq.edu.mx)" con los dominios de la configuración
+function emailDomainsMessage(domains = getAllowedEmailDomains()) {
+  return `Solo se permiten correos institucionales (${domains.map((domain) => `@${domain}`).join(', ')})`;
+}
+
 // Contraseña temporal aleatoria con crypto.randomInt (seguro; Math.random no lo es)
 function generateTempPassword(length = TEMP_PASSWORD_LENGTH) {
   let password = '';
@@ -51,4 +92,9 @@ module.exports = {
   generateTempPassword,
   generateResetToken,
   hashToken,
+  parseEmailDomains,
+  getAllowedEmailDomains,
+  normalizeEmail,
+  isAllowedEmail,
+  emailDomainsMessage,
 };

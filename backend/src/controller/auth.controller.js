@@ -1,7 +1,14 @@
 const authService = require('../service/auth.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
 const { readBirthdate } = require('../libs/validators');
-const { MIN_PASSWORD, FORGOT_PASSWORD_MESSAGE } = require('../libs/auth');
+const {
+  MIN_PASSWORD,
+  FORGOT_PASSWORD_MESSAGE,
+  normalizeEmail,
+  isAllowedEmail,
+  emailDomainsMessage,
+  getAllowedEmailDomains,
+} = require('../libs/auth');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Chocarían con las rutas /users/me y /users/search (el perfil sería /users/:username)
@@ -14,10 +21,21 @@ const MAX_EMAIL = 150;
 
 // --- Validaciones reutilizables (lanzan 400 si algo está mal) ---
 
+// Email con formato válido, ya normalizado (normalizeEmail). Login y forgot-password solo usan esta: con un
+// correo de otro dominio, forgot-password responde el mismo mensaje genérico de siempre.
 function readEmail(value) {
-  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const email = normalizeEmail(value);
   if (!EMAIL_REGEX.test(email) || email.length > MAX_EMAIL) {
     throw new HttpError(400, 'El email no es válido');
+  }
+  return email;
+}
+
+// Email de una cuenta NUEVA (registro y "Crear usuario" del panel): además, de un dominio institucional
+function readNewAccountEmail(value) {
+  const email = readEmail(value);
+  if (!isAllowedEmail(email)) {
+    throw new HttpError(400, emailDomainsMessage());
   }
   return email;
 }
@@ -64,7 +82,7 @@ const register = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const result = await authService.register({
     username: readUsername(body.username),
-    email: readEmail(body.email),
+    email: readNewAccountEmail(body.email),
     password: readPassword(body.password, { checkLength: true }),
     birthdate: readBirthdate(body.birthdate),
   });
@@ -80,6 +98,11 @@ const login = asyncHandler(async (req, res) => {
   });
   res.json(result);
 });
+
+// GET /auth/config (pública) → { allowed_email_domains }: lo que el frontend necesita antes de iniciar sesión
+const getConfig = (req, res) => {
+  res.json({ allowed_email_domains: getAllowedEmailDomains() });
+};
 
 const me = asyncHandler(async (req, res) => {
   const user = await authService.getMe(req.user.id);
@@ -119,7 +142,9 @@ const resetPassword = asyncHandler(async (req, res) => {
 
 module.exports = {
   readEmail,
+  readNewAccountEmail,
   readUsername,
+  getConfig,
   register,
   login,
   me,

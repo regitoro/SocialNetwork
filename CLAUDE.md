@@ -100,14 +100,15 @@ Sincronización del esquema:
 ### Seeds (`npm run seed`, idempotente, en este orden)
 1. **roles:** `Alumno` (id 1), `Docente`, `Administrativo`, `Administrador`. Los nombres son exactos, con mayúscula inicial.
 2. **levels:** `Institucional`, `Amigos`, `Privado`.
-3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`), ya aprobado (`is_approved = true`).
-   - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores.
+3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`), ya aprobado (`is_approved = true`). Si `ADMIN_EMAIL` no es institucional (`isAllowedEmail`), el seed se detiene con un error.
+   - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores, y **todos** sus usuarios con correos `@uvaq.edu.mx` y nombres ficticios (`DEMO.md` debe listar esos correos). **Todavía no existen** ni el seed de demostración ni `DEMO.md`.
 4. Categorías del marketplace y del calendario (cuando existan esos módulos).
 
 ## Reglas de negocio acordadas
 
 ### Roles
 - Al registrarse, todos son `Alumno`; el usuario **no** elige su rol. La cuenta queda **pendiente** hasta que un `Administrador` la apruebe (ver "Cuentas").
+- **Solo correos institucionales** (ver "Correos institucionales", en "Cuentas"): se suma a la aprobación del `Administrador`.
 - Usernames de 3 a 100 caracteres (el buscador exige mínimo 2, así que uno más corto nunca se encontraría). `me` y `search` están reservados.
 - Solo un `Administrador` cambia roles o suspende cuentas (`users.is_active`).
 - Hasta Noticias, `Docente` y `Alumno` tenían los mismos permisos. A partir de Grupos se distinguen: el `Docente` crea grupos de **Clase** y, si es admin de un grupo, crea eventos de ese grupo; un `Alumno` nunca crea eventos, aunque sea admin del grupo (ver "Permisos por rol").
@@ -488,6 +489,15 @@ Ref: simulated_emails.user_id > users.id [delete: set null]
 Table recovers { id, user_id, token varchar(255) [unique], expires_at, used_at, created_at, updated_at }
 ```
 
+**Correos institucionales** (se suma a la aprobación: el dominio filtra la entrada y el `Administrador` confirma que la persona sí es de la institución, porque sin correos reales no se puede comprobar que el correo sea de quien se registra)
+- `ALLOWED_EMAIL_DOMAINS=uvaq.edu.mx` en `.env` / `.env.example` (lista separada por comas; sin la variable se usa `uvaq.edu.mx`; vacía → no se acepta ninguno).
+- La regla vive **solo** en `isAllowedEmail(email, domains?)` (`libs/auth.js`, con `normalizeEmail`, `parseEmailDomains`, `getAllowedEmailDomains` y `emailDomainsMessage`): normaliza (`trim` + minúsculas) y compara **exactamente** lo que va después de la última `@` con la lista. `x@uvaq.edu.mx.otro.com`, `x@fakeuvaq.edu.mx` y `x@sub.uvaq.edu.mx` no pasan (salvo que ese dominio esté en la lista).
+- Se usa en **todos** los lugares donde se crea una cuenta: `POST /auth/register` y `POST /admin/users` (con `readNewAccountEmail` en `auth.controller`, → 400 "Solo se permiten correos institucionales (@uvaq.edu.mx)" con los dominios de la configuración) y el seed (`ADMIN_EMAIL`). **Si algún día se agrega un endpoint para cambiar el email, también debe usar `isAllowedEmail`** (con `readNewAccountEmail`).
+- Login y `forgot-password` solo validan el formato (`readEmail`): con un correo de otro dominio, `forgot-password` responde el mismo mensaje genérico de siempre.
+- `GET /auth/config` (pública) → `{ allowed_email_domains }`. Se prefirió a una variable `VITE_*` para que la lista viva en un solo lugar (el `.env` del backend) y cambiarla no obligue a recompilar el frontend.
+- Frontend: `hooks/useAuthConfig` (una sola petición compartida) y en `utils/validators.js` la misma regla y textos (`isAllowedEmail`, `emailDomainsMessage`, `emailDomainsHint`; `validateEmail(email, { allowedDomains })`). Registro y "Crear usuario" del panel muestran debajo del email "Usa tu correo institucional (@uvaq.edu.mx)" (`hint` de `FormField`) y validan antes de enviar con el mismo mensaje del backend (si la lista aún no llegó, solo valida el backend).
+- Los scripts de prueba usan correos `@uvaq.edu.mx` (`createUser` de `test-helpers.js`); `test-auth.js` prueba los dominios (incluida una lista con dos dominios, llamando a la función directamente).
+
 **Aprobación de cuentas**
 - Registrarse crea la cuenta (`Alumno`) con `is_approved = false` y responde 201 `{ pending: true }` **sin token**. Login de una pendiente → 403 "Tu cuenta está pendiente de aprobación por un administrador" (distinto de "Cuenta suspendida"; mensajes en `AUTH_MESSAGES`, `libs/auth.js`).
 - Al registrarse se avisa a los administradores activos con `account_request` (`notifyMany`, `reference_id` = id de quien se registró) y se emite `users:pending-count` `{ pending_count }` (`ADMIN_EVENTS.PENDING_USERS`).
@@ -680,6 +690,7 @@ Ref: reports.reviewed_by > users.id [delete: set null]
   - Imágenes de más de 5 MB: compresión en el navegador (ver "Publicaciones").
 - Respuestas a comentarios y menciones (parte B), en posts y Marketplace: `parent_id` en `comments` y `marketplace_comments` (requirió `npm run db:reset`), 4 tipos de notificación nuevos, `getReplies`, `extractMentions` y `commentRecipients` en `libs/engagement.js`; en el frontend, hilos y "Responder" en `CommentSection`, `ui/RichText`, autocompletado de menciones y los textos de las notificaciones.
 - Filtros del Feed (Todos · Amigos · Oficial): `?filter=` en `GET /posts` (sin cambios en la BD), pestañas en el Feed con el filtro en la URL, `useFeed` con `filter` y `AbortController`, estados vacíos por filtro y aviso al publicar algo que no entra en el filtro activo. Ver "Publicaciones".
+- Solo correos institucionales: `ALLOWED_EMAIL_DOMAINS`, `isAllowedEmail` en `libs/auth.js` (registro, "Crear usuario" del panel y seed), `GET /auth/config` y validación con texto de ayuda en Registro y "Crear usuario"; los tests usan `@uvaq.edu.mx`. Ver "Cuentas → Correos institucionales".
 - Cuentas (parte C): aprobación de cuentas, usuarios creados por el Administrador con contraseña temporal, cambio obligatorio, recuperar contraseña y cerrar sesiones al cambiarla, todo con **correos simulados** (`libs/mailer.js`, tabla `simulated_emails`, pestaña "Correos simulados"); columnas nuevas en `users` (requirió `npm run db:reset`) y `test-auth.js`.
 - `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` / `npm run test:auth` (con `test-helpers.js`, cuyo `createUser` registra y aprueba la cuenta en la BD; de `test:notifications` a `test:calendar` usan `socket.io-client`).
 
@@ -746,7 +757,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 Úsalos para ordenar los siguientes pasos. Las prioridades son: P1 = núcleo indispensable, P2 = importante, P3 = deseable si hay tiempo. Los marcados con ✅ ya están hechos.
 
 ## 1. Usuarios y autenticación
-- ✅ [P1] Registro con username, email y contraseña (rol Alumno por defecto).
+- ✅ [P1] Registro con username, email y contraseña (rol Alumno por defecto). Solo correos institucionales (`ALLOWED_EMAIL_DOMAINS`), además de la aprobación del Administrador.
 - ✅ [P1] Inicio y cierre de sesión con JWT; la sesión se mantiene al recargar.
 - ✅ [P1] Cuatro roles: Alumno, Docente, Administrativo y Administrador.
 - ✅ [P1] Rutas protegidas por sesión y por rol.

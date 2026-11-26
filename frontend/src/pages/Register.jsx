@@ -4,9 +4,11 @@ import { CheckCircle2 } from 'lucide-react'
 import { LOGIN_PATH } from '../constants/auth.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getErrorMessage } from '../api/axios.js'
+import { useAuthConfig } from '../hooks/useAuthConfig.js'
 import {
   MAX_USERNAME,
   compactErrors,
+  emailDomainsHint,
   validateEmail,
   validatePassword,
   validateUsername,
@@ -21,6 +23,7 @@ const EMPTY_FORM = { username: '', email: '', password: '', confirmPassword: '',
 function Register() {
   const { register } = useAuth()
   const navigate = useNavigate()
+  const { allowedEmailDomains } = useAuthConfig() // solo correos institucionales
 
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
@@ -40,7 +43,7 @@ function Register() {
 
     const newErrors = compactErrors({
       username: validateUsername(form.username),
-      email: validateEmail(form.email),
+      email: validateEmail(form.email, { allowedDomains: allowedEmailDomains }),
       password: validatePassword(form.password),
       // Solo se valida aquí, no se envía al backend
       confirmPassword:
@@ -111,6 +114,7 @@ function Register() {
           value={form.email}
           onChange={handleChange}
           error={errors.email}
+          hint={emailDomainsHint(allowedEmailDomains)}
         />
         <FormField
           label="Contraseña"
