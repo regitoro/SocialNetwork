@@ -66,7 +66,10 @@ async function createAccount(
   { username, email, password, birthdate = null, roleName = ROLES.ALUMNO, isApproved = false, mustChangePassword = false },
   { transaction }
 ) {
-  const existing = await User.findOne({ where: { [Op.or]: [{ email }, { username }] }, transaction });
+  // El username se compara SIN distinguir mayúsculas: "Ana" y "ana" no pueden ser dos cuentas distintas
+  // (una podría hacerse pasar por la otra). Se guarda tal como lo escribió.
+  const sameUsername = sequelize.where(sequelize.fn('lower', sequelize.col('username')), username.toLowerCase());
+  const existing = await User.findOne({ where: { [Op.or]: [{ email }, sameUsername] }, transaction });
   if (existing) {
     throw new HttpError(409, existing.email === email ? 'El email ya está registrado' : 'El nombre de usuario ya está en uso');
   }

@@ -7,7 +7,11 @@ const { HttpError } = require('./errors');
 // - En memoria: si el servidor se reinicia, los contadores empiezan de cero (suficiente para este proyecto).
 // - Solo en NODE_ENV=development, la cabecera X-Test-Rate-Key reemplaza a la IP: así los scripts de prueba usan
 //   un contador propio en cada corrida y no se bloquean entre sí. En producción se ignora.
-function rateLimit({ max, windowMs, message = 'Demasiados intentos. Intenta de nuevo más tarde' }) {
+// Opciones extra:
+// - keyOf(req): agrega algo a la clave además de la IP (ej. el email del login: cada cuenta lleva su contador).
+// - countOnly(res): si se pasa, solo cuentan las respuestas que cumplan la condición (ej. solo los intentos FALLIDOS
+//   del login; entrar bien no gasta intentos). Se revisa al terminar la respuesta.
+function rateLimit({ max, windowMs, message = 'Demasiados intentos. Intenta de nuevo más tarde', keyOf, countOnly }) {
   const hits = new Map(); // clave → { count, resetAt }
 
   return (req, res, next) => {
@@ -18,16 +22,25 @@ function rateLimit({ max, windowMs, message = 'Demasiados intentos. Intenta de n
     }
 
     const testKey = process.env.NODE_ENV === 'development' ? req.get('X-Test-Rate-Key') : null;
-    const key = testKey ? `test:${testKey}` : req.ip;
-    const entry = hits.get(key);
+    const baseKey = testKey ? `test:${testKey}` : req.ip;
+    const key = keyOf ? `${baseKey}|${keyOf(req)}` : baseKey;
+
+    let entry = hits.get(key);
     if (!entry || entry.resetAt <= now) {
-      hits.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
+      entry = { count: 0, resetAt: now + windowMs };
+      hits.set(key, entry);
     }
-    entry.count += 1;
-    if (entry.count > max) {
+    if (entry.count >= max) {
       res.set('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
       return next(new HttpError(429, message));
+    }
+
+    if (countOnly) {
+      res.on('finish', () => {
+        if (countOnly(res)) entry.count += 1;
+      });
+    } else {
+      entry.count += 1;
     }
     next();
   };

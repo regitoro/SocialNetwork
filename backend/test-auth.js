@@ -119,6 +119,63 @@ async function institutionalEmails(admin) {
   check('una lista vacía no acepta ningún correo', !isAllowedEmail('ana@uvaq.edu.mx', parseEmailDomains('')));
 }
 
+// =====================================================================================
+// Usernames sin distinguir mayúsculas y límite de intentos fallidos del login
+// =====================================================================================
+async function usernamesAndLoginLimit(admin) {
+  const base = `e_caso_${suffix}`;
+  const first = await call('POST', '/auth/register', null, { username: base, email: `${base}@uvaq.edu.mx`, password: 'password123' });
+  const firstUser = await User.findOne({ where: { email: `${base}@uvaq.edu.mx` } });
+  if (firstUser) trackUser(firstUser.id);
+  check('registro de un username nuevo → 201', first.status === 201);
+
+  const upperEmail = `e_caso2_${suffix}@uvaq.edu.mx`;
+  const upper = await call('POST', '/auth/register', null, { username: base.toUpperCase(), email: upperEmail, password: 'password123' });
+  const upperUser = await User.findOne({ where: { email: upperEmail } });
+  if (upperUser) trackUser(upperUser.id);
+  check('el mismo username con otras mayúsculas → 409 (no se crea)', upper.status === 409 && upperUser === null, upper.data?.message);
+
+  const panelEmail = `e_caso3_${suffix}@uvaq.edu.mx`;
+  const panel = await call('POST', '/admin/users', admin.token, { username: `E_Caso_${suffix}`, email: panelEmail, role: ROLES.ALUMNO });
+  const panelUser = await User.findOne({ where: { email: panelEmail } });
+  if (panelUser) trackUser(panelUser.id);
+  check('"Crear usuario" del panel con otras mayúsculas → 409', panel.status === 409 && panelUser === null);
+
+  // Login: 10 intentos fallidos pasan (401) y el 11.º → 429, aunque ya sea la contraseña correcta
+  const target = await createUser('e_limite');
+  const statuses = [];
+  for (let i = 0; i < 10; i++) statuses.push((await login(`${target.username}@uvaq.edu.mx`, 'incorrecta123')).status);
+  check('login: 10 intentos fallidos → 401 cada uno', statuses.every((s) => s === 401), statuses.join(','));
+  const blocked = await login(`${target.username}@uvaq.edu.mx`, 'password123');
+  check('el intento 11 → 429 aunque la contraseña sea correcta', blocked.status === 429, blocked.data?.message);
+  check('con un correo distinto no se bloquea', (await login(`nadie_${suffix}@uvaq.edu.mx`, 'incorrecta123')).status === 401);
+
+  // Entrar bien no gasta intentos
+  const other = await createUser('e_bien');
+  const okStatuses = [];
+  for (let i = 0; i < 12; i++) okStatuses.push((await login(`${other.username}@uvaq.edu.mx`, 'password123')).status);
+  check('12 logins correctos seguidos → todos 200', okStatuses.every((s) => s === 200), okStatuses.join(','));
+}
+
+// =====================================================================================
+// Respuestas de error de la API (ids enormes, body demasiado grande, ruta inexistente)
+// =====================================================================================
+async function apiErrors(user) {
+  const bigId = 99999999999; // más grande que un integer de PostgreSQL
+  const readBig = await call('PATCH', `/notifications/${bigId}/read`, user.token);
+  check('id más grande que un integer → 400 (no 500)', readBig.status === 400, readBig.data?.message);
+  const chatBig = await call('POST', '/chat/conversations', user.token, { user_id: bigId });
+  check('user_id más grande que un integer → 400 (no 500)', chatBig.status === 400, chatBig.data?.message);
+  check('el id máximo de un integer sigue siendo válido (404)', (await call('PATCH', '/notifications/2147483647/read', user.token)).status === 404);
+
+  const huge = await call('POST', '/posts', user.token, { content: 'x'.repeat(200 * 1024) });
+  check('body de más de 100 KB → 413 { message }', huge.status === 413 && typeof huge.data?.message === 'string', huge.data?.message);
+
+  const missing = await call('GET', '/no-existe', user.token);
+  check('ruta inexistente de la API → 404 en JSON', missing.status === 404 && missing.data?.message === 'Ruta no encontrada');
+  check('también sin sesión y con otro método', (await call('POST', '/auth/no-existe')).status === 404);
+}
+
 async function main() {
   try {
     await tests();
@@ -190,6 +247,8 @@ async function tests() {
   check('rechazar un usuario que no existe → 404', (await call('DELETE', `/admin/users/${toReject.id}/reject`, admin.token)).status === 404);
 
   await institutionalEmails(admin);
+  await usernamesAndLoginLimit(admin);
+  await apiErrors(alumno);
 
   // =====================================================================================
   // 2. Usuario creado por el Administrador (contraseña temporal) y cambio obligatorio

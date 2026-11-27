@@ -2,13 +2,14 @@ const express = require('express');
 const authController = require('../controller/auth.controller');
 const { authenticateAllowingPasswordChange } = require('../libs/auth.middleware');
 const { rateLimit } = require('../libs/rateLimit');
-const { FORGOT_PASSWORD_LIMIT } = require('../libs/auth');
+const { FORGOT_PASSWORD_LIMIT, LOGIN_LIMIT } = require('../libs/auth');
 
 const router = express.Router();
 
 router.get('/config', authController.getConfig); // pública → { allowed_email_domains }
 router.post('/register', authController.register); // → 201 { pending: true }
-router.post('/login', authController.login);
+// Máximo 10 intentos fallidos cada 15 minutos por IP y correo (contra adivinar contraseñas)
+router.post('/login', rateLimit(LOGIN_LIMIT), authController.login);
 // Las dos únicas rutas que puede usar alguien con contraseña temporal (must_change_password)
 router.get('/me', authenticateAllowingPasswordChange, authController.me);
 router.post('/change-password', authenticateAllowingPasswordChange, authController.changePassword);

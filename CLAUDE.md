@@ -61,7 +61,9 @@ Flujo: `router` → `controller` → `service` → `models`.
 | reports | reports |
 | admin | users, roles, simulated_emails (más conteos de otras tablas para estadísticas) |
 
-- Errores: los services lanzan `HttpError(status, message)`, los controllers van envueltos en `asyncHandler` y un único `errorHandler` responde `{ message }`.
+- Errores: los services lanzan `HttpError(status, message)`, los controllers van envueltos en `asyncHandler` y un único `errorHandler` responde `{ message }` (también JSON mal formado → 400 y body de más de 100 KB → 413). Una ruta inexistente bajo `/api` → 404 `{ message: 'Ruta no encontrada' }` (`notFoundHandler`, al final de `router/index.js`).
+- Los ids de la URL y del body se leen con `readPositiveInt` (`libs/validators.js`): de 1 a `MAX_INT` (2147483647, el máximo de un `integer` de PostgreSQL); uno más grande → 400.
+- Dentro de una transacción, las consultas van **una tras otra** (no `Promise.all`): comparten la misma conexión y `pg` no permite consultas simultáneas en ella.
 - Nunca escribir a mano nombres ni ids de roles o niveles: usar las constantes `ROLES` y `LEVELS` (en `libs/` y en `frontend/src/constants/`).
 - Las reglas de permisos y visibilidad viven en **una sola función** cada una (`getAllowedLevels`, `buildVisibilityFilter`, `assertCanView`).
 - Las respuestas se formatean con funciones únicas (`formatUser`, `formatPost`).
@@ -115,7 +117,7 @@ Sincronización del esquema:
 ### Roles
 - Al registrarse, todos son `Alumno`; el usuario **no** elige su rol. La cuenta queda **pendiente** hasta que un `Administrador` la apruebe (ver "Cuentas").
 - **Solo correos institucionales** (ver "Correos institucionales", en "Cuentas"): se suma a la aprobación del `Administrador`.
-- Usernames de 3 a 100 caracteres (el buscador exige mínimo 2, así que uno más corto nunca se encontraría). `me` y `search` están reservados.
+- Usernames de 3 a 100 caracteres (el buscador exige mínimo 2, así que uno más corto nunca se encontraría). `me` y `search` están reservados. Son únicos **sin distinguir mayúsculas** (`Ana` y `ana` → 409; `createAccount` compara con `lower(username)`), pero se guardan tal como se escribieron.
 - Solo un `Administrador` cambia roles o suspende cuentas (`users.is_active`).
 - Hasta Noticias, `Docente` y `Alumno` tenían los mismos permisos. A partir de Grupos se distinguen: el `Docente` crea grupos de **Clase** y, si es admin de un grupo, crea eventos de ese grupo; un `Alumno` nunca crea eventos, aunque sea admin del grupo (ver "Permisos por rol").
 
@@ -652,6 +654,8 @@ Table recovers { id, user_id, token varchar(255) [unique], expires_at, used_at, 
 - `POST /auth/forgot-password { email }` responde **siempre** `{ message: FORGOT_PASSWORD_MESSAGE }` y **nunca** devuelve el enlace ni el token. Si el usuario existe, está activo y aprobado: token de `crypto.randomBytes(32)`, en `recovers` solo su hash SHA-256 (`hashToken`), vence en 1 hora, borra los anteriores sin usar y manda el correo simulado con `${FRONTEND_URL}/recuperar/:token`. Rate limit: 5 cada 15 minutos por IP (`libs/rateLimit.js`, en memoria).
 - `GET /auth/reset-password/:token` → `{ valid: true }` o 400 "El enlace no es válido o ya expiró". `POST /auth/reset-password/:token { new_password }` lo marca usado (`used_at`, con `FOR UPDATE`), quita la contraseña temporal y cierra todas las sesiones.
 
+**Límite de intentos del login:** máximo 10 intentos **fallidos** (401) cada 15 minutos por IP y correo (`LOGIN_LIMIT` en `libs/auth.js`, con `rateLimit({ keyOf, countOnly })`); entrar bien no gasta intentos. Al pasarse → 429 "Demasiados intentos fallidos. Espera 15 minutos e intenta de nuevo" aunque la contraseña ya sea la correcta (el login lo muestra como cualquier error).
+
 **Cerrar sesiones al cambiar la contraseña**
 - `authService.getActiveUser(payload)` (la usan `authenticate` y el socket) rechaza con 401 los tokens con `iat` **anterior** a `password_changed_at`. `signToken` pone `iat` con milisegundos (`Date.now() / 1000`) para distinguir un token emitido en el mismo segundo que el cambio.
 - Cambiar o restablecer la contraseña desconecta los sockets del usuario (`disconnectUser`).
@@ -834,6 +838,7 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - Correcciones de Deportes: detalle de una solicitud (`GET /sports/reservations/:id` con las que chocan para los responsables, `ReservationDetailModal`), avatar y enlace al perfil del solicitante (`RequesterLink`), domingos cerrados (`COURT_DAYS`), hora de inicio obligatoria en los partidos (`game_time NOT NULL`, requiere `npm run db:reset`), sin parpadeo al cambiar de deporte o de cancha y la leyenda arriba de la cuadrícula.
 - Deportes (paso 18), **Parte 1: backend**: dominio `sports` (modelos `court`, `sports_game` y `court_reservation`, `libs/sports.js`, service, controller y `sports.router.js` en `/sports`), 3 tipos de notificación nuevos (requirió `npm run db:reset`), canchas en el seed, `currentTime()` en `libs/calendar.js` y `test-sports.js`. **Parte 2: frontend**: página `/deportes` con Partidos, Canchas (cuadrícula semanal), Mis apartados y Solicitudes (con gestión de canchas), insignia del menú con `SportsContext` y los textos de las 3 notificaciones (ver "Deportes → Frontend"). **Parte 3**: `court_reservations.sports_game_id` (requirió `npm run db:reset`), apartado automático de los partidos con cancha y hora, y los apartados aprobados en el calendario personal (`kind: 'reservation'`, `RESERVATION_COLOR`).
 - Cuentas (parte C): aprobación de cuentas, usuarios creados por el Administrador con contraseña temporal, cambio obligatorio, recuperar contraseña y cerrar sesiones al cambiarla, todo con **correos simulados** (`libs/mailer.js`, tabla `simulated_emails`, pestaña "Correos simulados"); columnas nuevas en `users` (requirió `npm run db:reset`) y `test-auth.js`.
+- Correcciones de la revisión general: ids más grandes que un `integer` → 400 (antes 500), body de más de 100 KB → 413 (antes 500), rutas inexistentes de `/api` → 404 en JSON, `deleteImagesIfUnused` sin consultas simultáneas en la transacción (advertencia de `pg`), usernames únicos sin distinguir mayúsculas y límite de intentos fallidos del login. Pruebas nuevas en `test-auth.js`. Sin cambios en la BD.
 - `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` / `npm run test:auth` / `npm run test:sports` (con `test-helpers.js`, cuyo `createUser` registra y aprueba la cuenta en la BD; de `test:notifications` a `test:calendar` usan `socket.io-client`).
 
 ### Orden de los siguientes pasos
@@ -847,12 +852,15 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña ✅, hecho con correos simulados)
 
 ### Deuda técnica conocida
-- El rate limit de `forgot-password` vive en memoria (se reinicia con el servidor). Al desplegar detrás de un proxy hay que activar `app.set('trust proxy', 1)` para que `req.ip` sea la IP real. Solo con `NODE_ENV=development`, la cabecera `X-Test-Rate-Key` reemplaza a la IP (la usa `test-auth.js`).
+- El rate limit de `forgot-password` y del login vive en memoria (se reinicia con el servidor). Al desplegar detrás de un proxy hay que activar `app.set('trust proxy', 1)` para que `req.ip` sea la IP real. Solo con `NODE_ENV=development`, la cabecera `X-Test-Rate-Key` reemplaza a la IP (la usa `test-auth.js`).
 - Los correos simulados se acumulan (no se borran solos); los de un usuario borrado quedan con `user_id = null`.
 - La lista de cuentas pendientes no se recarga sola: la insignia sí se actualiza en tiempo real, la tabla al cambiar de filtro o de página.
 - Abrir desde el panel el enlace de un correo de recuperación con la sesión del administrador lleva al Feed (`PublicRoute`); hay que abrirlo en una ventana sin sesión.
 - Si una sesión se cierra porque cambió la contraseña en otro dispositivo, el login no explica el motivo (el interceptor de axios recarga en `/login`).
 - Las respuestas y menciones no se actualizan en tiempo real: se ven al volver a abrir los comentarios (sí llega la notificación).
+- El registro no tiene límite de peticiones (el login sí).
+- La unicidad del username sin mayúsculas se revisa en el service (no hay índice `UNIQUE` sobre `lower(username)`): dos registros exactamente simultáneos podrían colarse. Se puede agregar el índice con las migraciones.
+- El perfil `/u/:username` busca el username exacto (con sus mayúsculas).
 - Los usernames solo validan su longitud: los que tienen espacios u otros símbolos no se pueden mencionar (ni aparecen en el autocompletado).
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).

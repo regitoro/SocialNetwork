@@ -58,11 +58,11 @@ async function deleteImagesIfUnused(imageIds, transaction) {
   const ids = (imageIds || []).filter(Boolean);
   if (ids.length === 0) return;
 
-  const [inPosts, asAvatar, inProducts] = await Promise.all([
-    PostImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction }),
-    Profile.findAll({ where: { avatar_id: ids }, attributes: ['avatar_id'], transaction }),
-    MarketplaceImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction }),
-  ]);
+  // Una tras otra (no Promise.all): dentro de una transacción todas usan la MISMA conexión, y pg no permite
+  // mandar una consulta mientras otra sigue en curso (hoy es una advertencia; en pg@9 será un error).
+  const inPosts = await PostImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction });
+  const asAvatar = await Profile.findAll({ where: { avatar_id: ids }, attributes: ['avatar_id'], transaction });
+  const inProducts = await MarketplaceImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction });
   const used = new Set([
     ...inPosts.map((row) => row.image_id),
     ...asAvatar.map((row) => row.avatar_id),

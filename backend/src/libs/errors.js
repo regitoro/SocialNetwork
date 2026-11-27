@@ -26,6 +26,11 @@ function errorHandler(err, req, res, next) {
     return res.status(400).json({ message: 'El cuerpo de la petición no es un JSON válido' });
   }
 
+  // Body más grande que el límite de express.json() (100 KB)
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ message: 'El contenido de la petición es demasiado grande' });
+  }
+
   // Respaldo: un unique de la BD que se escapó de las validaciones del service
   if (err instanceof UniqueConstraintError) {
     return res.status(409).json({ message: 'El registro ya existe' });
@@ -35,4 +40,9 @@ function errorHandler(err, req, res, next) {
   return res.status(500).json({ message: 'Error interno del servidor' });
 }
 
-module.exports = { HttpError, asyncHandler, errorHandler };
+// Ruta de la API que no existe → 404 en JSON (en lugar de la página HTML de Express). Va al final de /api.
+function notFoundHandler(req, res, next) {
+  next(new HttpError(404, 'Ruta no encontrada'));
+}
+
+module.exports = { HttpError, asyncHandler, errorHandler, notFoundHandler };

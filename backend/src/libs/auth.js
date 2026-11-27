@@ -16,6 +16,16 @@ const RESET_TOKEN_BYTES = 32;
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 const FORGOT_PASSWORD_LIMIT = Object.freeze({ max: 5, windowMs: 15 * 60 * 1000 });
 
+// Login: máximo 10 intentos FALLIDOS (contraseña incorrecta → 401) cada 15 minutos por IP y correo.
+// Entrar bien no gasta intentos. Al pasarse → 429 aunque la contraseña ya sea la correcta.
+const LOGIN_LIMIT = Object.freeze({
+  max: 10,
+  windowMs: 15 * 60 * 1000,
+  message: 'Demasiados intentos fallidos. Espera 15 minutos e intenta de nuevo',
+  keyOf: (req) => String(req.body?.email ?? '').trim().toLowerCase(),
+  countOnly: (res) => res.statusCode === 401,
+});
+
 // Respuesta ÚNICA de forgot-password: igual exista o no el correo (no revela quién está registrado)
 const FORGOT_PASSWORD_MESSAGE = 'Si el correo está registrado, te enviamos un enlace para recuperar tu contraseña';
 
@@ -87,6 +97,7 @@ module.exports = {
   TEMP_PASSWORD_LENGTH,
   RESET_TOKEN_TTL_MS,
   FORGOT_PASSWORD_LIMIT,
+  LOGIN_LIMIT,
   FORGOT_PASSWORD_MESSAGE,
   AUTH_MESSAGES,
   generateTempPassword,

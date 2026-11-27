@@ -4,10 +4,13 @@ const { HttpError } = require('./errors');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
-// Entero positivo (ids de la URL, cursor, limit, level_id)
+// Máximo de una columna integer de PostgreSQL: un id más grande no puede existir (y la BD lo rechazaría con 500)
+const MAX_INT = 2147483647;
+
+// Entero positivo (ids de la URL, cursor, limit, level_id), de 1 a MAX_INT
 function readPositiveInt(value, label) {
   const number = Number(value);
-  if (!Number.isInteger(number) || number < 1) {
+  if (!Number.isInteger(number) || number < 1 || number > MAX_INT) {
     throw new HttpError(400, `${label} no es válido`);
   }
   return number;
@@ -49,6 +52,7 @@ function readBirthdate(value) {
 }
 
 module.exports = {
+  MAX_INT,
   readPositiveInt,
   readOptionalPositiveInt,
   readPagination,
