@@ -1,8 +1,8 @@
 import { Navigate, useNavigate } from 'react-router-dom'
-import { KeyRound } from 'lucide-react'
 import { useAuth } from '../context/AuthContext.jsx'
-import AuthCard from '../components/AuthCard.jsx'
+import AuthScene from '../components/auth/AuthScene.jsx'
 import ChangePasswordForm from '../components/users/ChangePasswordForm.jsx'
+import { AUTH_SUBTLE_LINK } from '../components/auth/authStyles.js'
 
 // /cambiar-contrasena: pantalla OBLIGATORIA (sin el layout) para quien entró con una contraseña temporal (la creó o
 // restableció un Administrador). ProtectedRoute manda aquí desde cualquier otra ruta hasta que la cambie; el
@@ -14,24 +14,27 @@ function ChangePassword() {
   if (!user.must_change_password) return <Navigate to="/feed" replace />
 
   return (
-    <AuthCard title="Cambia tu contraseña">
-      <div className="mb-5 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-        <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p>
-          Hola, <strong>{user.username}</strong>. Entraste con una contraseña temporal: elige una nueva para seguir.
-        </p>
-      </div>
+    <AuthScene
+      title="Cambia tu contraseña"
+      subtitle={
+        <>
+          Hola, <strong className="font-semibold text-white">{user.username}</strong>. Entraste con una contraseña
+          temporal: elige una nueva para seguir.
+        </>
+      }
+    >
       <ChangePasswordForm
+        variant="auth"
         currentLabel="Contraseña temporal"
         submitLabel="Guardar y continuar"
         onDone={() => navigate('/feed', { replace: true })}
       />
-      <p className="mt-4 text-center text-sm">
-        <button type="button" onClick={() => logout()} className="text-gray-600 hover:underline">
+      <p className="mt-7 text-center">
+        <button type="button" onClick={() => logout()} className={AUTH_SUBTLE_LINK}>
           Cerrar sesión
         </button>
       </p>
-    </AuthCard>
+    </AuthScene>
   )
 }
 

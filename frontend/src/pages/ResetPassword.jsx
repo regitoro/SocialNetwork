@@ -5,9 +5,10 @@ import * as authApi from '../api/auth.js'
 import { getErrorMessage } from '../api/axios.js'
 import { LOGIN_PATH, RECOVER_PATH } from '../constants/auth.js'
 import { compactErrors, validatePassword } from '../utils/validators.js'
-import AuthCard from '../components/AuthCard.jsx'
-import FormField from '../components/FormField.jsx'
-import SubmitButton from '../components/SubmitButton.jsx'
+import AuthScene from '../components/auth/AuthScene.jsx'
+import AuthField from '../components/auth/AuthField.jsx'
+import { AuthNotice, AuthSubmitButton } from '../components/auth/AuthControls.jsx'
+import { AUTH_PRIMARY_BUTTON } from '../components/auth/authStyles.js'
 
 // /recuperar/:token (el enlace del correo). Al cargar pregunta al backend si el enlace sirve:
 // - sí → formulario de contraseña nueva con confirmación; al terminar lleva al login con un aviso de éxito.
@@ -63,40 +64,35 @@ function ResetPassword() {
 
   if (status === 'checking') {
     return (
-      <AuthCard title="Nueva contraseña">
-        <p className="flex items-center justify-center gap-2 text-sm text-gray-500" aria-busy="true">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      <AuthScene title="Nueva contraseña">
+        <p className="mt-6 flex items-center gap-2 text-sm text-white/65" aria-busy="true">
+          <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
           Revisando el enlace...
         </p>
-      </AuthCard>
+      </AuthScene>
     )
   }
 
   if (status === 'invalid') {
     return (
-      <AuthCard title="Enlace no válido">
-        <div role="alert" className="flex flex-col items-center text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-red-50 text-red-600">
-            <Link2Off className="size-7" aria-hidden="true" />
-          </span>
-          <p className="mt-4 text-gray-700">El enlace no es válido o ya expiró.</p>
-          <p className="mt-2 text-sm text-gray-500">Los enlaces sirven una sola vez y vencen en 1 hora.</p>
-          <Link
-            to={RECOVER_PATH}
-            className="mt-6 w-full rounded-lg bg-primary py-2 text-center font-semibold text-white hover:bg-primary-dark"
-          >
+      <AuthScene title="Enlace no válido">
+        <div role="alert" className="mt-6">
+          <Link2Off className="size-9 text-red-400" aria-hidden="true" />
+          <p className="mt-4 leading-relaxed text-white/90">El enlace no es válido o ya expiró.</p>
+          <p className="mt-2 text-sm text-white/65">Los enlaces sirven una sola vez y vencen en 1 hora.</p>
+          <Link to={RECOVER_PATH} className={`mt-8 ${AUTH_PRIMARY_BUTTON}`}>
             Pedir otro enlace
           </Link>
         </div>
-      </AuthCard>
+      </AuthScene>
     )
   }
 
   return (
-    <AuthCard title="Nueva contraseña">
-      <form onSubmit={handleSubmit} noValidate>
-        {serverError && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{serverError}</p>}
-        <FormField
+    <AuthScene title="Nueva contraseña" subtitle="Elige la contraseña con la que vas a entrar a partir de ahora.">
+      <form onSubmit={handleSubmit} noValidate className="mt-8">
+        {serverError && <AuthNotice tone="error">{serverError}</AuthNotice>}
+        <AuthField
           label="Contraseña nueva"
           name="password"
           type="password"
@@ -105,7 +101,7 @@ function ResetPassword() {
           onChange={handleChange}
           error={errors.password}
         />
-        <FormField
+        <AuthField
           label="Confirmar contraseña"
           name="confirm"
           type="password"
@@ -114,11 +110,13 @@ function ResetPassword() {
           onChange={handleChange}
           error={errors.confirm}
         />
-        <SubmitButton loading={submitting} loadingText="Guardando...">
-          Cambiar contraseña
-        </SubmitButton>
+        <div className="pt-1">
+          <AuthSubmitButton loading={submitting} loadingText="Guardando...">
+            Cambiar contraseña
+          </AuthSubmitButton>
+        </div>
       </form>
-    </AuthCard>
+    </AuthScene>
   )
 }
 

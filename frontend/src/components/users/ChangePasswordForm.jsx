@@ -4,13 +4,26 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { compactErrors, validatePassword } from '../../utils/validators.js'
 import FormField from '../FormField.jsx'
 import SubmitButton from '../SubmitButton.jsx'
+import AuthField from '../auth/AuthField.jsx'
+import { AuthNotice, AuthSubmitButton } from '../auth/AuthControls.jsx'
 
 // Formulario para cambiar la contraseña: actual, nueva y confirmación. Lo usan la pantalla obligatoria
 // /cambiar-contrasena (contraseña temporal) y "Cambiar contraseña" del modal de editar perfil.
 // AuthContext.changePassword guarda el token nuevo (las demás sesiones se cierran).
 // - currentLabel: texto del campo de la contraseña actual (ej. "Contraseña temporal").
 // - onDone(user): después de cambiarla.
-function ChangePasswordForm({ currentLabel = 'Contraseña actual', submitLabel = 'Cambiar contraseña', onDone }) {
+// - variant: 'app' (por defecto, tema de la app: modal del perfil) o 'auth' (estilo de las páginas de acceso:
+//   la pantalla obligatoria). Solo cambia los componentes visuales; la lógica es la misma.
+function ChangePasswordForm({
+  currentLabel = 'Contraseña actual',
+  submitLabel = 'Cambiar contraseña',
+  onDone,
+  variant = 'app',
+}) {
+  const isAuth = variant === 'auth'
+  const Field = isAuth ? AuthField : FormField
+  const Submit = isAuth ? AuthSubmitButton : SubmitButton
+
   const { changePassword } = useAuth()
   const [form, setForm] = useState({ current: '', password: '', confirm: '' })
   const [errors, setErrors] = useState({})
@@ -47,13 +60,16 @@ function ChangePasswordForm({ currentLabel = 'Contraseña actual', submitLabel =
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
-      {serverError && (
-        <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-          {serverError}
-        </p>
-      )}
-      <FormField
+    <form onSubmit={handleSubmit} noValidate className={isAuth ? 'mt-8' : undefined}>
+      {serverError &&
+        (isAuth ? (
+          <AuthNotice tone="error">{serverError}</AuthNotice>
+        ) : (
+          <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            {serverError}
+          </p>
+        ))}
+      <Field
         label={currentLabel}
         name="current"
         type="password"
@@ -62,7 +78,7 @@ function ChangePasswordForm({ currentLabel = 'Contraseña actual', submitLabel =
         onChange={handleChange}
         error={errors.current}
       />
-      <FormField
+      <Field
         label="Contraseña nueva"
         name="password"
         type="password"
@@ -71,7 +87,7 @@ function ChangePasswordForm({ currentLabel = 'Contraseña actual', submitLabel =
         onChange={handleChange}
         error={errors.password}
       />
-      <FormField
+      <Field
         label="Confirmar contraseña nueva"
         name="confirm"
         type="password"
@@ -80,9 +96,11 @@ function ChangePasswordForm({ currentLabel = 'Contraseña actual', submitLabel =
         onChange={handleChange}
         error={errors.confirm}
       />
-      <SubmitButton loading={submitting} loadingText="Guardando...">
-        {submitLabel}
-      </SubmitButton>
+      <div className={isAuth ? 'pt-1' : undefined}>
+        <Submit loading={submitting} loadingText="Guardando...">
+          {submitLabel}
+        </Submit>
+      </div>
     </form>
   )
 }
