@@ -13,9 +13,10 @@ import {
   validatePassword,
   validateUsername,
 } from '../utils/validators.js'
-import AuthCard from '../components/AuthCard.jsx'
-import FormField from '../components/FormField.jsx'
-import SubmitButton from '../components/SubmitButton.jsx'
+import AuthScene from '../components/auth/AuthScene.jsx'
+import AuthField from '../components/auth/AuthField.jsx'
+import { AuthNotice, AuthSubmitButton } from '../components/auth/AuthControls.jsx'
+import { AUTH_ACCENT_LINK, AUTH_PRIMARY_BUTTON } from '../components/auth/authStyles.js'
 
 const EMPTY_FORM = { username: '', email: '', password: '', confirmPassword: '', birthdate: '' }
 
@@ -71,33 +72,31 @@ function Register() {
 
   if (created) {
     return (
-      <AuthCard title="¡Cuenta creada!">
-        <div role="status" className="flex flex-col items-center text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-green-100 text-green-700">
-            <CheckCircle2 className="size-8" aria-hidden="true" />
-          </span>
-          <p className="mt-4 text-gray-700">Un administrador debe aprobarla antes de que puedas entrar.</p>
-          <p className="mt-2 text-sm text-gray-500">Te avisaremos por correo cuando esté lista.</p>
-          <button
-            type="button"
-            onClick={() => navigate(LOGIN_PATH)}
-            className="mt-6 w-full rounded-lg bg-primary py-2 font-semibold text-white hover:bg-primary-dark"
-          >
+      <AuthScene pageTitle="Cuenta creada" title="¡Cuenta creada!">
+        <div role="status" className="mt-6">
+          <CheckCircle2 className="size-9 text-green-400" aria-hidden="true" />
+          <p className="mt-4 leading-relaxed text-white/90">
+            Un administrador debe aprobarla antes de que puedas entrar.
+          </p>
+          <p className="mt-2 text-sm text-white/65">Te avisaremos por correo cuando esté lista.</p>
+          <button type="button" onClick={() => navigate(LOGIN_PATH)} className={`mt-8 ${AUTH_PRIMARY_BUTTON}`}>
             Ir a iniciar sesión
           </button>
         </div>
-      </AuthCard>
+      </AuthScene>
     )
   }
 
   return (
-    <AuthCard title="Crear cuenta">
-      <form onSubmit={handleSubmit} noValidate>
-        {serverError && (
-          <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{serverError}</p>
-        )}
+    <AuthScene
+      pageTitle="Crear cuenta"
+      title="Crea tu cuenta"
+      subtitle="Un administrador la aprobará antes de tu primer ingreso."
+    >
+      <form onSubmit={handleSubmit} noValidate className="mt-8">
+        {serverError && <AuthNotice tone="error">{serverError}</AuthNotice>}
 
-        <FormField
+        <AuthField
           label="Nombre de usuario"
           name="username"
           autoComplete="username"
@@ -106,17 +105,18 @@ function Register() {
           onChange={handleChange}
           error={errors.username}
         />
-        <FormField
-          label="Email"
+        <AuthField
+          label="Correo"
           name="email"
           type="email"
           autoComplete="email"
+          inputMode="email"
           value={form.email}
           onChange={handleChange}
           error={errors.email}
           hint={emailDomainsHint(allowedEmailDomains)}
         />
-        <FormField
+        <AuthField
           label="Contraseña"
           name="password"
           type="password"
@@ -125,7 +125,7 @@ function Register() {
           onChange={handleChange}
           error={errors.password}
         />
-        <FormField
+        <AuthField
           label="Confirmar contraseña"
           name="confirmPassword"
           type="password"
@@ -134,7 +134,7 @@ function Register() {
           onChange={handleChange}
           error={errors.confirmPassword}
         />
-        <FormField
+        <AuthField
           label="Fecha de nacimiento (opcional)"
           name="birthdate"
           type="date"
@@ -143,18 +143,20 @@ function Register() {
           error={errors.birthdate}
         />
 
-        <SubmitButton loading={submitting} loadingText="Creando cuenta...">
-          Crear cuenta
-        </SubmitButton>
+        <div className="pt-1">
+          <AuthSubmitButton loading={submitting} loadingText="Creando cuenta...">
+            Crear cuenta
+          </AuthSubmitButton>
+        </div>
       </form>
 
-      <p className="mt-4 text-center text-sm text-gray-600">
+      <p className="mt-7 text-center text-sm text-white/65">
         ¿Ya tienes cuenta?{' '}
-        <Link to="/login" className="font-semibold text-link hover:underline">
+        <Link to={LOGIN_PATH} className={AUTH_ACCENT_LINK}>
           Inicia sesión
         </Link>
       </p>
-    </AuthCard>
+    </AuthScene>
   )
 }
 

@@ -5,9 +5,10 @@ import * as authApi from '../api/auth.js'
 import { getErrorMessage } from '../api/axios.js'
 import { FORGOT_PASSWORD_MESSAGE, LOGIN_PATH } from '../constants/auth.js'
 import { validateEmail } from '../utils/validators.js'
-import AuthCard from '../components/AuthCard.jsx'
-import FormField from '../components/FormField.jsx'
-import SubmitButton from '../components/SubmitButton.jsx'
+import AuthScene from '../components/auth/AuthScene.jsx'
+import AuthField from '../components/auth/AuthField.jsx'
+import { AuthSubmitButton } from '../components/auth/AuthControls.jsx'
+import { AUTH_SUBTLE_LINK } from '../components/auth/authStyles.js'
 
 // /recuperar: pide el email y SIEMPRE muestra el mismo mensaje, exista o no la cuenta (así nadie puede averiguar
 // qué correos están registrados). El enlace llega por correo SIMULADO (consola del servidor y panel de
@@ -36,23 +37,25 @@ function Recover() {
   }
 
   return (
-    <AuthCard title="Recuperar contraseña">
+    <AuthScene
+      pageTitle="Recuperar contraseña"
+      title={sent ? 'Revisa tu correo' : 'Recupera tu contraseña'}
+      subtitle={sent ? null : 'Escribe el correo de tu cuenta y te enviaremos un enlace para cambiarla.'}
+    >
       {sent ? (
-        <div role="status" className="flex flex-col items-center text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-primary-light text-link">
-            <MailCheck className="size-7" aria-hidden="true" />
-          </span>
-          <p className="mt-4 text-gray-700">{FORGOT_PASSWORD_MESSAGE}.</p>
-          <p className="mt-2 text-sm text-gray-500">El enlace vence en 1 hora y sirve una sola vez.</p>
+        <div role="status" className="mt-6">
+          <MailCheck className="size-9 text-white/85" aria-hidden="true" />
+          <p className="mt-4 leading-relaxed text-white/90">{FORGOT_PASSWORD_MESSAGE}.</p>
+          <p className="mt-2 text-sm text-white/65">El enlace vence en 1 hora y sirve una sola vez.</p>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} noValidate>
-          <p className="mb-4 text-sm text-gray-600">Escribe el correo de tu cuenta y te enviaremos un enlace para cambiar tu contraseña.</p>
-          <FormField
-            label="Email"
+        <form onSubmit={handleSubmit} noValidate className="mt-8">
+          <AuthField
+            label="Correo"
             name="email"
             type="email"
             autoComplete="email"
+            inputMode="email"
             value={email}
             onChange={(event) => {
               setEmail(event.target.value)
@@ -60,17 +63,20 @@ function Recover() {
             }}
             error={error}
           />
-          <SubmitButton loading={submitting} loadingText="Enviando...">
-            Enviar enlace
-          </SubmitButton>
+          <div className="pt-1">
+            <AuthSubmitButton loading={submitting} loadingText="Enviando...">
+              Enviar enlace
+            </AuthSubmitButton>
+          </div>
         </form>
       )}
-      <p className="mt-4 text-center text-sm">
-        <Link to={LOGIN_PATH} className="text-link hover:underline">
+
+      <p className="mt-7 text-center">
+        <Link to={LOGIN_PATH} className={AUTH_SUBTLE_LINK}>
           Volver a iniciar sesión
         </Link>
       </p>
-    </AuthCard>
+    </AuthScene>
   )
 }
 
