@@ -43,7 +43,7 @@ function CommentItem({ comment, isReply, authorBadge, actions }) {
         <Avatar name={comment.author.username} src={comment.author.avatar_url} size={isReply ? 'xs' : 'sm'} />
       </Link>
       <div className="min-w-0 flex-1">
-        <div className="rounded-2xl bg-white px-3 py-2 shadow-sm">
+        <div className="rounded-2xl bg-surface px-3 py-2 shadow-sm">
           <span className="flex flex-wrap items-center gap-1.5">
             <Link to={profilePath(comment.author.username)} className="text-sm font-semibold text-gray-900 hover:underline">
               {comment.author.username}
@@ -330,7 +330,7 @@ function CommentSection({
         <button
           type="button"
           onClick={() => load(nextCursor)}
-          className="mt-2 text-sm font-semibold text-primary hover:underline"
+          className="mt-2 text-sm font-semibold text-link hover:underline"
         >
           Ver más comentarios
         </button>
@@ -349,7 +349,7 @@ function CommentSection({
           <Avatar name={user.username} src={user.avatar_url} />
           <div className="relative min-w-0 flex-1">
             {replyTo && (
-              <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-primary-light px-3 py-1 text-xs text-primary">
+              <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-primary-light px-3 py-1 text-xs text-link">
                 <span className="truncate">
                   Respondiendo a <span className="font-semibold">@{replyTo.username}</span>
                 </span>
@@ -367,7 +367,7 @@ function CommentSection({
             <label htmlFor={textareaId} className="sr-only">
               {replyTo ? `Responder a ${replyTo.username}` : 'Escribe un comentario'}
             </label>
-            <div className="flex items-end gap-1 rounded-2xl border border-gray-200 bg-white pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+            <div className="flex items-end gap-1 rounded-2xl border border-gray-200 bg-surface pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
               <textarea
                 id={textareaId}
                 ref={textareaRef}
@@ -392,7 +392,7 @@ function CommentSection({
                 type="submit"
                 disabled={!trimmed || sending}
                 aria-label={replyTo ? 'Enviar respuesta' : 'Enviar comentario'}
-                className="mb-1 rounded-full p-1.5 text-primary hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-40"
+                className="mb-1 rounded-full p-1.5 text-link hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <SendHorizontal className="size-4" aria-hidden="true" />
               </button>

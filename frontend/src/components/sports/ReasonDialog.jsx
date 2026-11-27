@@ -67,7 +67,7 @@ function ReasonContent({ title, message, label = 'Motivo', confirmLabel = 'Confi
           <button
             type="submit"
             disabled={!canSubmit}
-            className="flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
             {confirmLabel}

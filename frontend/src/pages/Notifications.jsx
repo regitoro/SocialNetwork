@@ -26,7 +26,7 @@ function Notifications() {
           type="button"
           onClick={markAllAsRead}
           disabled={unreadCount === 0}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-primary hover:bg-primary-light disabled:cursor-default disabled:text-gray-400 disabled:hover:bg-transparent"
+          className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-link hover:bg-primary-light disabled:cursor-default disabled:text-gray-400 disabled:hover:bg-transparent"
         >
           <CheckCheck className="size-4" aria-hidden="true" />
           Marcar todas como leídas
@@ -34,7 +34,7 @@ function Notifications() {
       </div>
 
       {isEmpty ? (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
+        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
           <BellOff className="size-10 text-gray-400" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">No tienes notificaciones</p>
           <p className="mt-1 text-sm text-gray-500">
@@ -44,7 +44,7 @@ function Notifications() {
       ) : (
         <div className="space-y-4">
           {(notifications.length > 0 || showSkeleton) && (
-            <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+            <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-sm">
               {notifications.map((notification) => (
                 <NotificationItem key={notification.id} notification={notification} onSelect={markAsRead} />
               ))}
@@ -64,7 +64,7 @@ function Notifications() {
               <button
                 type="button"
                 onClick={loadMore}
-                className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+                className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
               >
                 <RefreshCw className="size-4" aria-hidden="true" />
                 Reintentar

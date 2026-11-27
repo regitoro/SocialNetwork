@@ -52,7 +52,7 @@ function MessageInput({ onSend, onTyping, initialValue = '' }) {
         event.preventDefault()
         send()
       }}
-      className="border-t border-gray-200 bg-white p-3"
+      className="border-t border-gray-200 bg-surface p-3"
     >
       <div className="flex items-end gap-2">
         <label htmlFor="message-input" className="sr-only">

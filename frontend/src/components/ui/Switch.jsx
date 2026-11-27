@@ -32,7 +32,7 @@ function Switch({ label, description, checked, onChange, disabled = false }) {
       >
         <span
           aria-hidden="true"
-          className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${
+          className={`inline-block size-5 rounded-full bg-surface shadow transition-transform ${
             checked ? 'translate-x-5.5' : 'translate-x-0.5'
           }`}
         />

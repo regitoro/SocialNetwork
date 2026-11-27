@@ -11,7 +11,7 @@ function Logo({ onClick, hideNameOnMobile = false }) {
         <GraduationCap className="size-5" aria-hidden="true" />
       </span>
       <span
-        className={`truncate font-bold text-primary ${hideNameOnMobile ? 'hidden sm:inline' : ''}`}
+        className={`truncate font-bold text-link ${hideNameOnMobile ? 'hidden sm:inline' : ''}`}
       >
         {APP_NAME}
       </span>

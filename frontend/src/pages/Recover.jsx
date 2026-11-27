@@ -39,7 +39,7 @@ function Recover() {
     <AuthCard title="Recuperar contraseña">
       {sent ? (
         <div role="status" className="flex flex-col items-center text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-primary-light text-primary">
+          <span className="flex size-14 items-center justify-center rounded-full bg-primary-light text-link">
             <MailCheck className="size-7" aria-hidden="true" />
           </span>
           <p className="mt-4 text-gray-700">{FORGOT_PASSWORD_MESSAGE}.</p>
@@ -66,7 +66,7 @@ function Recover() {
         </form>
       )}
       <p className="mt-4 text-center text-sm">
-        <Link to={LOGIN_PATH} className="text-primary hover:underline">
+        <Link to={LOGIN_PATH} className="text-link hover:underline">
           Volver a iniciar sesión
         </Link>
       </p>

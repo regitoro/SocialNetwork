@@ -29,7 +29,7 @@ function ColorPicker({ label, colors, names, value, onChange, error }) {
             title={name}
             onClick={() => onChange(color)}
             style={{ backgroundColor: color }}
-            className={`flex size-7 shrink-0 items-center justify-center rounded-full ring-offset-2 transition-transform focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
+            className={`flex size-7 shrink-0 items-center justify-center rounded-full ring-offset-2 ring-offset-surface transition-transform focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
               selected ? 'ring-2 ring-gray-900' : 'hover:scale-110'
             }`}
           >

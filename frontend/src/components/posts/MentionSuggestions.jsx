@@ -11,7 +11,7 @@ function MentionSuggestions({ mention, listId }) {
       id={listId}
       role="listbox"
       aria-label="Usuarios para mencionar"
-      className="absolute bottom-full left-0 z-20 mb-1 max-h-60 w-full max-w-xs overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+      className="absolute bottom-full left-0 z-20 mb-1 max-h-60 w-full max-w-xs overflow-y-auto rounded-xl border border-gray-200 bg-surface py-1 shadow-lg"
     >
       {mention.users.map((user, index) => (
         <li

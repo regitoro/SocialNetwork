@@ -129,7 +129,7 @@ function ReportDetail({ report, onClose, onResolved }) {
             {report.target_link && (
               <Link
                 to={report.target_link}
-                className="flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                className="flex items-center gap-1 text-sm font-semibold text-link hover:underline"
               >
                 Ver contenido
                 <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -200,7 +200,7 @@ function ReportDetail({ report, onClose, onResolved }) {
             <button
               type="button"
               onClick={() => setAction(REPORT_ACTIONS.DELETE_CONTENT)}
-              className={`${actionButton} bg-red-600 text-white hover:bg-red-700`}
+              className={`${actionButton} bg-red-600 text-white hover:bg-red-500`}
             >
               <Trash2 className="size-4" aria-hidden="true" />
               Eliminar contenido

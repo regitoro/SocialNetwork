@@ -90,7 +90,7 @@ function LegendSwatch({ kind, color }) {
     return (
       <span
         className="flex size-4 items-center justify-center rounded-sm border-[1.5px]"
-        style={{ borderColor: shown, backgroundColor: `${shown}1F` }}
+        style={{ borderColor: shown, backgroundColor: `${shown}33` }}
         aria-hidden="true"
       >
         <Square className="size-2.5" style={{ color: shown }} strokeWidth={3} />
@@ -156,7 +156,7 @@ function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
                 onClick={() => toggleKind(option.value)}
                 aria-pressed={active}
                 className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 ${
-                  active ? 'bg-white text-gray-900 ring-gray-300' : 'bg-gray-100 text-gray-400 line-through ring-transparent'
+                  active ? 'bg-surface text-gray-900 ring-gray-300' : 'bg-gray-100 text-gray-400 line-through ring-transparent'
                 }`}
               >
                 <LegendSwatch kind={option.value} color={legendColor[option.value]} />
@@ -193,9 +193,9 @@ function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
           onDateClick={setNewTaskDate}
         />
 
-        <aside className="h-fit rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <aside className="h-fit rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
           <h2 className="mb-2 flex items-center gap-2 font-semibold text-gray-900">
-            <ListChecks className="size-4 text-primary" aria-hidden="true" />
+            <ListChecks className="size-4 text-link" aria-hidden="true" />
             Próximos {UPCOMING_DAYS} días
           </h2>
           <UpcomingList

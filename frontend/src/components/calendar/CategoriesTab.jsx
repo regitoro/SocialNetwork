@@ -74,12 +74,12 @@ function CategoriesTab({ onChanged }) {
 
   return (
     <div className="max-w-xl space-y-4">
-      <section className="rounded-xl border border-gray-200 bg-white p-4">
+      <section className="rounded-xl border border-gray-200 bg-surface p-4">
         <h2 className="mb-2 text-sm font-semibold text-gray-900">Nueva categoría</h2>
         <CategoryForm submitLabel="Crear" icon={Plus} onSubmit={create} resetAfter />
       </section>
 
-      <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface">
         {categories.map((category) => (
           <CategoryRow key={category.id} category={category} onSave={save} onDelete={() => setToDelete(category)} />
         ))}

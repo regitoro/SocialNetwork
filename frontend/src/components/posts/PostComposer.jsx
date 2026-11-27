@@ -176,7 +176,7 @@ function PostComposer({
   if (isEditing) return form
 
   return (
-    <section className="flex gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <section className="flex gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
       <Avatar name={user.username} src={user.avatar_url} size="md" />
       {form}
     </section>

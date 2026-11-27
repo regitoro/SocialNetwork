@@ -18,7 +18,7 @@ function RichText({ text, mentions = [], className = '' }) {
       const start = match.index // posición del @ (el lookbehind no ocupa caracteres)
       parts.push(text.slice(last, start))
       parts.push(
-        <Link key={start} to={profilePath(name)} className="font-semibold text-primary hover:underline">
+        <Link key={start} to={profilePath(name)} className="font-semibold text-link hover:underline">
           @{name}
         </Link>,
       )

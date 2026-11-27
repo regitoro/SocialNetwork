@@ -23,7 +23,7 @@ function Tabs({ tabs, active, onChange, label }) {
             onClick={() => onChange(tab.id)}
             className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap ${
               selected
-                ? 'border-primary text-primary'
+                ? 'border-primary text-link'
                 : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
             }`}
           >

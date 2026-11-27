@@ -47,7 +47,7 @@ function EmailsTab() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Buscar por destinatario o asunto"
             maxLength={100}
-            className="w-full rounded-lg border border-gray-300 bg-white py-2 pr-3 pl-9 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+            className="w-full rounded-lg border border-gray-300 bg-surface py-2 pr-3 pl-9 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
           />
         </label>
         <button
@@ -55,7 +55,7 @@ function EmailsTab() {
           onClick={retry}
           aria-label="Actualizar"
           title="Actualizar"
-          className="rounded-lg border border-gray-300 bg-white px-3 text-gray-600 hover:bg-gray-50"
+          className="rounded-lg border border-gray-300 bg-surface px-3 text-gray-600 hover:bg-gray-50"
         >
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
         </button>
@@ -84,7 +84,7 @@ function EmailsTab() {
       )}
 
       {data && !error && emails.length === 0 && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
+        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
           <Mail className="size-10 text-gray-400" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">{q ? 'No hay correos con esa búsqueda' : 'Aún no hay correos'}</p>
         </div>
@@ -92,7 +92,7 @@ function EmailsTab() {
 
       {emails.length > 0 && (
         <ul
-          className={`divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-opacity ${loading ? 'opacity-60' : ''}`}
+          className={`divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-sm transition-opacity ${loading ? 'opacity-60' : ''}`}
         >
           {emails.map((email) => (
             <li key={email.id}>

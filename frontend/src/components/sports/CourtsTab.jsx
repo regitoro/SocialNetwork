@@ -15,7 +15,7 @@ function CourtsTab() {
   if (error) return <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">No se pudieron cargar las canchas. {error}</p>
   if (!court) {
     return (
-      <p className="rounded-xl border border-dashed border-gray-300 bg-white px-4 py-8 text-center text-sm text-gray-500">
+      <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500">
         Todavía no hay canchas disponibles.
       </p>
     )

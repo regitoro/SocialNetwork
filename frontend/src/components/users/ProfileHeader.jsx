@@ -25,7 +25,7 @@ function ProfileHeader({ profile, onEdit, onFriendshipChange }) {
   )
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+    <section className="rounded-xl border border-gray-200 bg-surface p-5 shadow-sm">
       <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-start sm:text-left">
         <Avatar name={profile.username} src={profile.avatar_url} size="lg" />
 

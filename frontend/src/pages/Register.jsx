@@ -150,7 +150,7 @@ function Register() {
 
       <p className="mt-4 text-center text-sm text-gray-600">
         ¿Ya tienes cuenta?{' '}
-        <Link to="/login" className="font-semibold text-primary hover:underline">
+        <Link to="/login" className="font-semibold text-link hover:underline">
           Inicia sesión
         </Link>
       </p>

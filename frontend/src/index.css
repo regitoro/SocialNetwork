@@ -1,15 +1,144 @@
 @import "tailwindcss";
 
 /*
-  Colores de la institución. Cámbialos aquí y se actualiza toda la app.
-  Tailwind genera las clases automáticamente: bg-primary, text-primary,
-  hover:bg-primary-dark, bg-primary-light, ring-primary, text-accent...
+  Tema oscuro (gris). Toda la paleta vive aquí: cámbiala aquí y se actualiza toda la app.
+
+  Cómo funciona: los componentes siguen usando las clases de siempre (text-gray-900, bg-gray-100, bg-red-50,
+  text-red-700...), pero aquí esas escalas están INVERTIDAS para fondo oscuro:
+  - gray: 50-300 son fondos y bordes oscuros (de más sutil a más marcado) y 400-950 son textos claros
+    (text-gray-900 = el texto principal, casi blanco; text-gray-500 = el secundario).
+  - red, amber, green, blue, sky, violet y fuchsia: 50-300 son tintes oscuros del color (fondos de avisos e
+    insignias), 400-600 el color vivo (iconos, botones, texto de error) y 700-950 el color claro (texto sobre su
+    tinte). Así "bg-red-50 text-red-700" sigue siendo un aviso legible.
+  - bg-surface = tarjetas, menús, modales y campos (en lugar de bg-white). bg-page = el fondo de la página.
+  - white y black NO cambian: text-white sobre los botones de color y las capas sobre las fotos (bg-black/70).
+  - neutral NO cambia: es para un color fijo sobre algo claro (p. ej. el icono del corazón sobre su círculo blanco).
+  Contraste revisado: el texto secundario (gray-500) sobre las tarjetas es > 6:1 y el de los botones primarios > 4:1.
+
+  Tailwind genera las clases automáticamente: bg-primary, text-primary, hover:bg-primary-dark, bg-primary-light...
 */
 @theme {
-  --color-primary: #1e3a8a;       /* color principal (botones, enlace activo) */
-  --color-primary-dark: #172c69;  /* hover de botones */
-  --color-primary-light: #e8eefa; /* fondos suaves (enlace activo del menú) */
-  --color-accent: #c9a227;        /* detalles (logo, insignias) */
+  --color-primary: #3a76e8;       /* color principal (botones, enlaces, enlace activo) */
+  --color-primary-dark: #2f63c9;  /* hover de botones */
+  --color-primary-light: #1a2540; /* fondos suaves (enlace activo del menú) */
+  --color-link: #7ba4f4;          /* texto en el color principal (enlaces, menú activo, iconos): más claro que
+                                     primary para leerse bien sobre gris oscuro; text-link en lugar de text-primary */
+  --color-accent: #d4af37;        /* detalles (logo, insignias) */
+
+  --color-page: #0f1113;          /* fondo de la página */
+  --color-surface: #181b1f;       /* tarjetas, menús, modales, campos */
+
+  --color-gray-50: #1f2227;       /* fondos sutiles dentro de una tarjeta, hover suave */
+  --color-gray-100: #262a30;      /* hover, chips, separadores suaves */
+  --color-gray-200: #31363c;      /* bordes, skeletons */
+  --color-gray-300: #434950;      /* bordes de campos y botones secundarios */
+  --color-gray-400: #7d848c;      /* iconos, placeholders */
+  --color-gray-500: #9aa1a9;      /* texto secundario */
+  --color-gray-600: #b2b8bf;
+  --color-gray-700: #c8cdd2;
+  --color-gray-800: #dde1e5;
+  --color-gray-900: #eef0f2;      /* texto principal */
+  --color-gray-950: #f8f9fa;
+
+  --color-red-50: #322023;
+  --color-red-100: #432326;
+  --color-red-200: #63292c;
+  --color-red-300: #8e3233;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-600: #e63535;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-red-900: #fee2e2;
+  --color-red-950: #fef2f2;
+  --color-amber-50: #332b1d;
+  --color-amber-100: #44351b;
+  --color-amber-200: #654918;
+  --color-amber-300: #926314;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #e78a08;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-amber-950: #fffbeb;
+  --color-green-50: #192f27;
+  --color-green-100: #1a3d2c;
+  --color-green-200: #1c5635;
+  --color-green-300: #1e7842;
+  --color-green-400: #4ade80;
+  --color-green-500: #22c55e;
+  --color-green-600: #1cb454;
+  --color-green-700: #86efac;
+  --color-green-800: #bbf7d0;
+  --color-green-900: #dcfce7;
+  --color-green-950: #f0fdf4;
+  --color-blue-50: #1c2739;
+  --color-blue-100: #1f304a;
+  --color-blue-200: #243f6a;
+  --color-blue-300: #2b5495;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #3b82f6;
+  --color-blue-600: #3072f0;
+  --color-blue-700: #93c5fd;
+  --color-blue-800: #bfdbfe;
+  --color-blue-900: #dbeafe;
+  --color-blue-950: #eff6ff;
+  --color-sky-50: #172c37;
+  --color-sky-100: #163747;
+  --color-sky-200: #144b66;
+  --color-sky-300: #12678e;
+  --color-sky-400: #38bdf8;
+  --color-sky-500: #0ea5e9;
+  --color-sky-600: #0894d8;
+  --color-sky-700: #7dd3fc;
+  --color-sky-800: #bae6fd;
+  --color-sky-900: #e0f2fe;
+  --color-sky-950: #f0f9ff;
+  --color-violet-50: #262339;
+  --color-violet-100: #2f284a;
+  --color-violet-200: #40326a;
+  --color-violet-300: #573f95;
+  --color-violet-400: #a78bfa;
+  --color-violet-500: #8b5cf6;
+  --color-violet-600: #844bf2;
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: #ddd6fe;
+  --color-violet-900: #ede9fe;
+  --color-violet-950: #f5f3ff;
+  --color-fuchsia-50: #2f2038;
+  --color-fuchsia-100: #3f2449;
+  --color-fuchsia-200: #5c2a68;
+  --color-fuchsia-300: #823391;
+  --color-fuchsia-400: #e879f9;
+  --color-fuchsia-500: #d946ef;
+  --color-fuchsia-600: #cc36e1;
+  --color-fuchsia-700: #f0abfc;
+  --color-fuchsia-800: #f5d0fe;
+  --color-fuchsia-900: #fae8ff;
+  --color-fuchsia-950: #fdf4ff;
+
+}
+
+html {
+  color-scheme: dark; /* barras de desplazamiento, selectores de fecha y menús nativos en oscuro */
+  background-color: var(--color-page);
+}
+body {
+  background-color: var(--color-page);
+  color: var(--color-gray-900);
+}
+::selection {
+  background-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+  color: #fff;
+}
+* {
+  scrollbar-color: var(--color-gray-300) transparent;
+}
+/* Las listas desplegables nativas (<select>) usan el color de las tarjetas */
+option {
+  background-color: var(--color-surface);
+  color: var(--color-gray-900);
 }
 
 /*
@@ -24,7 +153,28 @@
   --fc-button-active-bg-color: var(--color-primary-dark);
   --fc-button-active-border-color: var(--color-primary-dark);
   --fc-today-bg-color: var(--color-primary-light);
+  --fc-page-bg-color: var(--color-surface);
+  --fc-neutral-bg-color: var(--color-gray-50);
+  --fc-neutral-text-color: var(--color-gray-500);
+  --fc-border-color: var(--color-gray-200);
+  --fc-list-event-hover-bg-color: var(--color-gray-100);
+  --fc-highlight-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  --fc-non-business-color: color-mix(in srgb, var(--color-gray-50) 60%, transparent);
   font-size: 0.875rem;
+  color: var(--color-gray-900);
+}
+.fc .fc-col-header-cell-cushion,
+.fc .fc-daygrid-day-number,
+.fc .fc-list-day-text,
+.fc .fc-list-day-side-text {
+  color: var(--color-gray-700);
+}
+.fc .fc-day-other .fc-daygrid-day-number {
+  color: var(--color-gray-400);
+}
+.fc .fc-list-empty {
+  background-color: var(--color-surface);
+  color: var(--color-gray-500);
 }
 .fc .fc-event {
   cursor: pointer;

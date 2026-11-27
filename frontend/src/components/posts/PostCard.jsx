@@ -69,7 +69,7 @@ function PostCard({
   )
 
   return (
-    <article className="rounded-xl border border-gray-200 bg-white shadow-sm">
+    <article className="rounded-xl border border-gray-200 bg-surface shadow-sm">
       <header className="flex items-start gap-3 px-4 pt-4">
         {/* El avatar no se anuncia aparte: el nombre de al lado ya lleva al mismo perfil */}
         <Link to={authorPath} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-full">
@@ -175,7 +175,7 @@ function PostCard({
           aria-expanded={showComments}
           aria-label="Comentarios"
           className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-gray-100 ${
-            showComments ? 'text-primary' : 'text-gray-600'
+            showComments ? 'text-link' : 'text-gray-600'
           }`}
         >
           <MessageCircle className="size-5" aria-hidden="true" />

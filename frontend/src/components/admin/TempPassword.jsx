@@ -33,7 +33,7 @@ export function TempPasswordNotice({ username, password }) {
         <button
           type="button"
           onClick={copy}
-          className="flex shrink-0 items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm ring-1 ring-gray-300 hover:bg-gray-50"
+          className="flex shrink-0 items-center gap-1.5 rounded-md bg-surface px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm ring-1 ring-gray-300 hover:bg-gray-50"
         >
           {copied ? <Check className="size-4 text-green-600" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
           <span aria-live="polite">{copied ? 'Copiada' : 'Copiar'}</span>

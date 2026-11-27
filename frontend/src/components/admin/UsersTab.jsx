@@ -199,7 +199,7 @@ function UsersTab() {
 
   const users = data?.users ?? []
   const selectClass =
-    'rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
+    'rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
 
   return (
     <div className="space-y-4">
@@ -270,7 +270,7 @@ function UsersTab() {
           <button
             type="button"
             onClick={retry}
-            className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -281,7 +281,7 @@ function UsersTab() {
       {!data && !error && <UsersSkeleton />}
 
       {data && !error && users.length === 0 && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
+        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
           <UsersRound className="size-10 text-gray-400" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">
             {status === USER_STATUS.PENDING && !q && !role ? 'No hay cuentas pendientes de aprobación' : 'No se encontraron usuarios'}
@@ -298,7 +298,7 @@ function UsersTab() {
         // Mientras llega la página nueva, la actual se ve un poco más clara
         <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
           {/* Escritorio: tabla */}
-          <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm lg:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-surface shadow-sm lg:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-gray-500 uppercase">
                 <tr>
@@ -404,7 +404,7 @@ function UserRow({ user, isMe, onChangeRole, ...actions }) {
 
 function UserCard({ user, isMe, onChangeRole, ...actions }) {
   return (
-    <li className={`rounded-xl border border-gray-200 p-4 shadow-sm ${isMe ? 'bg-primary-light/40' : 'bg-white'}`}>
+    <li className={`rounded-xl border border-gray-200 p-4 shadow-sm ${isMe ? 'bg-primary-light/40' : 'bg-surface'}`}>
       <div className="flex items-center justify-between gap-3">
         <UserIdentity user={user} />
         <UserStatusBadge user={user} />
@@ -427,7 +427,7 @@ function UserCard({ user, isMe, onChangeRole, ...actions }) {
 
 function UsersSkeleton() {
   return (
-    <ul aria-hidden="true" className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-sm">
+    <ul aria-hidden="true" className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-surface shadow-sm">
       {Array.from({ length: 5 }, (_, index) => (
         <li key={index} className="flex animate-pulse items-center gap-3 p-4">
           <div className="size-8 rounded-full bg-gray-200" />

@@ -32,7 +32,7 @@ function DropdownMenu({ items, label, icon: ButtonIcon = MoreHorizontal, buttonC
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 text-left shadow-lg"
+          className="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-lg border border-gray-200 bg-surface py-1 text-left shadow-lg"
         >
           {options.map(({ label: itemLabel, icon: Icon, onClick, danger }) => (
             <button

@@ -65,7 +65,7 @@ function Groups() {
               onClick={() => setType(filter.value)}
               aria-pressed={type === filter.value}
               className={`rounded-full px-3 py-1.5 text-sm font-medium ${
-                type === filter.value ? 'bg-primary text-white' : 'bg-white text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
+                type === filter.value ? 'bg-primary text-white' : 'bg-surface text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
               }`}
             >
               {filter.label}
@@ -82,7 +82,7 @@ function Groups() {
             placeholder="Buscar grupos"
             aria-label="Buscar grupos"
             maxLength={100}
-            className="w-full rounded-lg border border-gray-300 bg-white py-2 pr-9 pl-9 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
+            className="w-full rounded-lg border border-gray-300 bg-surface py-2 pr-9 pl-9 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
             <button
@@ -146,7 +146,7 @@ function GroupList({ scope, type, q }) {
         ? { title: 'Aún no estás en ningún grupo', text: 'Crea uno o busca uno en la pestaña "Descubrir".' }
         : { title: 'No hay otros grupos', text: 'Cuando alguien cree un grupo aparecerá aquí.' }
     return (
-      <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
+      <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
         <UsersRound className="size-10 text-gray-400" aria-hidden="true" />
         <p className="mt-3 font-semibold text-gray-900">{texts.title}</p>
         <p className="mt-1 text-sm text-gray-500">{texts.text}</p>
@@ -167,7 +167,7 @@ function GroupList({ scope, type, q }) {
           <button
             type="button"
             onClick={loadMore}
-            className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar

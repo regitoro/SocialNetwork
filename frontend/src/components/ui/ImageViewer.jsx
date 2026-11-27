@@ -63,7 +63,7 @@ function ImageViewer({ images, startIndex = 0, onClose }) {
       onClick={handleBackdropClick}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/90 p-4 sm:p-12"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 sm:p-12"
     >
       <img
         key={images[index].id}

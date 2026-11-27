@@ -87,6 +87,11 @@ frontend/src/
 - El menú se genera desde `constants/navigation.js` con `getNavItems(role)`.
 - Las rutas protegidas se anidan en `ProtectedRoute` → `MainLayout` (`<Outlet />`).
 - El frontend oculta botones según los permisos, pero **el backend es quien valida**.
+- **Tema oscuro (gris):** toda la paleta vive en el `@theme` de `src/index.css`. Las escalas `gray`, `red`, `amber`, `green`, `blue`, `sky`, `violet` y `fuchsia` están **invertidas** para fondo oscuro (gray 50-300 = fondos y bordes, 400-950 = textos; en los colores, 50-300 = tintes oscuros, 400-600 = el color vivo, 700-950 = el color claro para texto sobre su tinte), así que las clases de siempre (`text-gray-900`, `bg-red-50 text-red-700`...) siguen funcionando. Reglas al escribir componentes nuevos:
+  - Tarjetas, menús, modales y campos: `bg-surface` (**no** `bg-white`); fondo de la página: `bg-page`.
+  - Texto o iconos en el color principal: `text-link` (más claro); `bg-primary` / `border-primary` / `ring-primary` para botones y bordes.
+  - `white` y `black` no cambian: `text-white` sobre botones de color y capas sobre fotos con `bg-black/70` (no `bg-gray-900/…`, que ahora es claro). `neutral` tampoco cambia: un color fijo oscuro sobre algo blanco (p. ej. `text-neutral-800` en la flecha blanca del carrusel).
+  - Los colores que manda el backend (categorías, `GROUP_EVENT_COLOR`, `RESERVATION_COLOR`) no se tocaron; FullCalendar usa las variables `--fc-*` del mismo archivo.
 
 ## Base de datos
 
@@ -823,6 +828,7 @@ Ref: reports.reviewed_by > users.id [delete: set null]
 - Respuestas a comentarios y menciones (parte B), en posts y Marketplace: `parent_id` en `comments` y `marketplace_comments` (requirió `npm run db:reset`), 4 tipos de notificación nuevos, `getReplies`, `extractMentions` y `commentRecipients` en `libs/engagement.js`; en el frontend, hilos y "Responder" en `CommentSection`, `ui/RichText`, autocompletado de menciones y los textos de las notificaciones.
 - Filtros del Feed (Todos · Amigos · Oficial): `?filter=` en `GET /posts` (sin cambios en la BD), pestañas en el Feed con el filtro en la URL, `useFeed` con `filter` y `AbortController`, estados vacíos por filtro y aviso al publicar algo que no entra en el filtro activo. Ver "Publicaciones".
 - Solo correos institucionales: `ALLOWED_EMAIL_DOMAINS`, `isAllowedEmail` en `libs/auth.js` (registro, "Crear usuario" del panel y seed), `GET /auth/config` y validación con texto de ayuda en Registro y "Crear usuario"; los tests usan `@uvaq.edu.mx`. Ver "Cuentas → Correos institucionales".
+- Tema oscuro gris en todo el frontend (paleta en `src/index.css`, `bg-surface`, `bg-page`, `text-link`; ver "Estructura del frontend"). Sin cambios en el backend.
 - Deportes: el propósito ya no se muestra (cortado) en los bloques de la cuadrícula; se ve al tocar el bloque (`ReservationBlockModal` para los ajenos).
 - Deportes: los apartados de los responsables (Administrador y Administrativo) quedan aprobados al crearlos, sin solicitud (ver "Deportes → Solicitudes").
 - Correcciones de Deportes: detalle de una solicitud (`GET /sports/reservations/:id` con las que chocan para los responsables, `ReservationDetailModal`), avatar y enlace al perfil del solicitante (`RequesterLink`), domingos cerrados (`COURT_DAYS`), hora de inicio obligatoria en los partidos (`game_time NOT NULL`, requiere `npm run db:reset`), sin parpadeo al cambiar de deporte o de cancha y la leyenda arriba de la cuadrícula.

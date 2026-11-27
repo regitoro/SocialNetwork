@@ -16,7 +16,7 @@ function Chat() {
   usePageTitle('Mensajes')
 
   return (
-    <div className="flex h-full overflow-hidden bg-white lg:border-x lg:border-gray-200">
+    <div className="flex h-full overflow-hidden bg-surface lg:border-x lg:border-gray-200">
       <aside
         aria-label="Conversaciones"
         className={`${conversationId ? 'hidden lg:flex' : 'flex'} w-full flex-col border-gray-200 lg:w-80 lg:shrink-0 lg:border-r`}

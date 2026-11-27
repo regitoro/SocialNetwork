@@ -12,7 +12,7 @@ function ReservationItem({ reservation, showUser = false, actions, onOpen }) {
   const SportIcon = getSport(reservation.court?.sport).icon
   return (
     <li
-      className={`relative flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-start ${
+      className={`relative flex flex-col gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm sm:flex-row sm:items-start ${
         onOpen ? 'hover:border-gray-300 hover:bg-gray-50' : ''
       }`}
     >
@@ -24,7 +24,7 @@ function ReservationItem({ reservation, showUser = false, actions, onOpen }) {
           aria-label={`Ver el detalle de la solicitud de ${reservation.court?.name ?? 'la cancha'}, ${reservation.start_time} a ${reservation.end_time}`}
         />
       )}
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-link" aria-hidden="true">
         <SportIcon className="size-5" />
       </span>
       <div className="min-w-0 flex-1 space-y-1">

@@ -17,7 +17,7 @@ function ProductCard({ product, actions, onChange }) {
   const showInterest = Boolean(onChange) && product.seller.id !== user.id
 
   return (
-    <article className="relative flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+    <article className="relative flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-sm transition-shadow hover:shadow-md">
       {/* Fuera del enlace: tocar el corazón no abre el producto */}
       {showInterest && (
         <div className="absolute top-2 right-2 z-10">
@@ -39,7 +39,7 @@ function ProductCard({ product, actions, onChange }) {
             </span>
           )}
           {!product.is_available && (
-            <span className="absolute top-2 left-2 rounded-md bg-gray-900/85 px-2 py-0.5 text-xs font-bold tracking-wide text-white uppercase">
+            <span className="absolute top-2 left-2 rounded-md bg-black/85 px-2 py-0.5 text-xs font-bold tracking-wide text-white uppercase">
               Vendido
             </span>
           )}
@@ -61,7 +61,7 @@ function ProductCard({ product, actions, onChange }) {
 
 export function ProductCardSkeleton() {
   return (
-    <div aria-hidden="true" className="animate-pulse overflow-hidden rounded-xl border border-gray-200 bg-white">
+    <div aria-hidden="true" className="animate-pulse overflow-hidden rounded-xl border border-gray-200 bg-surface">
       <div className="aspect-square bg-gray-200" />
       <div className="space-y-2 p-3">
         <div className="h-5 w-20 rounded bg-gray-200" />

@@ -130,7 +130,7 @@ function CourtSchedule({ court }) {
     <button
       type="button"
       onClick={() => setPicked({ date, start: slot })}
-      className={`${ROW_HEIGHT} w-full rounded-md border border-dashed border-transparent text-xs text-gray-400 hover:border-primary hover:bg-primary/5 hover:text-primary focus-visible:border-primary`}
+      className={`${ROW_HEIGHT} w-full rounded-md border border-dashed border-transparent text-xs text-gray-400 hover:border-primary hover:bg-primary/5 hover:text-link focus-visible:border-primary`}
       aria-label={`Apartar ${court.name} el ${formatDateLabel(date)} a las ${slot}`}
     >
       {label}
@@ -145,7 +145,7 @@ function CourtSchedule({ court }) {
       {/* Leyenda: los mismos estilos que los bloques. En celular se acomoda en dos líneas */}
       <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-600" aria-label="Leyenda">
         <li className="flex items-center gap-1.5">
-          <span className="size-3.5 rounded-sm border border-dashed border-primary bg-white" aria-hidden="true" />
+          <span className="size-3.5 rounded-sm border border-dashed border-primary bg-surface" aria-hidden="true" />
           Libre, toca para apartar
         </li>
         <li className="flex items-center gap-1.5">
@@ -182,7 +182,7 @@ function CourtSchedule({ court }) {
           </p>
           <NavButton direction="next" disabled={!canNextWeek} onClick={() => moveWeek(1)} label="Semana siguiente" />
         </div>
-        <div className={`overflow-x-auto rounded-xl border border-gray-200 bg-white ${gridState}`} aria-busy={loading}>
+        <div className={`overflow-x-auto rounded-xl border border-gray-200 bg-surface ${gridState}`} aria-busy={loading}>
           <table className="w-full table-fixed border-collapse text-sm">
             <caption className="sr-only">Horario de {court.name}</caption>
             <thead>
@@ -193,7 +193,7 @@ function CourtSchedule({ court }) {
                 {days.map((date) => {
                   const parts = formatDayParts(date)
                   return (
-                    <th key={date} scope="col" className={`p-2 text-center ${date === realToday ? 'text-primary' : 'text-gray-700'}`}>
+                    <th key={date} scope="col" className={`p-2 text-center ${date === realToday ? 'text-link' : 'text-gray-700'}`}>
                       <span className="block text-xs font-medium uppercase">{parts.weekday}</span>
                       <span className="text-base font-semibold">{parts.day}</span>
                     </th>
@@ -241,7 +241,7 @@ function CourtSchedule({ court }) {
           </p>
           <NavButton direction="next" disabled={!canNextDay} onClick={() => setFocusDate(clamp(nextDay, 1))} label="Día siguiente" />
         </div>
-        <ul className={`rounded-xl border border-gray-200 bg-white p-1 ${gridState}`} aria-busy={loading}>
+        <ul className={`rounded-xl border border-gray-200 bg-surface p-1 ${gridState}`} aria-busy={loading}>
           {COURT_SLOTS.map((slot) => {
             const cell = cellOf(focusDate, slot)
             if (cell.kind === 'covered') return null

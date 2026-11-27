@@ -28,7 +28,7 @@ function Navbar({ onMenuClick }) {
   )
 
   return (
-    <header className="sticky top-0 z-30 h-16 border-b border-gray-200 bg-white">
+    <header className="sticky top-0 z-30 h-16 border-b border-gray-200 bg-surface">
       <div className="flex h-full items-center gap-2 px-3 sm:gap-4 sm:px-4">
         {/* Hamburguesa: solo en pantallas sin Sidebar fijo */}
         <button
@@ -64,7 +64,7 @@ function Navbar({ onMenuClick }) {
 
       {/* Panel de búsqueda en celular: se cierra al elegir un resultado, con Esc o tocando fuera */}
       {mobileSearchOpen && (
-        <div className="absolute inset-x-0 top-full border-b border-gray-200 bg-white p-3 shadow-md md:hidden">
+        <div className="absolute inset-x-0 top-full border-b border-gray-200 bg-surface p-3 shadow-md md:hidden">
           <UserSearch autoFocus focusRequest={focusRequest} onDone={closeMobileSearch} />
         </div>
       )}

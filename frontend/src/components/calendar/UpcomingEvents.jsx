@@ -27,13 +27,13 @@ function UpcomingEvents() {
   if (items.length === 0) return null
 
   return (
-    <section className="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <section className="mb-4 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold text-gray-900">
-          <CalendarDays className="size-4 text-primary" aria-hidden="true" />
+          <CalendarDays className="size-4 text-link" aria-hidden="true" />
           Próximos eventos
         </h2>
-        <Link to={CALENDAR_PATH} className="text-sm font-medium text-primary hover:underline">
+        <Link to={CALENDAR_PATH} className="text-sm font-medium text-link hover:underline">
           Ver calendario
         </Link>
       </div>

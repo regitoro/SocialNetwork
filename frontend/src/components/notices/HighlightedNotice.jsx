@@ -61,7 +61,7 @@ function HighlightedNotice() {
       <div className="min-w-0 flex-1">
         <p className="text-xs font-semibold tracking-wide text-red-700 uppercase">Aviso importante</p>
         <p className="mt-0.5 font-semibold break-words text-gray-900">{notice.title}</p>
-        <Link to={noticePath(notice.id)} className="mt-1 inline-block text-sm font-semibold text-primary hover:underline">
+        <Link to={noticePath(notice.id)} className="mt-1 inline-block text-sm font-semibold text-link hover:underline">
           Leer más
         </Link>
       </div>

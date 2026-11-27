@@ -159,7 +159,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
         <button
           type="button"
           onClick={retry}
-          className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+          className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
         >
           <RefreshCw className="size-4" aria-hidden="true" />
           Reintentar
@@ -207,7 +207,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
       {canManage && requests.length > 0 && (
         <section>
           <h2 className="mb-2 text-sm font-semibold text-gray-900">Solicitudes pendientes ({requests.length})</h2>
-          <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface">
             {requests.map((request) => (
               <UserListItem key={request.user.id} user={request.user} subtitle={timeAgo(request.created_at)} highlight>
                 <div className="flex gap-2">
@@ -238,7 +238,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
 
       <section>
         <h2 className="mb-2 text-sm font-semibold text-gray-900">Miembros ({members.length})</h2>
-        <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface">
           {members.map((member) => (
             <UserListItem key={member.user.id} user={member.user}>
               <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -290,7 +290,7 @@ function MemberRoleBadge({ member }) {
   }
   if (member.role === GROUP_ROLES.ADMIN) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-primary-light px-2 py-0.5 text-xs font-semibold text-primary">
+      <span className="inline-flex items-center gap-1 rounded-full bg-primary-light px-2 py-0.5 text-xs font-semibold text-link">
         <ShieldCheck className="size-3.5" aria-hidden="true" />
         Admin
       </span>

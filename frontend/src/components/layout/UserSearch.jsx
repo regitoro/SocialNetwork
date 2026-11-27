@@ -122,13 +122,13 @@ function UserSearch({
             onFocus={() => setOpen(true)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="w-full rounded-full border border-gray-200 bg-gray-50 py-2 pr-4 pl-9 text-sm outline-none focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/20"
+            className="w-full rounded-full border border-gray-200 bg-gray-50 py-2 pr-4 pl-9 text-sm outline-none focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20"
           />
         </label>
       </form>
 
       {showDropdown && (
-        <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
+        <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-lg">
           {searching && (
             <p className="flex items-center gap-2 px-4 py-3 text-sm text-gray-500" aria-live="polite">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />

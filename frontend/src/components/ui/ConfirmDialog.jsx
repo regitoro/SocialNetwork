@@ -82,7 +82,7 @@ function ConfirmContent({
             onClick={handleConfirm}
             disabled={submitting}
             className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              danger ? 'bg-red-600 hover:bg-red-700' : 'bg-primary hover:bg-primary-dark'
+              danger ? 'bg-red-600 hover:bg-red-500' : 'bg-primary hover:bg-primary-dark'
             }`}
           >
             {submitting ? loadingLabel : confirmLabel}

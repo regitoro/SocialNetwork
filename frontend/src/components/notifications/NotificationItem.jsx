@@ -8,7 +8,7 @@ import Avatar from '../ui/Avatar.jsx'
 export function NotificationAvatar({ actor }) {
   if (actor) return <Avatar name={actor.username} src={actor.avatar_url} size="md" />
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary">
+    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-light text-link">
       <Bell className="size-5" aria-hidden="true" />
     </span>
   )
@@ -62,7 +62,7 @@ function NotificationItem({ notification, onSelect }) {
         <time
           dateTime={notification.created_at}
           title={formatDateTime(notification.created_at)}
-          className={`text-xs ${unread ? 'font-medium text-primary' : 'text-gray-500'}`}
+          className={`text-xs ${unread ? 'font-medium text-link' : 'text-gray-500'}`}
         >
           {timeAgo(notification.created_at)}
         </time>

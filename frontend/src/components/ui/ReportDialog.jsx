@@ -151,7 +151,7 @@ function ReportForm({ targetType, targetId, onClose, onFinish }) {
           <button
             type="submit"
             disabled={!category || sending}
-            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {sending ? 'Enviando...' : 'Enviar reporte'}
           </button>

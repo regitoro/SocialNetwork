@@ -109,7 +109,7 @@ function RequestsTab() {
         ) : !data ? (
           <div className="h-32 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando" />
         ) : reservations.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-gray-300 bg-white px-4 py-8 text-center text-sm text-gray-500">
+          <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500">
             No hay solicitudes pendientes.
           </p>
         ) : (

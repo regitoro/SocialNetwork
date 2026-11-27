@@ -75,7 +75,7 @@ function Profile({ username }) {
 
   if (status === 'loading') {
     return (
-      <div className="animate-pulse rounded-xl border border-gray-200 bg-white p-5 shadow-sm" aria-busy="true">
+      <div className="animate-pulse rounded-xl border border-gray-200 bg-surface p-5 shadow-sm" aria-busy="true">
         <div className="flex items-center gap-4">
           <div className="size-20 rounded-full bg-gray-200 sm:size-24" />
           <div className="flex-1 space-y-3">
@@ -108,7 +108,7 @@ function Profile({ username }) {
         <button
           type="button"
           onClick={retry}
-          className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+          className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
         >
           <RefreshCw className="size-4" aria-hidden="true" />
           Reintentar
@@ -126,7 +126,7 @@ function Profile({ username }) {
       />
 
       {isLockedFor(profile) && (
-        <div className="mt-4 flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700 shadow-sm">
+        <div className="mt-4 flex items-start gap-3 rounded-xl border border-gray-200 bg-surface p-4 text-sm text-gray-700 shadow-sm">
           <Lock className="mt-0.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
           <p>Esta cuenta es privada. Agrégala como amigo para ver sus publicaciones.</p>
         </div>

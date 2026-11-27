@@ -47,14 +47,14 @@ function NotificationBell() {
 
       {open && (
         // En celular ocupa casi todo el ancho debajo del Navbar; desde sm, un panel bajo la campana
-        <div className="fixed inset-x-2 top-16 z-40 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96">
+        <div className="fixed inset-x-2 top-16 z-40 overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96">
           <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
             <h2 className="font-semibold text-gray-900">Notificaciones</h2>
             <button
               type="button"
               onClick={markAllAsRead}
               disabled={unreadCount === 0}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-primary hover:bg-primary-light disabled:cursor-default disabled:text-gray-400 disabled:hover:bg-transparent"
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-link hover:bg-primary-light disabled:cursor-default disabled:text-gray-400 disabled:hover:bg-transparent"
             >
               <CheckCheck className="size-4" aria-hidden="true" />
               Marcar todas como leídas
@@ -81,7 +81,7 @@ function NotificationBell() {
           <Link
             to={NOTIFICATIONS_PATH}
             onClick={close}
-            className="block border-t border-gray-100 px-4 py-3 text-center text-sm font-semibold text-primary hover:bg-gray-50"
+            className="block border-t border-gray-100 px-4 py-3 text-center text-sm font-semibold text-link hover:bg-gray-50"
           >
             Ver todas
           </Link>

@@ -60,7 +60,7 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
           <button
             type="button"
             onClick={feed.loadMore}
-            className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -69,7 +69,7 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
       )}
 
       {feed.isEmpty && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
+        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
           <EmptyIcon className="size-10 text-gray-400" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">{empty.title}</p>
           {empty.text && <p className="mt-1 text-sm text-gray-500">{empty.text}</p>}

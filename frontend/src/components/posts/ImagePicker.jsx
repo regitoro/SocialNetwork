@@ -23,7 +23,7 @@ export function ImagePicker({ selection, max, disabled = false }) {
         disabled={disabled || full}
         aria-label={full ? `Ya agregaste ${max} imágenes` : 'Agregar imágenes'}
         title={full ? `Máximo ${max} imágenes` : 'Agregar imágenes'}
-        className="rounded-full p-2 text-primary hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-40"
+        className="rounded-full p-2 text-link hover:bg-primary-light disabled:cursor-not-allowed disabled:opacity-40"
       >
         <ImagePlus className="size-5" aria-hidden="true" />
       </button>
@@ -54,7 +54,7 @@ export function ImagePreviews({ selection, disabled = false }) {
                 onClick={() => selection.remove(image.id)}
                 disabled={disabled}
                 aria-label={`Quitar imagen ${index + 1}`}
-                className="absolute top-1 right-1 rounded-full bg-gray-900/70 p-1 text-white hover:bg-gray-900 disabled:opacity-50"
+                className="absolute top-1 right-1 rounded-full bg-black/70 p-1 text-white hover:bg-black disabled:opacity-50"
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>

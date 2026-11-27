@@ -104,7 +104,7 @@ function Feed() {
           <button
             type="button"
             onClick={showAll}
-            className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-primary hover:bg-primary/10"
+            className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-link hover:bg-primary/10"
           >
             Ver en Todos
           </button>

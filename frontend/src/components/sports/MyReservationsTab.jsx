@@ -71,7 +71,7 @@ function MyReservationsTab() {
       ) : !loaded.list ? (
         <div className="h-32 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando" />
       ) : list.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-gray-300 bg-white px-4 py-8 text-center text-sm text-gray-500">
+        <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500">
           {status ? 'No tienes apartados con este estado.' : 'Todavía no has apartado ninguna cancha. Elige una hora libre en la pestaña Canchas.'}
         </p>
       ) : (

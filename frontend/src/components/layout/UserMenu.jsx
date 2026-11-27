@@ -45,14 +45,14 @@ function UserMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-lg"
+          className="absolute right-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-gray-200 bg-surface py-1 shadow-lg"
         >
           <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-3">
             <Avatar name={user.username} src={user.avatar_url} size="md" />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-gray-900">{user.username}</p>
               <p className="truncate text-xs text-gray-500">{user.email}</p>
-              <span className="mt-1 inline-block rounded-full bg-primary-light px-2 py-0.5 text-xs font-medium text-primary">
+              <span className="mt-1 inline-block rounded-full bg-primary-light px-2 py-0.5 text-xs font-medium text-link">
                 {user.role}
               </span>
             </div>

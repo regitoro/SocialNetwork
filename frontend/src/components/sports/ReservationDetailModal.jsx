@@ -127,7 +127,7 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
     <Modal open onClose={onClose} closeDisabled={busy} labelledBy={titleId}>
       <div className="flex min-h-0 flex-1 flex-col">
         <header className="flex items-start gap-3 border-b border-gray-100 px-5 py-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-link" aria-hidden="true">
             <SportIcon className="size-5" />
           </span>
           <div className="min-w-0 flex-1">

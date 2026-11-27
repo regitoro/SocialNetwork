@@ -139,7 +139,7 @@ function ConversationList({ activeId }) {
           <button
             type="button"
             onClick={list.loadMore}
-            className="flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex items-center gap-2 rounded-lg bg-surface px-3 py-1.5 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -181,7 +181,7 @@ function ConversationItem({ conversation, isMine, unreadCount }) {
               <time
                 dateTime={last.created_at}
                 title={formatDateTime(last.created_at)}
-                className={`shrink-0 text-xs ${unread ? 'font-semibold text-primary' : 'text-gray-500'}`}
+                className={`shrink-0 text-xs ${unread ? 'font-semibold text-link' : 'text-gray-500'}`}
               >
                 {timeAgo(last.created_at)}
               </time>

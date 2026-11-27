@@ -3,7 +3,7 @@ function PostSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="animate-pulse rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
+      className="animate-pulse rounded-xl border border-gray-200 bg-surface p-4 shadow-sm"
     >
       <div className="flex items-center gap-3">
         <div className="size-10 rounded-full bg-gray-200" />

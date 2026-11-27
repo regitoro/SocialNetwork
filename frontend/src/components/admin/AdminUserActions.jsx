@@ -34,7 +34,7 @@ export function ApprovalButtons({ user, onApprove, onReject }) {
         onClick={onApprove}
         title="Aprobar"
         aria-label={`Aprobar la cuenta de ${user.username}`}
-        className="flex items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-white hover:bg-green-700"
+        className="flex items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-neutral-950 hover:bg-green-500"
       >
         <Check className="size-4" aria-hidden="true" />
         <span className={COMPACT_LABEL}>Aprobar</span>
@@ -79,7 +79,7 @@ export function RoleSelect({ user, disabled, onChange }) {
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
       aria-label={`Rol de ${user.username}`}
-      className="w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 lg:w-40"
+      className="w-full rounded-lg border border-gray-300 bg-surface px-2 py-1.5 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 lg:w-40"
     >
       {ROLE_OPTIONS.map((role) => (
         <option key={role} value={role}>

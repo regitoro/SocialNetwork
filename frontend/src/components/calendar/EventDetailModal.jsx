@@ -164,7 +164,7 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
           {shown.group && (
             <p className="flex items-center gap-2">
               <UsersRound className="size-4 shrink-0 text-gray-400" aria-hidden="true" />
-              <Link to={groupPath(shown.group.id)} onClick={onClose} className="font-medium text-primary hover:underline">
+              <Link to={groupPath(shown.group.id)} onClick={onClose} className="font-medium text-link hover:underline">
                 {shown.group.name}
               </Link>
             </p>

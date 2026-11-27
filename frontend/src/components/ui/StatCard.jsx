@@ -3,7 +3,7 @@
 // tone: color del icono ('primary' | 'green' | 'red' | 'amber').
 // <StatCard icon={Users} label="Usuarios" value={120} detail="+5 esta semana" />
 const TONES = {
-  primary: 'bg-primary-light text-primary',
+  primary: 'bg-primary-light text-link',
   green: 'bg-green-100 text-green-700',
   red: 'bg-red-100 text-red-700',
   amber: 'bg-amber-100 text-amber-700',
@@ -13,7 +13,7 @@ const numberFormat = new Intl.NumberFormat('es-MX')
 
 function StatCard({ icon: Icon, label, value, detail, tone = 'primary' }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <div className="flex items-start gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
       {Icon && (
         <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${TONES[tone] ?? TONES.primary}`}>
           <Icon className="size-5" aria-hidden="true" />

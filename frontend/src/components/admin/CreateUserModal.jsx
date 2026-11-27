@@ -128,7 +128,7 @@ function CreateUserForm({ titleId, onClose, onCreated }) {
                 name="role"
                 value={form.role}
                 onChange={handleChange}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 outline-none focus:ring-2 focus:ring-primary"
+                className="w-full rounded-lg border border-gray-300 bg-surface px-3 py-2 outline-none focus:ring-2 focus:ring-primary"
               >
                 {Object.values(ROLES).map((role) => (
                   <option key={role} value={role}>

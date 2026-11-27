@@ -44,7 +44,7 @@ function NoticeCard({ notice }) {
 // Tarjeta "fantasma" mientras cargan las noticias (misma forma que NoticeCard)
 export function NoticeCardSkeleton() {
   return (
-    <div aria-hidden="true" className="animate-pulse rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <div aria-hidden="true" className="animate-pulse rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
       <div className="flex justify-between gap-3">
         <div className="h-4 w-1/2 rounded bg-gray-200" />
         <div className="h-4 w-12 rounded-full bg-gray-200" />

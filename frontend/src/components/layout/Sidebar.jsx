@@ -53,14 +53,14 @@ function Sidebar({ open, onClose }) {
       <div
         aria-hidden="true"
         onClick={onClose}
-        className={`fixed inset-0 z-40 bg-gray-900/50 transition-opacity lg:hidden ${
+        className={`fixed inset-0 z-40 bg-black/50 transition-opacity lg:hidden ${
           open ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       />
 
       <aside
         aria-label="Menú principal"
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-gray-200 bg-white transition-[translate,visibility] duration-200
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-gray-200 bg-surface transition-[translate,visibility] duration-200
           lg:top-16 lg:z-20 lg:w-64 lg:visible lg:translate-x-0
           ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
       >
@@ -87,7 +87,7 @@ function Sidebar({ open, onClose }) {
                   className={({ isActive }) =>
                     `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                       isActive
-                        ? 'bg-primary-light text-primary'
+                        ? 'bg-primary-light text-link'
                         : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900'
                     }`
                   }

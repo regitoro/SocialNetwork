@@ -38,7 +38,7 @@ function InterestButton({ product, onChange, variant = 'overlay' }) {
         className="flex size-9 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur-sm hover:bg-white"
       >
         <Heart
-          className={`size-5 transition-transform active:scale-125 ${liked ? 'fill-red-500 text-red-500' : 'text-gray-700'}`}
+          className={`size-5 transition-transform active:scale-125 ${liked ? 'fill-red-500 text-red-500' : 'text-neutral-700'}`}
           aria-hidden="true"
         />
       </button>

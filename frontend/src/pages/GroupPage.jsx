@@ -97,7 +97,7 @@ function GroupPage({ groupId }) {
   if (status !== 'ready') {
     const notFound = status === 'notfound'
     return (
-      <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
+      <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
         <SearchX className="size-10 text-gray-400" aria-hidden="true" />
         <p className="mt-3 font-semibold text-gray-900">{notFound ? 'Este grupo no existe o fue eliminado' : 'No se pudo cargar el grupo'}</p>
         {!notFound && <p className="mt-1 text-sm text-gray-500">{error}</p>}
@@ -185,7 +185,7 @@ function GroupPage({ groupId }) {
 // "Configuración" (editar o borrar) solo para quien puede (admin principal o Administrador de la plataforma).
 function GroupHeader({ group, permissions, onChange, onEdit, onLeave, onDelete }) {
   return (
-    <header className="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+    <header className="mb-4 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm sm:p-5">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold break-words text-gray-900">{group.name}</h1>
@@ -236,7 +236,7 @@ function GroupHeader({ group, permissions, onChange, onEdit, onLeave, onDelete }
 function LockedContent({ group }) {
   const pending = group.my_status === MEMBER_STATUS.PENDING
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
+    <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
       {pending ? <Clock className="size-10 text-amber-500" aria-hidden="true" /> : <Lock className="size-10 text-gray-400" aria-hidden="true" />}
       <p className="mt-3 font-semibold text-gray-900">
         {pending ? 'Tu solicitud está pendiente' : 'Solo los miembros ven el contenido del grupo'}
@@ -303,7 +303,7 @@ function GroupContent({ group, permissions, moderatorOnly, onMembersChange }) {
 
       {chatOpen && (
         // El chat necesita un alto fijo para tener su propio scroll
-        <div className="flex h-[65dvh] min-h-96 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="flex h-[65dvh] min-h-96 flex-col overflow-hidden rounded-xl border border-gray-200 bg-surface">
           <ChatWindow kind={CHAT_KINDS.GROUP} chatId={group.id} />
         </div>
       )}

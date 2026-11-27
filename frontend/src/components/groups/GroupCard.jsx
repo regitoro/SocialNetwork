@@ -12,8 +12,8 @@ import GroupJoinButton from './GroupJoinButton.jsx'
 // onChange({ group }): el grupo actualizado después de unirse o cancelar.
 function GroupCard({ group, showUnread = false, showJoin = false, onChange }) {
   return (
-    <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
-      <span className="hidden size-12 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary sm:flex">
+    <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm sm:flex-row sm:items-center">
+      <span className="hidden size-12 shrink-0 items-center justify-center rounded-xl bg-primary-light text-link sm:flex">
         <UsersRound className="size-6" aria-hidden="true" />
       </span>
 
@@ -54,7 +54,7 @@ function GroupCard({ group, showUnread = false, showJoin = false, onChange }) {
 // Tarjeta de carga con la misma forma
 export function GroupCardSkeleton() {
   return (
-    <div className="flex animate-pulse gap-3 rounded-xl border border-gray-200 bg-white p-4" aria-hidden="true">
+    <div className="flex animate-pulse gap-3 rounded-xl border border-gray-200 bg-surface p-4" aria-hidden="true">
       <div className="hidden size-12 rounded-xl bg-gray-200 sm:block" />
       <div className="flex-1 space-y-2">
         <div className="h-4 w-1/3 rounded bg-gray-200" />

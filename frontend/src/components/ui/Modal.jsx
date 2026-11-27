@@ -35,14 +35,14 @@ function ModalPanel({ onClose, closeDisabled = false, labelledBy, initialFocusRe
   }, [])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div
         ref={panelRef}
         role={role}
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`flex max-h-[90vh] w-full ${SIZES[size] ?? SIZES.md} flex-col overflow-hidden rounded-xl bg-white shadow-xl outline-none`}
+        className={`flex max-h-[90vh] w-full ${SIZES[size] ?? SIZES.md} flex-col overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-2xl shadow-black/50 outline-none`}
       >
         {children}
       </div>

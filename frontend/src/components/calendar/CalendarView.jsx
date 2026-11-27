@@ -38,9 +38,9 @@ const calendarEventId = (item) => `${item.kind}-${item.id}`
 function eventStyle(item) {
   const isTask = item.kind === EVENT_KINDS.TASK
   return {
-    backgroundColor: isTask ? `${item.color}1F` : item.color,
+    backgroundColor: isTask ? `${item.color}33` : item.color,
     borderColor: item.color,
-    textColor: isTask ? '#1F2937' : '#FFFFFF',
+    textColor: isTask ? '#EEF0F2' : '#FFFFFF',
     classNames: [isTask && 'fc-task', item.is_completed && 'fc-task-done'].filter(Boolean),
   }
 }
@@ -132,7 +132,7 @@ function CalendarView({ ref, fetchItems, filter, onItemClick, onDateClick, refre
   }, [refreshKey])
 
   return (
-    <div className="relative rounded-xl border border-gray-200 bg-white p-2 shadow-sm sm:p-4">
+    <div className="relative rounded-xl border border-gray-200 bg-surface p-2 shadow-sm sm:p-4">
       {error && (
         <p role="alert" className="mb-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">
           No se pudo cargar el calendario. {error}

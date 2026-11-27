@@ -51,7 +51,7 @@ function MainLayout() {
             <PendingUsersProvider>
               <GroupsProvider>
                 <SportsProvider>
-                <div className="min-h-screen bg-gray-50">
+                <div className="min-h-screen bg-page">
                   <Navbar onMenuClick={() => setSidebarOpen(true)} />
                   <Sidebar open={sidebarOpen} onClose={closeSidebar} />
 

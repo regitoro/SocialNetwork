@@ -196,14 +196,14 @@ function ExploreTab({ filters, update }) {
               onChange={(e) => setSearch(e.target.value)}
               maxLength={MAX_PRODUCT_TITLE}
               placeholder="Buscar en el Marketplace"
-              className="w-full rounded-lg border border-gray-300 bg-white py-2 pr-3 pl-9 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="w-full rounded-lg border border-gray-300 bg-surface py-2 pr-3 pl-9 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
           <button
             type="button"
             onClick={() => setShowFilters((open) => !open)}
             aria-expanded={showFilters}
-            className="flex shrink-0 items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 lg:hidden"
+            className="flex shrink-0 items-center gap-2 rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 lg:hidden"
           >
             <SlidersHorizontal className="size-4" aria-hidden="true" />
             Filtros
@@ -225,7 +225,7 @@ function ExploreTab({ filters, update }) {
               onClick={() => update({ categoryId: category.id })}
               aria-pressed={categoryId === category.id}
               className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
-                categoryId === category.id ? 'bg-primary text-white' : 'bg-white text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
+                categoryId === category.id ? 'bg-primary text-white' : 'bg-surface text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
               }`}
             >
               {category.name}
@@ -243,7 +243,7 @@ function ExploreTab({ filters, update }) {
           emptyText={hasFilters ? 'No hay productos con estos filtros' : 'Todavía no hay productos a la venta'}
           emptyAction={
             hasFilters && (
-              <button type="button" onClick={clearFilters} className="text-sm font-semibold text-primary hover:underline">
+              <button type="button" onClick={clearFilters} className="text-sm font-semibold text-link hover:underline">
                 Quitar los filtros
               </button>
             )

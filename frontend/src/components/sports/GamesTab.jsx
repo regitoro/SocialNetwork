@@ -152,7 +152,7 @@ function GamesSection({ title, when, sport, version, actionsFor, emptyText }) {
             ))}
           </div>
         ) : games.length === 0 ? (
-          <p className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white px-4 text-center text-sm text-gray-500">
+          <p className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-surface px-4 text-center text-sm text-gray-500">
             {emptyText}
           </p>
         ) : (

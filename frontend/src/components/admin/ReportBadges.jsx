@@ -41,5 +41,5 @@ export function SameTargetBadge({ count }) {
 }
 
 export function DeletedBadge() {
-  return <span className={`${CHIP} bg-gray-800 text-white`}>Contenido eliminado</span>
+  return <span className={`${CHIP} bg-gray-300 text-gray-900`}>Contenido eliminado</span>
 }

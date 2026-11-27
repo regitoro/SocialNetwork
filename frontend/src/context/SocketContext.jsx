@@ -60,7 +60,7 @@ export function SocketProvider({ children }) {
       {newRole && (
         // key: si cambia otra vez mientras se ve, el aviso se reinicia
         <Toast key={newRole} onClose={closeRoleToast}>
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-light text-primary">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-light text-link">
             <ShieldCheck className="size-5" aria-hidden="true" />
           </span>
           <span className="text-sm font-medium text-gray-900">Tu rol ahora es {newRole}</span>

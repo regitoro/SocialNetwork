@@ -24,7 +24,7 @@ function ProductBar({ product }) {
         <span className="flex items-center gap-2 text-xs">
           <span className="font-semibold text-gray-700">{formatPrice(product.price)}</span>
           {!product.is_available && (
-            <span className="rounded bg-gray-800 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
+            <span className="rounded bg-gray-300 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-gray-900 uppercase">
               Vendido
             </span>
           )}

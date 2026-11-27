@@ -13,9 +13,9 @@ function GameCard({ game, actions }) {
   const place = [game.court?.name, game.location].filter(Boolean).join(' · ')
 
   return (
-    <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
       <header className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-link">
           <SportIcon className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">

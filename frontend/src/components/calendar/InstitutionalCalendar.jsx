@@ -58,7 +58,7 @@ function InstitutionalCalendar({ initialDate, onChanged }) {
               onClick={() => setCategoryId(category.id)}
               aria-pressed={categoryId === category.id}
               className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ${
-                categoryId === category.id ? 'bg-primary text-white' : 'bg-white text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
+                categoryId === category.id ? 'bg-primary text-white' : 'bg-surface text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
               }`}
             >
               {category.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: category.color }} aria-hidden="true" />}
