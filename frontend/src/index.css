@@ -118,6 +118,39 @@
   --color-fuchsia-900: #fae8ff;
   --color-fuchsia-950: #fdf4ff;
 
+  /* Identidad institucional (por ahora solo en /login): marino UVAQ + dorado como único acento */
+  --color-uvaq-navy: #0b1b3a;       /* fondo del panel */
+  --color-uvaq-navy-soft: #12264c;  /* campos: un poco más claros que el panel */
+  --color-uvaq-line: #2b3d63;       /* borde de 1px de los campos */
+  --color-uvaq-gold: #e3a72f;       /* botón principal, foco de los campos y "Crear cuenta". Nada más */
+  --color-uvaq-gold-hover: #ecb447;
+
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-ui: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+
+  /* Entrada del login: la foto se asienta (zoom-out) y el formulario aparece 8px más abajo */
+  --animate-photo-settle: photo-settle 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-form-rise: form-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both;
+
+  @keyframes photo-settle {
+    from { transform: scale(1.05); }
+    to { transform: scale(1); }
+  }
+  @keyframes form-rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+/* Autocompletado del navegador en los campos del login: sin el fondo claro que pone Chrome */
+.login-input:-webkit-autofill {
+  -webkit-text-fill-color: #fff;
+  caret-color: #fff;
+  box-shadow: inset 0 0 0 1000px var(--color-uvaq-navy-soft);
+  transition: background-color 9999s;
+}
+.login-input:-webkit-autofill:focus {
+  box-shadow: inset 0 0 0 1px var(--color-uvaq-gold), inset 0 0 0 1000px var(--color-uvaq-navy-soft);
 }
 
 html {
