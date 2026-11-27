@@ -150,6 +150,18 @@ async function usernamesAndLoginLimit(admin) {
   check('el intento 11 → 429 aunque la contraseña sea correcta', blocked.status === 429, blocked.data?.message);
   check('con un correo distinto no se bloquea', (await login(`nadie_${suffix}@uvaq.edu.mx`, 'incorrecta123')).status === 401);
 
+  // Registro: 5 por hora desde la misma conexión; el sexto → 429 (con un contador propio de esta corrida)
+  const registerKey = { 'X-Test-Rate-Key': `register-limit-${suffix}` };
+  const registerStatuses = [];
+  for (let i = 0; i < 6; i++) {
+    const email = `e_reg${i}_${suffix}@uvaq.edu.mx`;
+    registerStatuses.push((await call('POST', '/auth/register', null, { username: `e_reg${i}_${suffix}`, email, password: 'password123' }, registerKey)).status);
+    const created = await User.findOne({ where: { email } });
+    if (created) trackUser(created.id);
+  }
+  check('registro: 5 por hora pasan y el sexto → 429', registerStatuses.slice(0, 5).every((s) => s === 201) && registerStatuses[5] === 429, registerStatuses.join(','));
+  check('y la sexta cuenta no se creó', (await User.count({ where: { email: `e_reg5_${suffix}@uvaq.edu.mx` } })) === 0);
+
   // Entrar bien no gasta intentos
   const other = await createUser('e_bien');
   const okStatuses = [];

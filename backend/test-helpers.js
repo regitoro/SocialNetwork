@@ -16,10 +16,17 @@ const createdUsers = [];
 const results = { passed: 0, failed: 0 };
 
 // Petición a la API. body: objeto (se manda como JSON) o FormData (multipart; fetch pone el boundary).
-async function call(method, url, token, body) {
+// Los registros llevan cada uno su propio contador de rate limit (X-Test-Rate-Key, solo en desarrollo): las pruebas
+// registran muchos usuarios seguidos y el límite de 5 por hora las bloquearía. test-auth.js prueba el límite aparte.
+let registerCount = 0;
+
+async function call(method, url, token, body, extraHeaders = {}) {
+  const testRateKey = url === '/auth/register' && !extraHeaders['X-Test-Rate-Key'] ? { 'X-Test-Rate-Key': `register-${suffix}-${++registerCount}` } : {};
   const res = await fetch(API + url, {
     method,
     headers: {
+      ...testRateKey,
+      ...extraHeaders,
       ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },

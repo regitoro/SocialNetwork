@@ -16,6 +16,14 @@ const RESET_TOKEN_BYTES = 32;
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 const FORGOT_PASSWORD_LIMIT = Object.freeze({ max: 5, windowMs: 15 * 60 * 1000 });
 
+// Registro: máximo 5 cuentas por hora desde la misma IP (contra programas que crean cuentas falsas en masa;
+// cada registro avisa a los administradores). Cuenta todas las peticiones, también las que fallan.
+const REGISTER_LIMIT = Object.freeze({
+  max: 5,
+  windowMs: 60 * 60 * 1000,
+  message: 'Se crearon demasiadas cuentas desde esta conexión. Intenta de nuevo en una hora',
+});
+
 // Login: máximo 10 intentos FALLIDOS (contraseña incorrecta → 401) cada 15 minutos por IP y correo.
 // Entrar bien no gasta intentos. Al pasarse → 429 aunque la contraseña ya sea la correcta.
 const LOGIN_LIMIT = Object.freeze({
@@ -98,6 +106,7 @@ module.exports = {
   RESET_TOKEN_TTL_MS,
   FORGOT_PASSWORD_LIMIT,
   LOGIN_LIMIT,
+  REGISTER_LIMIT,
   FORGOT_PASSWORD_MESSAGE,
   AUTH_MESSAGES,
   generateTempPassword,
