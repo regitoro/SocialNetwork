@@ -18,6 +18,8 @@ import { INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './st
 // Solicitar un apartado: la cancha, la fecha y la hora de inicio llegan ya elegidas (la hora libre que se tocó en
 // CourtSchedule). Se elige la duración (1 a 3 horas, sin pasar del cierre ni chocar con lo ocupado) y el propósito.
 // busy: bloques [{ start_time, end_time }] de ese día que ya están ocupados (aprobados y tus pendientes).
+// autoApprove: true para los responsables (Administrador y Administrativo): no mandan solicitud, el backend lo deja
+// aprobado de una vez (solo cambian los textos; la regla vive en el backend).
 // <ReservationFormModal open court={court} date="2026-12-01" start="09:00" busy={[...]} onClose={..} onCreated={..} />
 function ReservationFormModal({ open, ...props }) {
   return open ? <ReservationForm {...props} /> : null
@@ -34,7 +36,7 @@ function availableDurations(start, busy) {
   return options
 }
 
-function ReservationForm({ court, date, start, busy = [], onClose, onCreated }) {
+function ReservationForm({ court, date, start, busy = [], autoApprove = false, onClose, onCreated }) {
   const durations = availableDurations(start, busy)
   const [hours, setHours] = useState(durations[0] ?? MIN_RESERVATION_HOURS)
   const [purpose, setPurpose] = useState('')
@@ -118,7 +120,10 @@ function ReservationForm({ court, date, start, busy = [], onClose, onCreated }) 
               className={INPUT_CLASS}
             />
             <p className="mt-1 text-xs text-gray-500">
-              Mínimo {MIN_PURPOSE} caracteres. Un responsable revisará tu solicitud.
+              Mínimo {MIN_PURPOSE} caracteres.{' '}
+              {autoApprove
+                ? 'Como responsable, queda apartada de una vez (las solicitudes pendientes que choquen se rechazan solas).'
+                : 'Un responsable revisará tu solicitud.'}
             </p>
           </div>
         </fieldset>
@@ -131,7 +136,7 @@ function ReservationForm({ court, date, start, busy = [], onClose, onCreated }) 
           </button>
           <button type="submit" disabled={!canSubmit} className={PRIMARY_BUTTON}>
             {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            {saving ? 'Enviando...' : 'Enviar solicitud'}
+            {saving ? 'Guardando...' : autoApprove ? 'Apartar' : 'Enviar solicitud'}
           </button>
         </footer>
       </form>

@@ -491,30 +491,48 @@ async function getFormattedReservation(viewer, id) {
 }
 
 // Solicitud de apartado (cualquier usuario). Queda pendiente y avisa a los responsables (court_request).
+// Los responsables (Administrador y Administrativo) no mandan solicitud: su apartado queda APROBADO al crearlo
+// (reviewed_by = ellos mismos), no cuenta para el límite de pendientes y rechaza solas las pendientes que chocan
+// (rejectClashingPending, igual que al aprobar). Las mismas reglas de fecha, hora y choques con los aprobados.
 async function createReservation(user, { court_id, date, start, end, purpose }) {
   assertValidSlot(date, start, end);
-  const managerIds = await findManagerIds();
+  const autoApprove = canManageSports(user);
+  const managerIds = autoApprove ? [] : await findManagerIds();
 
   const reservation = await sequelize.transaction(async (transaction) => {
     const court = await lockCourt(user, court_id, transaction);
     assertCourtAvailable(court);
 
-    // Las pendientes de días que ya pasaron no cuentan (nadie las revisó a tiempo)
-    const pending = await CourtReservation.count({
-      where: { user_id: user.id, status: RESERVATION_STATUS.PENDING, reservation_date: { [Op.gte]: today() } },
-      transaction,
-    });
-    if (pending >= MAX_PENDING_PER_USER) {
-      throw new HttpError(400, `Solo puedes tener ${MAX_PENDING_PER_USER} solicitudes pendientes a la vez`);
+    if (!autoApprove) {
+      // Las pendientes de días que ya pasaron no cuentan (nadie las revisó a tiempo)
+      const pending = await CourtReservation.count({
+        where: { user_id: user.id, status: RESERVATION_STATUS.PENDING, reservation_date: { [Op.gte]: today() } },
+        transaction,
+      });
+      if (pending >= MAX_PENDING_PER_USER) {
+        throw new HttpError(400, `Solo puedes tener ${MAX_PENDING_PER_USER} solicitudes pendientes a la vez`);
+      }
     }
     if ((await findApprovedConflicts({ courtId: court_id, date, start, end }, transaction)).length > 0) {
       throw new HttpError(409, 'Ese horario ya está apartado');
     }
 
     const created = await CourtReservation.create(
-      { court_id, user_id: user.id, reservation_date: date, start_time: `${start}:00`, end_time: `${end}:00`, purpose },
+      {
+        court_id,
+        user_id: user.id,
+        reservation_date: date,
+        start_time: `${start}:00`,
+        end_time: `${end}:00`,
+        purpose,
+        ...(autoApprove && { status: RESERVATION_STATUS.APPROVED, reviewed_by: user.id, reviewed_at: new Date() }),
+      },
       { transaction }
     );
+    if (autoApprove) {
+      await rejectClashingPending({ courtId: court_id, date, start, end, exceptId: created.id, reviewer: user }, transaction);
+      return created;
+    }
     await notificationsService.notifyMany(
       managerIds,
       { actorId: user.id, type: NOTIFICATION_TYPES.COURT_REQUEST, referenceId: created.id },

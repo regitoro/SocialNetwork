@@ -265,10 +265,16 @@ function CourtSchedule({ court }) {
         date={picked?.date}
         start={picked?.start}
         busy={picked ? blocksOf(picked.date) : []}
+        autoApprove={isManager}
         onClose={() => setPicked(null)}
-        onCreated={() => {
+        onCreated={(reservation) => {
           reload()
-          setToast({ id: Date.now(), text: 'Solicitud enviada. Te avisaremos cuando la revisen.' })
+          // Los responsables no mandan solicitud: el backend lo deja aprobado de una vez
+          const text =
+            reservation?.status === RESERVATION_STATUS.APPROVED
+              ? 'Cancha apartada. Las solicitudes pendientes que chocaban se rechazaron solas.'
+              : 'Solicitud enviada. Te avisaremos cuando la revisen.'
+          setToast({ id: Date.now(), text })
         }}
       />
       <ReservationDetailModal reservationId={detailId} onClose={() => setDetailId(null)} onChanged={reload} />

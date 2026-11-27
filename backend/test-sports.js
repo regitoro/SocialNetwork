@@ -327,6 +327,36 @@ async function tests() {
     !(await call('GET', `/sports/courts/${court.id}/schedule?from=${D}&to=${D}`, beto.token)).data.approved.some((r) => r.id === anaReservation.id)
   );
 
+  // =====================================================================================
+  // Los responsables no mandan solicitud: su apartado queda aprobado al crearlo
+  // =====================================================================================
+  const D3 = openDayFrom(addDays(D2, 1));
+  const betoPending = await reserve(beto, { ...slot, date: D3, start_time: '16:00', end_time: '18:00' });
+  const managerRes = await reserve(carla, { ...slot, date: D3, start_time: '17:00', end_time: '19:00', purpose: 'Entrenamiento de la selección' });
+  show('POST /sports/reservations (Administrativo)', managerRes);
+  check(
+    'un responsable aparta → 201 aprobado de una vez, revisado por él mismo',
+    managerRes.status === 201 && managerRes.data.reservation.status === 'approved' && managerRes.data.reservation.reviewed_by?.id === carla.user.id,
+    JSON.stringify(managerRes.data.reservation?.reviewed_by)
+  );
+  const betoAfter = (await call('GET', `/sports/reservations/${betoPending.data.reservation.id}`, beto.token)).data.reservation;
+  check(
+    'la pendiente que chocaba se rechaza sola ("Horario ocupado") y Beto recibe court_rejected',
+    betoAfter.status === 'rejected' && betoAfter.rejection_reason === AUTO_REJECT_REASON &&
+      Boolean(findNotification(await notificationsOf(beto), NOTIFICATION_TYPES.COURT_REJECTED, betoAfter.id))
+  );
+  check(
+    'no se avisa court_request a los responsables',
+    !findNotification(await notificationsOf(admin), NOTIFICATION_TYPES.COURT_REQUEST, managerRes.data.reservation.id)
+  );
+  const managerClash = await reserve(admin, { ...slot, date: D3, start_time: '18:00', end_time: '19:00' });
+  check('un responsable tampoco aparta encima de un aprobado → 409', managerClash.status === 409, managerClash.data.message);
+  const managerMany = [];
+  for (const start of ['08', '09', '10', '11']) {
+    managerMany.push(await reserve(carla, { ...slot, date: D3, start_time: `${start}:00`, end_time: `${Number(start) + 1}:00`.padStart(5, '0') }));
+  }
+  check('el límite de 3 pendientes no aplica a los responsables (4 apartados → 201)', managerMany.every((r) => r.status === 201));
+
   await gameReservations({ ana, beto, dani, carla, admin, court, D, D2 });
   await calendarReservations({ ana, beto, carla, court, D, before: before.data.reservation });
 
