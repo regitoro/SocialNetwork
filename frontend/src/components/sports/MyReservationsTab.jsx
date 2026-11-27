@@ -9,6 +9,7 @@ import FeedbackToast from '../ui/FeedbackToast.jsx'
 import ReservationDetailModal from './ReservationDetailModal.jsx'
 import ReservationItem from './ReservationItem.jsx'
 import { SECONDARY_BUTTON, chipClass } from './styles.js'
+import DelayedSkeleton from '../ui/DelayedSkeleton.jsx'
 
 const STATUS_FILTERS = [{ value: '', label: 'Todos' }, ...Object.entries(RESERVATION_STATUS_DISPLAY).map(([value, d]) => ({ value, label: d.label }))]
 
@@ -69,13 +70,15 @@ function MyReservationsTab() {
           </button>
         </div>
       ) : !loaded.list ? (
-        <div className="h-32 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando" />
+        <DelayedSkeleton>
+          <div className="h-32 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando" />
+        </DelayedSkeleton>
       ) : list.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500">
+        <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500 motion-safe:animate-fade-in">
           {status ? 'No tienes apartados con este estado.' : 'Todavía no has apartado ninguna cancha. Elige una hora libre en la pestaña Canchas.'}
         </p>
       ) : (
-        <ul className={`space-y-3 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+        <ul className={`space-y-3 transition-opacity motion-safe:animate-fade-in ${loading ? 'opacity-60 delay-150' : ''}`} aria-busy={loading}>
           {list.map((reservation) => (
             <ReservationItem
               key={reservation.id}

@@ -2,6 +2,7 @@ import { MessagesSquare, RefreshCw } from 'lucide-react'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll.js'
 import PostCard from './PostCard.jsx'
 import PostSkeleton from './PostSkeleton.jsx'
+import DelayedSkeleton from '../ui/DelayedSkeleton.jsx'
 
 // Lista de posts con scroll infinito, tarjetas de carga, error con "Reintentar" y estado vacío.
 // La usan el feed y el perfil. feed: lo que devuelve useFeed(...).
@@ -22,6 +23,8 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
   })
 
   const isFirstLoad = feed.loading && feed.posts.length === 0
+  // Al cambiar de filtro se siguen viendo los posts anteriores, atenuados y sin poder tocarse, hasta que llegan los
+  // nuevos (ver useFeed); así no hay un instante con la lista vacía o con skeletons.
   const EmptyIcon = empty.icon ?? DEFAULT_EMPTY.icon
   const ActionIcon = empty.action?.icon
 
@@ -32,20 +35,32 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
 
   return (
     <div className="space-y-4">
-      {feed.posts.map((post) => (
-        <PostCard
-          key={post.id}
-          post={post}
-          onLike={feed.toggleLike}
-          onUpdate={feed.updatePost}
-          onDelete={handleDelete}
-          onCommentsCountChange={feed.setCommentsCount}
-          {...cardProps}
-        />
-      ))}
+      <div
+        className={`space-y-4 transition-opacity duration-200 ${feed.refreshing ? 'pointer-events-none opacity-50 delay-150' : ''}`}
+        aria-busy={feed.refreshing}
+      >
+        {feed.posts.map((post) => (
+          // Cada tarjeta entra con un fade corto (también las de las páginas siguientes)
+          <div key={post.id} className="motion-safe:animate-fade-in">
+            <PostCard
+              post={post}
+              onLike={feed.toggleLike}
+              onUpdate={feed.updatePost}
+              onDelete={handleDelete}
+              onCommentsCountChange={feed.setCommentsCount}
+              {...cardProps}
+            />
+          </div>
+        ))}
+      </div>
 
-      {/* Al entrar se ven 3 tarjetas de carga; al pedir más páginas, solo 1 */}
-      {feed.loading && Array.from({ length: isFirstLoad ? 3 : 1 }, (_, index) => <PostSkeleton key={index} />)}
+      {/* Al entrar, 3 tarjetas de carga; al pedir más páginas, solo 1. DelayedSkeleton: solo se ven si la carga tarda
+          (si los datos llegan rápido no parpadean). Mientras se cambia de filtro no hay skeletons (ver arriba). */}
+      {feed.loading && !feed.refreshing && (
+        <DelayedSkeleton className="space-y-4">
+          {Array.from({ length: isFirstLoad ? 3 : 1 }, (_, index) => <PostSkeleton key={index} />)}
+        </DelayedSkeleton>
+      )}
 
       {feed.error && (
         <div

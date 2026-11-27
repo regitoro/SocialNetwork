@@ -3,6 +3,7 @@ import { useCourts } from '../../hooks/useCourts.js'
 import { getSport } from '../../constants/sports.js'
 import CourtSchedule from './CourtSchedule.jsx'
 import { INPUT_CLASS, LABEL_CLASS } from './styles.js'
+import DelayedSkeleton from '../ui/DelayedSkeleton.jsx'
 
 // Pestaña "Canchas": selector de cancha (solo las activas), la leyenda y su cuadrícula semanal para apartar.
 function CourtsTab() {
@@ -11,7 +12,13 @@ function CourtsTab() {
   const selectId = useId()
   const court = courts.find((c) => c.id === courtId) ?? courts[0]
 
-  if (loading) return <div className="h-96 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando canchas" />
+  if (loading) {
+    return (
+      <DelayedSkeleton>
+        <div className="h-96 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando canchas" />
+      </DelayedSkeleton>
+    )
+  }
   if (error) return <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">No se pudieron cargar las canchas. {error}</p>
   if (!court) {
     return (
@@ -22,7 +29,7 @@ function CourtsTab() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 motion-safe:animate-fade-in">
       <div className="max-w-sm">
         <label htmlFor={selectId} className={LABEL_CLASS}>
           Cancha

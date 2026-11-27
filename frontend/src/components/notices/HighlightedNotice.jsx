@@ -52,10 +52,14 @@ function HighlightedNotice() {
     setNotice(null)
   }
 
+  // .reveal (index.css): crece y aparece suave en lugar de empujar el Feed de golpe
   return (
+    <div className="reveal">
+      <div>
+        <div className="pb-4">
     <aside
       aria-label="Aviso importante"
-      className="mb-4 flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 p-4"
+      className="flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 p-4"
     >
       <Megaphone className="mt-0.5 size-5 shrink-0 text-red-600" aria-hidden="true" />
       <div className="min-w-0 flex-1">
@@ -74,6 +78,9 @@ function HighlightedNotice() {
         <X className="size-4" aria-hidden="true" />
       </button>
     </aside>
+        </div>
+      </div>
+    </div>
   )
 }
 

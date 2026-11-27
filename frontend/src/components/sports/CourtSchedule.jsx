@@ -22,9 +22,10 @@ const openDayFrom = (date, step) => (isOpenDay(date) ? date : openDayFrom(addDay
 
 // Cuadrícula semanal de una cancha: columnas = días abiertos (lunes a sábado, COURT_DAYS) y filas = horas de
 // COURT_HOURS. Arriba, la leyenda con los mismos estilos que los bloques.
-// - Apartados aprobados: bloque de color con el propósito y el solicitante (enlace a su perfil).
+// - Apartados aprobados: bloque azul (court-booked) con el horario y el solicitante (enlace a su perfil). Los que ya
+//   terminaron se ven en un azul grisáceo (court-past), para que se fundan con el gris de las horas pasadas.
 // - Tus solicitudes pendientes: bloque con borde punteado y "Pendiente".
-// - Horas que ya pasaron (o a más de 30 días): gris.
+// - Horas que ya pasaron (o a más de 30 días): gris, sin perder las líneas que separan las horas.
 // - Hora libre: al tocarla se abre ReservationFormModal con la cancha, la fecha y la hora ya llenas.
 // - Tus bloques (y todos, para los responsables) abren ReservationDetailModal.
 // En el escritorio se ve la semana (flechas = semana anterior / siguiente, sin pasar de 30 días adelante); en el
@@ -68,6 +69,8 @@ function CourtSchedule({ court }) {
 
   // ¿Qué hay en esa hora de ese día?
   const now = currentTime()
+  // ¿Ya terminó el apartado? (las fechas y horas son texto, así que se comparan como texto)
+  const isPast = (block) => block.date < realToday || (block.date === realToday && block.end_time <= now)
   const cellOf = (date, slot) => {
     const block = blocksOf(date).find((b) => overlaps(slot, addHours(slot, 1), b.start_time, b.end_time))
     if (block) return { kind: block.start_time === slot ? 'start' : 'covered', block }
@@ -94,13 +97,18 @@ function CourtSchedule({ court }) {
   const renderBlock = (block) => {
     const hours = Number(block.end_time.slice(0, 2)) - Number(block.start_time.slice(0, 2))
     const pending = block.status === RESERVATION_STATUS.PENDING
+    const past = isPast(block)
     const canOpenDetail = block.is_mine || isManager // el detalle solo lo ven el solicitante y los responsables
     return (
       <div
         style={{ height: `${hours * ROW_PX - 4}px` }}
         className={`relative flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs ${
-          pending ? 'border-2 border-dashed border-amber-400 bg-amber-50 text-amber-900' : 'bg-primary text-white'
-        } hover:brightness-110`}
+          pending
+            ? `border-2 border-dashed border-amber-400 bg-amber-50 text-amber-900 ${past ? 'opacity-50' : ''}`
+            : past
+              ? 'bg-court-past text-gray-500 hover:brightness-110'
+              : 'bg-court-booked text-white hover:bg-court-booked-hover'
+        }`}
       >
         {/* El botón cubre todo el bloque; el enlace al perfil queda encima (z-10) */}
         <button
@@ -118,7 +126,7 @@ function CourtSchedule({ court }) {
             {block.game ? (
               <span className="opacity-90">Partido programado</span>
             ) : (
-              <RequesterLink user={block.user} className="text-white" />
+              <RequesterLink user={block.user} className={past ? 'text-gray-500' : 'text-white'} />
             )}
           </span>
         )}
@@ -137,8 +145,15 @@ function CourtSchedule({ court }) {
     </button>
   )
 
-  // Atenuado y sin poder tocarse mientras llega lo nuevo
-  const gridState = loading ? 'pointer-events-none opacity-50 transition-opacity' : 'transition-opacity'
+  // Primera carga: la cuadrícula espera invisible y entra con un fade cuando llegan los apartados (así no se ve un
+  // instante sin bloques). Al cambiar de cancha o de semana: atenuada y sin poder tocarse mientras llega lo nuevo,
+  // pero el atenuado empieza a los 150 ms (delay-150): si la respuesta es rápida, no parpadea.
+  const gridState =
+    !loaded.data && !loaded.error
+      ? 'opacity-0'
+      : loading
+        ? 'pointer-events-none opacity-50 transition-opacity delay-150'
+        : 'transition-opacity duration-200'
 
   return (
     <div className="space-y-3">
@@ -149,8 +164,12 @@ function CourtSchedule({ court }) {
           Libre, toca para apartar
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="size-3.5 rounded-sm bg-primary" aria-hidden="true" />
+          <span className="size-3.5 rounded-sm bg-court-booked" aria-hidden="true" />
           Apartado
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-3.5 rounded-sm bg-court-past" aria-hidden="true" />
+          Apartado que ya pasó
         </li>
         <li className="flex items-center gap-1.5">
           <span className="size-3.5 rounded-sm border-2 border-dashed border-amber-400 bg-amber-50" aria-hidden="true" />
@@ -203,7 +222,7 @@ function CourtSchedule({ court }) {
             </thead>
             <tbody>
               {COURT_SLOTS.map((slot) => (
-                <tr key={slot} className="border-b border-gray-100 last:border-0">
+                <tr key={slot} className="border-b border-gray-200 last:border-0">
                   <th scope="row" className="p-1 text-right align-top text-xs font-normal text-gray-500">
                     {slot}
                   </th>
@@ -246,7 +265,7 @@ function CourtSchedule({ court }) {
             const cell = cellOf(focusDate, slot)
             if (cell.kind === 'covered') return null
             return (
-              <li key={slot} className="flex gap-2 border-b border-gray-100 py-0.5 last:border-0">
+              <li key={slot} className="flex gap-2 border-b border-gray-200 py-0.5 last:border-0">
                 <span className="w-12 shrink-0 pt-1 text-right text-xs text-gray-500">{slot}</span>
                 <div className={`min-w-0 flex-1 rounded-md ${cell.kind === 'unavailable' ? 'bg-gray-100' : ''}`}>
                   {cell.kind === 'start' && renderBlock(cell.block)}

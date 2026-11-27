@@ -26,8 +26,12 @@ function UpcomingEvents() {
 
   if (items.length === 0) return null
 
+  // .reveal (index.css): crece y aparece suave en lugar de empujar el Feed de golpe
   return (
-    <section className="mb-4 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
+    <div className="reveal">
+      <div>
+        <div className="pb-4">
+    <section className="rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold text-gray-900">
           <CalendarDays className="size-4 text-link" aria-hidden="true" />
@@ -39,6 +43,9 @@ function UpcomingEvents() {
       </div>
       <UpcomingList items={items} onItemClick={(item) => navigate(calendarPath(item.date))} />
     </section>
+        </div>
+      </div>
+    </div>
   )
 }
 

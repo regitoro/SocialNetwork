@@ -9,6 +9,7 @@ import { usePageTitle } from '../hooks/usePageTitle.js'
 import ProfileHeader from '../components/users/ProfileHeader.jsx'
 import EditProfileModal from '../components/users/EditProfileModal.jsx'
 import PostList from '../components/posts/PostList.jsx'
+import DelayedSkeleton from '../components/ui/DelayedSkeleton.jsx'
 
 // Página /u/:username: perfil público con sus publicaciones.
 // key={username}: al pasar de un perfil a otro, todo el estado empieza de cero.
@@ -73,8 +74,10 @@ function Profile({ username }) {
     setProfile((prev) => ({ ...prev, posts_count: Math.max(prev.posts_count - 1, 0) }))
   }
 
+  // DelayedSkeleton: si el perfil llega rápido, el skeleton no alcanza a parpadear
   if (status === 'loading') {
     return (
+      <DelayedSkeleton>
       <div className="animate-pulse rounded-xl border border-gray-200 bg-surface p-5 shadow-sm" aria-busy="true">
         <div className="flex items-center gap-4">
           <div className="size-20 rounded-full bg-gray-200 sm:size-24" />
@@ -85,6 +88,7 @@ function Profile({ username }) {
           </div>
         </div>
       </div>
+      </DelayedSkeleton>
     )
   }
 
@@ -117,8 +121,9 @@ function Profile({ username }) {
     )
   }
 
+  // El perfil entra con un fade corto (en lugar de aparecer de golpe)
   return (
-    <>
+    <div className="motion-safe:animate-fade-in">
       <ProfileHeader
         profile={profile}
         onEdit={() => setEditing(true)}
@@ -143,7 +148,7 @@ function Profile({ username }) {
       {profile.is_me && (
         <EditProfileModal open={editing} onClose={() => setEditing(false)} onSaved={handleSaved} />
       )}
-    </>
+    </div>
   )
 }
 

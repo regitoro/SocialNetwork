@@ -11,8 +11,10 @@ import { getErrorMessage } from '../api/axios.js'
 // función importada): si cambia, se vuelve a pedir la primera página. signal: AbortSignal de la petición.
 // Opciones:
 // - create(data, options) → Promise<post>: cómo se publica (por defecto, en el feed general).
-// - filter: se manda a fetchPage. Al cambiarlo se vacía la lista, se reinicia el cursor y se cancela la petición
-//   anterior (con AbortController), para que no se mezclen páginas de dos filtros si se cambia rápido.
+// - filter: se manda a fetchPage. Al cambiarlo se reinicia el cursor y se cancela la petición anterior (con
+//   AbortController), para que no se mezclen páginas de dos filtros si se cambia rápido. Los posts anteriores se
+//   quedan en pantalla (refreshing = true; PostList los atenúa) hasta que llega la primera página del filtro nuevo,
+//   que los reemplaza: así la lista no parpadea vacía ni con skeletons.
 // - accepts(post) → boolean: si un post recién publicado entra en la lista (por defecto, siempre). Si no, no se
 //   agrega (la página decide si avisa).
 const acceptAll = () => true
@@ -23,6 +25,8 @@ export function useFeed(fetchPage, { create = postsApi.createPost, filter, accep
   const [hasMore, setHasMore] = useState(true)
   const [loading, setLoading] = useState(true) // la primera página se pide al montar
   const [error, setError] = useState('')
+  // true mientras se pide la primera página de otra lista y todavía se ven los posts de la anterior
+  const [stale, setStale] = useState(false)
 
   // Evita pedir la misma página dos veces (el scroll puede disparar varias veces seguidas)
   const loadingRef = useRef(true)
@@ -48,10 +52,14 @@ export function useFeed(fetchPage, { create = postsApi.createPost, filter, accep
       fetchPage({ cursor, filter, signal: controller.signal }).then(
         (data) => {
           if (controller.signal.aborted) return
+          // Primera página (sin cursor): reemplaza lo que hubiera (los posts de la lista anterior).
+          // Las siguientes se agregan al final sin repetir.
           setPosts((prev) => {
+            if (cursor === undefined) return data.posts
             const known = new Set(prev.map((post) => post.id))
             return [...prev, ...data.posts.filter((post) => !known.has(post.id))]
           })
+          setStale(false)
           setNextCursor(data.nextCursor)
           setHasMore(data.nextCursor !== null) // null = ya no hay más
           loadingRef.current = false
@@ -59,6 +67,8 @@ export function useFeed(fetchPage, { create = postsApi.createPost, filter, accep
         },
         (err) => {
           if (controller.signal.aborted || err.code === 'ERR_CANCELED') return
+          if (cursor === undefined) setPosts([]) // no se dejan los posts de otra lista junto al error
+          setStale(false)
           setError(getErrorMessage(err))
           loadingRef.current = false
           setLoading(false)
@@ -68,13 +78,13 @@ export function useFeed(fetchPage, { create = postsApi.createPost, filter, accep
     [fetchPage, filter],
   )
 
-  // Si cambia la lista (otro filtro u otra fetchPage), se vacía todo y se muestran los skeletons. Se hace durante el
-  // render (patrón de React para "reiniciar el estado cuando cambia una prop"), no en el efecto, para no pintar un
-  // instante los posts del filtro anterior.
+  // Si cambia la lista (otro filtro u otra fetchPage), se reinicia durante el render (patrón de React para "reiniciar
+  // el estado cuando cambia una prop"). Los posts NO se vacían: se marcan como viejos (stale) y se ven atenuados
+  // hasta que llega la primera página nueva, que los reemplaza.
   const [list, setList] = useState({ fetchPage, filter })
   if (list.fetchPage !== fetchPage || list.filter !== filter) {
     setList({ fetchPage, filter })
-    setPosts([])
+    setStale(posts.length > 0)
     setNextCursor(null)
     setHasMore(true)
     setError('')
@@ -161,6 +171,7 @@ export function useFeed(fetchPage, { create = postsApi.createPost, filter, accep
   return {
     posts,
     loading,
+    refreshing: stale && loading, // se ven los posts de la lista anterior mientras llega la nueva
     error,
     hasMore,
     isEmpty: !loading && !error && !hasMore && posts.length === 0,

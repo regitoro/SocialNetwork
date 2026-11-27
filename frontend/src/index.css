@@ -123,6 +123,12 @@
   --color-uvaq-gold: #e3a72f;       /* botón principal, foco de los campos y "Crear cuenta". Nada más */
   --color-uvaq-gold-hover: #d0951f; /* hover del botón: el mismo dorado un poco más oscuro */
 
+  /* Cuadrícula de las canchas (Deportes): apartado vigente en un azul apagado (menos llamativo que primary) y
+     apartado que ya terminó en un azul grisáceo que se funde con el gris de las horas pasadas */
+  --color-court-booked: #3b5b8f;
+  --color-court-booked-hover: #456aa6;
+  --color-court-past: #2a3444;
+
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-ui: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
 
@@ -130,6 +136,13 @@
   --animate-photo-settle: photo-settle 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-form-rise: form-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s both;
 
+  /* Transiciones suaves al cargar: el contenido entra con un fade corto (motion-safe:animate-fade-in) */
+  --animate-fade-in: fade-in 0.2s ease-out; /* sin "both": al terminar no deja nada aplicado (ni capas que tapen menús o modales) */
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
   @keyframes photo-settle {
     from { transform: scale(1.05); }
     to { transform: scale(1); }
@@ -186,7 +199,35 @@
   transition: background-color 9999s;
 }
 
+/*
+  scrollbar-gutter: stable reserva siempre el espacio de la barra de desplazamiento. Sin esto, en Windows la barra
+  aparece y desaparece cuando la página cambia de alto (al cargar el Feed, cambiar de filtro, abrir un perfil o
+  cambiar de pestaña en Deportes) y todo el contenido "brinca" unos 15 px a los lados.
+*/
+/*
+  .reveal: para algo que aparece DESPUÉS de cargar arriba de otro contenido (el aviso importante y los próximos
+  eventos del Feed). En lugar de empujar todo de golpe, crece de 0 a su alto y aparece con un fade.
+  Uso: <div className="reveal"><div>contenido</div></div> (el hijo directo es el que se recorta).
+*/
+.reveal {
+  display: grid;
+}
+.reveal > * {
+  min-height: 0;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    animation: reveal 0.3s ease-out;
+  }
+}
+@keyframes reveal {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
+
 html {
+  scrollbar-gutter: stable;
   color-scheme: dark; /* barras de desplazamiento, selectores de fecha y menús nativos en oscuro */
   background-color: var(--color-page);
 }

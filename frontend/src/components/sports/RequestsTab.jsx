@@ -13,6 +13,7 @@ import ReasonDialog from './ReasonDialog.jsx'
 import ReservationDetailModal from './ReservationDetailModal.jsx'
 import ReservationItem from './ReservationItem.jsx'
 import { INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './styles.js'
+import DelayedSkeleton from '../ui/DelayedSkeleton.jsx'
 
 // Pestaña "Solicitudes" (solo Administrador y Administrativo): las solicitudes pendientes, filtrables por cancha,
 // con Aprobar y Rechazar (pide el motivo). Al aprobar, el backend rechaza solas las que chocaban, por eso la lista
@@ -107,13 +108,15 @@ function RequestsTab() {
             </button>
           </div>
         ) : !data ? (
+          <DelayedSkeleton>
           <div className="h-32 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando" />
+        </DelayedSkeleton>
         ) : reservations.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500">
+          <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500 motion-safe:animate-fade-in">
             No hay solicitudes pendientes.
           </p>
         ) : (
-          <ul className={`space-y-3 ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
+          <ul className={`space-y-3 transition-opacity motion-safe:animate-fade-in ${loading ? 'opacity-60 delay-150' : ''}`} aria-busy={loading}>
             {reservations.map((reservation) => {
               const busy = approvingId === reservation.id
               return (

@@ -13,6 +13,7 @@ import GameCard from './GameCard.jsx'
 import GameFormModal from './GameFormModal.jsx'
 import GameResultModal from './GameResultModal.jsx'
 import { PRIMARY_BUTTON, SMALL_BUTTON, chipClass } from './styles.js'
+import DelayedSkeleton from '../ui/DelayedSkeleton.jsx'
 
 // "version" solo sirve para volver a pedir las listas después de un cambio (no se manda al backend).
 // Es una función de este módulo (estable), como pide usePageQuery.
@@ -146,17 +147,18 @@ function GamesSection({ title, when, sport, version, actionsFor, emptyText }) {
           </div>
         ) : !data || (loading && games.length === 0) ? (
           // Primera carga, o la anterior estaba vacía: skeletons del alto de una tarjeta
-          <div className="grid gap-3 sm:grid-cols-2" aria-hidden="true">
+          // DelayedSkeleton: si los partidos llegan rápido, no parpadean
+          <DelayedSkeleton className="grid gap-3 sm:grid-cols-2">
             {[0, 1].map((i) => (
               <div key={i} className="h-40 animate-pulse rounded-xl bg-gray-200" />
             ))}
-          </div>
+          </DelayedSkeleton>
         ) : games.length === 0 ? (
-          <p className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-gray-300 bg-surface px-4 text-center text-sm text-gray-500">
+          <p className="flex min-h-40 motion-safe:animate-fade-in items-center justify-center rounded-xl border border-dashed border-gray-300 bg-surface px-4 text-center text-sm text-gray-500">
             {emptyText}
           </p>
         ) : (
-          <div className={`grid gap-3 transition-opacity sm:grid-cols-2 ${loading ? 'pointer-events-none opacity-50' : ''}`}>
+          <div className={`grid gap-3 transition-opacity motion-safe:animate-fade-in sm:grid-cols-2 ${loading ? 'pointer-events-none opacity-50 delay-150' : ''}`}>
             {games.map((game) => (
               <GameCard key={game.id} game={game} actions={actionsFor(game)} />
             ))}
