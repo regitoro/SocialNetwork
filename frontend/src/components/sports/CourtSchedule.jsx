@@ -8,6 +8,7 @@ import { addDays, currentTime, formatDateLabel, formatDayParts, startOfWeek, tod
 import { canManageSports } from '../../utils/permissions.js'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
 import RequesterLink from './RequesterLink.jsx'
+import ReservationBlockModal from './ReservationBlockModal.jsx'
 import ReservationDetailModal from './ReservationDetailModal.jsx'
 import ReservationFormModal from './ReservationFormModal.jsx'
 
@@ -43,6 +44,7 @@ function CourtSchedule({ court }) {
   const [loaded, setLoaded] = useState({ key: null, data: null, error: '' })
   const [picked, setPicked] = useState(null) // { date, start } de la hora libre que se tocó
   const [detailId, setDetailId] = useState(null)
+  const [infoBlock, setInfoBlock] = useState(null) // bloque ajeno que se tocó (sin acceso al detalle completo)
   const [toast, setToast] = useState(null)
   const closeToast = useCallback(() => setToast(null), [setToast])
 
@@ -87,32 +89,30 @@ function CourtSchedule({ court }) {
   const canPrevDay = prevDay >= firstDay
   const canNextDay = nextDay <= lastDay
 
-  const renderBlock = (block, { compact = false } = {}) => {
+  // El propósito NO va en el bloque (no cabe y se cortaba): se ve al tocarlo. Tus bloques (y todos, para los
+  // responsables) abren el detalle completo; los ajenos, ReservationBlockModal con los datos del schedule.
+  const renderBlock = (block) => {
     const hours = Number(block.end_time.slice(0, 2)) - Number(block.start_time.slice(0, 2))
     const pending = block.status === RESERVATION_STATUS.PENDING
-    const canOpen = block.is_mine || isManager // el detalle solo lo ven el solicitante y los responsables
+    const canOpenDetail = block.is_mine || isManager // el detalle solo lo ven el solicitante y los responsables
     return (
       <div
         style={{ height: `${hours * ROW_PX - 4}px` }}
         className={`relative flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs ${
           pending ? 'border-2 border-dashed border-amber-400 bg-amber-50 text-amber-900' : 'bg-primary text-white'
-        } ${canOpen ? 'hover:brightness-110' : ''}`}
-        title={`${block.start_time}–${block.end_time} · ${block.purpose}`}
+        } hover:brightness-110`}
       >
         {/* El botón cubre todo el bloque; el enlace al perfil queda encima (z-10) */}
-        {canOpen && (
-          <button
-            type="button"
-            onClick={() => setDetailId(block.id)}
-            className="absolute inset-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-            aria-label={`Ver la solicitud de ${block.start_time} a ${block.end_time}`}
-          />
-        )}
+        <button
+          type="button"
+          onClick={() => (canOpenDetail ? setDetailId(block.id) : setInfoBlock(block))}
+          className="absolute inset-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+          aria-label={`Ver el apartado de ${block.start_time} a ${block.end_time}`}
+        />
         <span className="font-semibold">
           {block.start_time}–{block.end_time}
           {pending && ' · Pendiente'}
         </span>
-        <span className={compact ? 'line-clamp-1' : 'line-clamp-2'}>{block.purpose}</span>
         {!pending && (
           <span className="mt-auto min-w-0">
             {block.game ? (
@@ -214,7 +214,7 @@ function CourtSchedule({ court }) {
                       const hours = Number(cell.block.end_time.slice(0, 2)) - Number(slot.slice(0, 2))
                       return (
                         <td key={date} rowSpan={hours} className="p-0.5 align-top">
-                          {renderBlock(cell.block, { compact: hours === 1 })}
+                          {renderBlock(cell.block)}
                         </td>
                       )
                     }
@@ -277,6 +277,7 @@ function CourtSchedule({ court }) {
           setToast({ id: Date.now(), text })
         }}
       />
+      <ReservationBlockModal block={infoBlock} courtName={court.name} onClose={() => setInfoBlock(null)} />
       <ReservationDetailModal reservationId={detailId} onClose={() => setDetailId(null)} onChanged={reload} />
       {toast && <FeedbackToast key={toast.id} text={toast.text} onClose={closeToast} />}
     </div>
