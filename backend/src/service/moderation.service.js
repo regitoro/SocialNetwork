@@ -121,7 +121,7 @@ async function getUserActions(userId) {
   if (!(await User.findByPk(userId, { attributes: ['id'] }))) throw new HttpError(404, 'Usuario no encontrado');
   const rows = await ModerationAction.findAll({
     where: { user_id: userId },
-    include: [{ model: User, as: 'moderator', attributes: ['id', 'username'], include: usersService().userIncludes() }],
+    include: [{ model: User, as: 'moderator', attributes: ['id', 'username', 'full_name'], include: usersService().userIncludes() }],
     order: [['createdAt', 'DESC'], ['id', 'DESC']],
   });
   return rows.map(formatAdminAction);

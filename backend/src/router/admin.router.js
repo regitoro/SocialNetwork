@@ -19,6 +19,7 @@ router.delete('/users/:id/reject', adminController.rejectUser);
 router.post('/users/:id/reset-password', adminController.resetUserPassword); // → { user, temp_password }
 router.patch('/users/:id/role', adminController.changeRole); // { role }
 router.patch('/users/:id/status', adminController.setStatus); // { is_active }
+router.patch('/users/:id/name', adminController.renameUser); // { full_name } (corregir el nombre completo)
 router.get('/users/:id/moderation', moderationController.getUserHistory); // historial de avisos de moderación
 
 // Correos simulados (la plataforma no envía correos reales: libs/mailer.js)

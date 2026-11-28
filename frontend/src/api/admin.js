@@ -59,6 +59,12 @@ export async function createUser(data) {
 }
 
 // → { user, temp_password } (nueva contraseña temporal; se cierran todas sus sesiones)
+// Corrige el nombre completo (errores de escritura) → user (formato del panel)
+export async function renameUser(userId, fullName) {
+  const { data } = await api.patch(`/admin/users/${userId}/name`, { full_name: fullName })
+  return data.user
+}
+
 export async function resetUserPassword(userId) {
   const { data } = await api.post(`/admin/users/${userId}/reset-password`)
   return data

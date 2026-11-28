@@ -10,6 +10,7 @@ const {
   check,
   show,
   createUser,
+  loginAdmin,
   multipartForm,
   makeImage,
   fileExists,
@@ -29,19 +30,26 @@ async function main() {
   for (let i = 1; i <= 7; i++) await createUser(`lote${i}`); // para probar el máximo de 10 resultados
   await User.update({ is_active: false }, { where: { id: dani.user.id } });
 
-  // --- Nombres reservados ---
-  const reservado = await call('POST', '/auth/register', null, {
-    username: 'Search',
-    email: `search_${suffix}@uvaq.edu.mx`,
-    password: 'password123',
-  });
-  check('no se puede registrar el username "search" (chocaría con la ruta)', reservado.status === 400, reservado.data.message);
-  const corto = await call('POST', '/auth/register', null, {
-    username: 'ab',
-    email: `corto_${suffix}@uvaq.edu.mx`,
-    password: 'password123',
-  });
-  check('username de 2 caracteres → 400 (mínimo 3, para que el buscador lo encuentre)', corto.status === 400, corto.data.message);
+  // --- Correos que darían un username reservado o muy corto ---
+  const reservado = await call('POST', '/auth/register', null, { full_name: 'Prueba Search', email: 'search@uvaq.edu.mx', password: 'password123' });
+  check('search@... → 400 (el username "search" chocaría con la ruta)', reservado.status === 400, reservado.data.message);
+  const corto = await call('POST', '/auth/register', null, { full_name: 'Prueba Corto', email: 'ab@uvaq.edu.mx', password: 'password123' });
+  check('un correo con menos de 3 caracteres antes de la @ → 400', corto.status === 400, corto.data.message);
+
+  // --- Búsqueda por nombre completo sin acentos, por correo y por usuario ---
+  const gomez = await createUser('gomez_busca');
+  await User.update({ full_name: `Ramón Gómez Ñúñez ${suffix.replace(/[^a-z]/g, '')}` }, { where: { id: gomez.user.id } });
+  const byAccent = await call('GET', `/users/search?q=${encodeURIComponent('ramon gomez')}`, ana.token);
+  check('buscar "ramon gomez" encuentra "Ramón Gómez" (sin acentos ni mayúsculas)', byAccent.data.users.some((u) => u.id === gomez.user.id), byAccent.data?.message);
+  check('cada resultado trae full_name', byAccent.data.users.find((u) => u.id === gomez.user.id)?.full_name?.startsWith('Ramón Gómez'));
+  const byEnye = await call('GET', `/users/search?q=${encodeURIComponent('NUNEZ')}`, ana.token);
+  check('buscar "NUNEZ" encuentra "Ñúñez"', byEnye.data.users.some((u) => u.id === gomez.user.id));
+  const byEmail = await call('GET', `/users/search?q=${encodeURIComponent(`${gomez.username}@uvaq`)}`, ana.token);
+  check('busca también por correo', byEmail.data.users.some((u) => u.id === gomez.user.id));
+  const byUsername = await call('GET', `/users/search?q=${encodeURIComponent(gomez.username)}`, ana.token);
+  check('busca también por usuario', byUsername.data.users[0]?.id === gomez.user.id);
+  const panelSearch = await call('GET', `/admin/users?q=${encodeURIComponent('ramon gomez')}`, (await loginAdmin()).token);
+  check('la búsqueda del panel tampoco distingue acentos', panelSearch.data.users.some((u) => u.id === gomez.user.id && u.full_name.startsWith('Ramón')));
 
   // --- Búsqueda ---
   const corta = await call('GET', '/users/search?q=a', ana.token);
@@ -56,7 +64,7 @@ async function main() {
   });
   check('devuelve máximo 10 resultados', todos.status === 200 && todos.data.users.length === 10);
   const keys = Object.keys(todos.data.users[0]).sort().join(',');
-  check('cada resultado trae solo id, username, role y avatar_url (sin email)', keys === 'avatar_url,id,role,username', keys);
+  check('cada resultado trae solo id, username, full_name, role y avatar_url (sin email)', keys === 'avatar_url,full_name,id,role,username', keys);
 
   const mayus = await call('GET', `/users/search?q=${encodeURIComponent(`ANA_${suffix.toUpperCase()}`)}`, beto.token);
   check('no distingue mayúsculas', mayus.data.users.some((u) => u.username === ana.username));
@@ -94,10 +102,10 @@ async function main() {
   show('GET /users/:username (Beto ve el perfil de Ana, cuenta privada)', anaVistaPorBeto);
   const pb = anaVistaPorBeto.data.user;
   check(
-    'perfil ajeno: username, role, avatar_url, bio, is_private, created_at y posts_count',
-    ['username', 'role', 'avatar_url', 'bio', 'is_private', 'created_at', 'posts_count'].every((k) => k in pb)
+    'perfil ajeno: username, full_name, email, role, avatar_url, bio, is_private, created_at y posts_count',
+    ['username', 'full_name', 'email', 'role', 'avatar_url', 'bio', 'is_private', 'created_at', 'posts_count'].every((k) => k in pb)
   );
-  check('perfil ajeno: NO incluye birthdate ni email', !('birthdate' in pb) && !('email' in pb));
+  check('perfil ajeno: el correo es el de Ana y NO incluye birthdate', pb.email === `${ana.username}@uvaq.edu.mx` && !('birthdate' in pb));
   check('cuenta privada: Beto cuenta 0 posts visibles de Ana', pb.posts_count === 0 && pb.is_private === true);
 
   const anaPropio = await call('GET', `/users/${ana.username}`, ana.token);
@@ -137,6 +145,23 @@ async function main() {
   // --- Editar perfil ---
   const sinCambios = await call('PATCH', '/users/me', ana.token, {});
   check('PATCH /users/me sin datos → 400', sinCambios.status === 400, sinCambios.data.message);
+  for (const field of ['full_name', 'username', 'email']) {
+    const locked = await call('PATCH', '/users/me', ana.token, { [field]: 'cambio', bio: 'hola' });
+    check(`PATCH /users/me con ${field} → 400 (no se puede cambiar)`, locked.status === 400, locked.data.message);
+  }
+  check('y el nombre no cambió', (await User.findByPk(ana.user.id)).full_name === ana.user.full_name);
+
+  // --- Menciones: usernames con punto y puntuación al final ---
+  const luis = await createUser('luis.mtz');
+  await call('PATCH', '/users/me/privacy', ana.token, { is_private: false });
+  const mentionPost = await call('POST', '/posts', ana.token, { content: 'Post para mencionar' });
+  const mentioned = await call('POST', `/posts/${mentionPost.data.post.id}/comments`, beto.token, { content: `gracias @${luis.username}. y @${luis.username.toUpperCase()}!` });
+  const mentions = mentioned.data.comment?.mentions ?? [];
+  check(
+    `mención con punto y puntuación final ("gracias @${luis.username}.") → ${luis.username}`,
+    mentions.length === 1 && mentions[0].username === luis.username && mentions[0].full_name === luis.user.full_name,
+    JSON.stringify(mentions)
+  );
   const bioLarga = await call('PATCH', '/users/me', ana.token, { bio: 'x'.repeat(301) });
   check('bio de 301 caracteres → 400', bioLarga.status === 400, bioLarga.data.message);
   const fechaFalsa = await call('PATCH', '/users/me', ana.token, { birthdate: '2004-02-31' });

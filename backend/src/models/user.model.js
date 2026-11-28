@@ -17,10 +17,16 @@ const UserSchema = {
     onDelete: 'RESTRICT',
     onUpdate: 'CASCADE',
   },
+  // Se genera del correo (usernameFromEmail en libs/auth.js): nadie lo escribe ni lo cambia
   username: {
     type: DataTypes.STRING(100),
     allowNull: false,
     unique: true,
+  },
+  // Nombre principal en toda la app. Lo escribe el usuario al registrarse; solo un Administrador lo corrige
+  full_name: {
+    type: DataTypes.STRING(150),
+    allowNull: false,
   },
   email: {
     type: DataTypes.STRING(150),

@@ -236,7 +236,7 @@ export function useChatMessages(kind, chatId, { onBeforeChange } = {}) {
                 client_id: clientId,
                 [source.idField]: chatId,
                 sender_id: user.id,
-                sender: { id: user.id, username: user.username, role: user.role, avatar_url: user.avatar_url },
+                sender: { id: user.id, username: user.username, full_name: user.full_name, role: user.role, avatar_url: user.avatar_url },
                 content,
                 is_read: false,
                 created_at: new Date().toISOString(),

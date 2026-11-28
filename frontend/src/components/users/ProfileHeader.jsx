@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BadgeCheck, CalendarDays, FileText, Flag, Lock, Pencil, UsersRound } from 'lucide-react'
+import { BadgeCheck, CalendarDays, FileText, Flag, Lock, Pencil, UsersRound, Mail } from 'lucide-react'
 import { STAFF_ROLES } from '../../constants/roles.js'
 import { REPORT_TARGETS } from '../../constants/reports.js'
 import { formatMonthYear } from '../../utils/timeAgo.js'
@@ -9,6 +9,7 @@ import DropdownMenu from '../ui/DropdownMenu.jsx'
 import ReportDialog from '../ui/ReportDialog.jsx'
 import FriendButton from './FriendButton.jsx'
 import MessageButton from './MessageButton.jsx'
+import { displayName } from '../../utils/username.js'
 
 // Encabezado del perfil público: avatar, username, rol, bio, fecha de registro y publicaciones.
 // profile: lo que devuelve GET /users/:username. onEdit: abre el modal (solo en tu perfil).
@@ -27,12 +28,23 @@ function ProfileHeader({ profile, onEdit, onFriendshipChange }) {
   return (
     <section className="rounded-xl border border-gray-200 bg-surface p-5 shadow-sm">
       <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-start sm:text-left">
-        <Avatar name={profile.username} src={profile.avatar_url} size="lg" />
+        <Avatar name={profile.full_name || profile.username} src={profile.avatar_url} size="lg" />
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-bold break-all text-gray-900">{profile.username}</h1>
+          {/* flex-wrap: si el nombre y los botones no caben juntos, los botones bajan (antes el nombre se partía
+              palabra por palabra) */}
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+            <div className="min-w-0 sm:min-w-56 sm:flex-1">
+              <h1 className="text-2xl font-bold break-words text-gray-900">{displayName(profile)}</h1>
+              <p className="text-gray-500">@{profile.username}</p>
+              {profile.email && (
+                <p className="mt-0.5 flex items-center justify-center gap-1.5 text-sm text-gray-600 sm:justify-start">
+                  <Mail className="size-4 shrink-0 text-gray-400" aria-hidden="true" />
+                  <a href={`mailto:${profile.email}`} className="min-w-0 break-all hover:underline">
+                    {profile.email}
+                  </a>
+                </p>
+              )}
               <div className="mt-1 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
                 {isStaff ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-white">
@@ -66,7 +78,7 @@ function ProfileHeader({ profile, onEdit, onFriendshipChange }) {
               <div className="flex shrink-0 flex-wrap items-start justify-center gap-2">
                 <FriendButton
                   userId={profile.id}
-                  username={profile.username}
+                  name={displayName(profile)}
                   status={profile.friendship_status}
                   requestId={profile.request_id}
                   onChange={onFriendshipChange}

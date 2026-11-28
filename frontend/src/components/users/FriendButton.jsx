@@ -16,7 +16,7 @@ const MENU_ITEM = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm te
 // - userId, username: la otra persona.  status, requestId: lo que mandó el backend.
 // - onChange(result): se llama con { user_id, friendship_status, request_id } que devuelve la API,
 //   para que quien lo usa se actualice con el valor real.
-function FriendButton({ userId, username, status, requestId, onChange }) {
+function FriendButton({ userId, name, status, requestId, onChange }) {
   const { refreshUnreadCount } = useFriendRequests()
   const [busy, setBusy] = useState(null) // qué acción está en curso: 'send' | 'accept' | 'reject' | ...
   const [error, setError] = useState('')
@@ -158,7 +158,7 @@ function FriendButton({ userId, username, status, requestId, onChange }) {
       )}
       <ConfirmDialog
         open={confirmingRemove}
-        title={`¿Eliminar a ${username} de tus amigos?`}
+        title={`¿Eliminar a ${name} de tus amigos?`}
         message="Dejarás de ver sus publicaciones de nivel Amigos si su cuenta es privada. Puedes volver a enviarle una solicitud después."
         confirmLabel="Eliminar"
         onConfirm={removeFriend}

@@ -61,7 +61,7 @@ async function resolveReportTarget(user, type, id) {
       if (!reported) throw new HttpError(404, 'Usuario no encontrado');
       if (reported.id === user.id) throw new HttpError(400, 'No puedes reportarte a ti mismo');
       const bio = reported.profile?.bio;
-      target = { reportedUserId: reported.id, snapshot: `Usuario: ${reported.username}\nBio: ${bio || '(sin bio)'}` };
+      target = { reportedUserId: reported.id, snapshot: `Usuario: ${reported.full_name} (@${reported.username})\nBio: ${bio || '(sin bio)'}` };
       break;
     }
     case REPORT_TARGETS.GROUP_MESSAGE: {
@@ -211,7 +211,7 @@ const reportAttributes = (admin) => ({
   ],
 });
 
-const userInclude = (as) => ({ model: User, as, attributes: ['id', 'username'], include: usersService.userIncludes() });
+const userInclude = (as) => ({ model: User, as, attributes: ['id', 'username', 'full_name'], include: usersService.userIncludes() });
 const reportIncludes = () => [userInclude('reporter'), userInclude('reportedUser'), userInclude('reviewer')];
 
 // Ruta del frontend para ver el contenido (null si ya no existe o si es un mensaje privado)

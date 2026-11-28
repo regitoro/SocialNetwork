@@ -16,6 +16,7 @@ import FeedbackToast from '../components/ui/FeedbackToast.jsx'
 import NoticePriorityBadge from '../components/notices/NoticePriorityBadge.jsx'
 import NoticeFormModal from '../components/notices/NoticeFormModal.jsx'
 import { NoticeCardSkeleton } from '../components/notices/NoticeCard.jsx'
+import { displayName } from '../utils/username.js'
 
 // Página /noticias/:id: la noticia completa (a donde llevan la lista, el aviso del Feed y las notificaciones).
 // key={id}: al pasar de una noticia a otra (ej. desde la campana), todo empieza de cero.
@@ -146,11 +147,11 @@ function NoticeDetail({ id }) {
 
         <div className="mt-3 flex items-center gap-3">
           <Link to={authorPath} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-full">
-            <Avatar name={notice.author.username} src={notice.author.avatar_url} size="md" />
+            <Avatar name={notice.author.full_name || notice.author.username} src={notice.author.avatar_url} size="md" />
           </Link>
           <div className="min-w-0 text-sm">
             <Link to={authorPath} className="block truncate font-semibold text-gray-900 hover:underline">
-              {notice.author.username}
+              {displayName(notice.author)}
             </Link>
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500">
               <span>{notice.author.role}</span>

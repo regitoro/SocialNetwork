@@ -30,11 +30,13 @@ const userIncludes = () => [
   },
 ];
 
-// Formato corto de un usuario (resultados de búsqueda, más adelante listas de amigos...)
+// Formato corto de un usuario (búsqueda, amigos, autores, miembros, solicitantes...). full_name es el nombre
+// principal en la app; username va con @ (requiere 'full_name' en los attributes del include).
 function formatUserSummary(user) {
   return {
     id: user.id,
     username: user.username,
+    full_name: user.full_name,
     role: user.role ? user.role.name : null,
     avatar_url: mediaService.getAvatarUrl(user.profile),
   };
@@ -56,18 +58,34 @@ function escapeLike(text) {
 
 // --- Búsqueda y perfil público ---
 
-// Usuarios activos y aprobados cuyo username contiene q (sin distinguir mayúsculas).
-// Primero los que EMPIEZAN con q, después el resto; dentro de cada grupo, en orden alfabético.
-async function searchUsers(q) {
+// ÚNICA regla de "¿este usuario coincide con q?": q dentro del nombre completo, el username o el email, sin
+// distinguir mayúsculas NI acentos ("gomez" encuentra "Gómez"; requiere la extensión unaccent de PostgreSQL).
+// → { where, order } para combinar con el where y el order de una consulta de User (alias "User" de Sequelize).
+// order: primero los que EMPIEZAN con q (el nombre, cualquier palabra del nombre, el username o el email), después
+// el resto; dentro de cada grupo, por nombre. La usan el buscador del Navbar y la lista del panel.
+function userSearchQuery(q) {
   const pattern = escapeLike(q);
-  const startsWith = sequelize.escape(`${pattern}%`);
-  const users = await User.findAll({
-    where: { is_active: true, is_approved: true, username: { [Op.iLike]: `%${pattern}%` } },
-    include: userIncludes(),
+  const lit = (text) => sequelize.escape(text);
+  const name = 'unaccent("User"."full_name")';
+  const matches = (value) =>
+    `(${name} ILIKE unaccent(${lit(value)}) OR "User"."username" ILIKE ${lit(value)} OR "User"."email" ILIKE ${lit(value)})`;
+  const startsWith = `(${matches(`${pattern}%`)} OR ${name} ILIKE unaccent(${lit(`% ${pattern}%`)}))`;
+  return {
+    where: sequelize.literal(matches(`%${pattern}%`)),
     order: [
-      [sequelize.literal(`CASE WHEN "User"."username" ILIKE ${startsWith} THEN 0 ELSE 1 END`), 'ASC'],
-      ['username', 'ASC'],
+      [sequelize.literal(`CASE WHEN ${startsWith} THEN 0 ELSE 1 END`), 'ASC'],
+      ['full_name', 'ASC'],
     ],
+  };
+}
+
+// Usuarios activos y aprobados que coinciden con q (userSearchQuery), máximo MAX_SEARCH_RESULTS
+async function searchUsers(q) {
+  const search = userSearchQuery(q);
+  const users = await User.findAll({
+    where: { is_active: true, is_approved: true, [Op.and]: [search.where] },
+    include: userIncludes(),
+    order: search.order,
     limit: MAX_SEARCH_RESULTS,
   });
   return users.map(formatUserSummary);
@@ -88,6 +106,7 @@ async function getProfile(viewer, username) {
 
   return {
     ...formatUserSummary(user),
+    email: user.email, // visible en el perfil (la plataforma es privada e institucional)
     bio: user.profile ? user.profile.bio : null,
     is_private: user.profile ? user.profile.is_private : true,
     created_at: user.createdAt,
@@ -217,11 +236,11 @@ function paginate(rows, limit) {
 }
 
 // El otro usuario de la solicitud, con rol y avatar en la misma consulta
-const senderInclude = () => ({ model: User, as: 'sender', attributes: ['id', 'username'], include: userIncludes() });
+const senderInclude = () => ({ model: User, as: 'sender', attributes: ['id', 'username', 'full_name'], include: userIncludes() });
 const receptorInclude = () => ({
   model: User,
   as: 'receptor',
-  attributes: ['id', 'username'],
+  attributes: ['id', 'username', 'full_name'],
   include: userIncludes(),
 });
 
@@ -432,6 +451,7 @@ async function removeFriend(userId, friendId) {
 module.exports = {
   userIncludes,
   formatUserSummary,
+  userSearchQuery,
   escapeLike,
   escapeLike,
   MIN_SEARCH_LENGTH,

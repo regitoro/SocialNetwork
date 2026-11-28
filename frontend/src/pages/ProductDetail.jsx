@@ -34,6 +34,7 @@ import ReportDialog from '../components/ui/ReportDialog.jsx'
 import CommentSection from '../components/posts/CommentSection.jsx'
 import InterestButton from '../components/marketplace/InterestButton.jsx'
 import ProductFormModal from '../components/marketplace/ProductFormModal.jsx'
+import UserName from '../components/ui/UserName.jsx'
 
 const SECONDARY_BUTTON =
   'flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50'
@@ -319,9 +320,9 @@ function ProductDetail({ id }) {
           <section className="rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
             <h2 className="mb-3 text-sm font-semibold text-gray-900">Vendedor</h2>
             <Link to={profilePath(product.seller.username)} className="flex items-center gap-3 rounded-lg p-1 hover:bg-gray-50">
-              <Avatar name={product.seller.username} src={product.seller.avatar_url} size="md" />
+              <Avatar name={product.seller.full_name || product.seller.username} src={product.seller.avatar_url} size="md" />
               <div className="min-w-0">
-                <p className="truncate font-semibold text-gray-900">{product.seller.username}</p>
+                <UserName user={product.seller} layout="stacked" link={false} />
                 <p className="truncate text-sm text-gray-500">{product.seller.role}</p>
               </div>
             </Link>

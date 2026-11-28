@@ -5,17 +5,20 @@ import { getErrorMessage } from '../../api/axios.js'
 import { ROLES } from '../../constants/roles.js'
 import { useAuthConfig } from '../../hooks/useAuthConfig.js'
 import {
-  MAX_USERNAME,
+  MAX_FULL_NAME,
   compactErrors,
   emailDomainsHint,
+  normalizeFullName,
   validateEmail,
-  validateUsername,
+  validateFullName,
 } from '../../utils/validators.js'
+import { EMAIL_NOT_USABLE_MESSAGE, usernameFromEmail } from '../../utils/username.js'
+import UsernamePreview from '../users/UsernamePreview.jsx'
 import FormField from '../FormField.jsx'
 import Modal from '../ui/Modal.jsx'
 import { TempPasswordNotice } from './TempPassword.jsx'
 
-// "Crear usuario" del panel: username, email y rol. El backend la crea YA aprobada con una contraseña temporal
+// "Crear usuario" del panel: nombre completo, email y rol (el usuario se genera del correo, con vista previa). El backend la crea YA aprobada con una contraseña temporal
 // (debe cambiarla al entrar) y la devuelve una sola vez: al crearla, el modal la muestra para copiarla.
 // - onCreated(user): para recargar la lista.
 function CreateUserModal({ open, onClose, onCreated }) {
@@ -29,7 +32,7 @@ function CreateUserModal({ open, onClose, onCreated }) {
 }
 
 function CreateUserForm({ titleId, onClose, onCreated }) {
-  const [form, setForm] = useState({ username: '', email: '', role: ROLES.ALUMNO })
+  const [form, setForm] = useState({ full_name: '', email: '', role: ROLES.ALUMNO })
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -47,15 +50,21 @@ function CreateUserForm({ titleId, onClose, onCreated }) {
     event.preventDefault()
     setServerError('')
     const newErrors = compactErrors({
-      username: validateUsername(form.username),
-      email: validateEmail(form.email, { allowedDomains: allowedEmailDomains }),
+      full_name: validateFullName(form.full_name),
+      email:
+        validateEmail(form.email, { allowedDomains: allowedEmailDomains }) ??
+        (usernameFromEmail(form.email) ? null : EMAIL_NOT_USABLE_MESSAGE),
     })
     setErrors(newErrors)
     if (Object.keys(newErrors).length > 0) return
 
     setSaving(true)
     try {
-      const created = await adminApi.createUser({ username: form.username.trim(), email: form.email.trim(), role: form.role })
+      const created = await adminApi.createUser({
+        full_name: normalizeFullName(form.full_name),
+        email: form.email.trim(),
+        role: form.role,
+      })
       setResult(created)
       onCreated?.(created.user)
     } catch (err) {
@@ -84,7 +93,7 @@ function CreateUserForm({ titleId, onClose, onCreated }) {
 
       {result ? (
         <div className="px-5 py-5">
-          <TempPasswordNotice username={result.user.username} password={result.temp_password} />
+          <TempPasswordNotice user={result.user} password={result.temp_password} />
           <button
             type="button"
             onClick={onClose}
@@ -101,13 +110,13 @@ function CreateUserForm({ titleId, onClose, onCreated }) {
           {serverError && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{serverError}</p>}
           <fieldset disabled={saving}>
             <FormField
-              label="Nombre de usuario"
-              name="username"
+              label="Nombre completo"
+              name="full_name"
               autoComplete="off"
-              maxLength={MAX_USERNAME}
-              value={form.username}
+              maxLength={MAX_FULL_NAME}
+              value={form.full_name}
               onChange={handleChange}
-              error={errors.username}
+              error={errors.full_name}
             />
             <FormField
               label="Email"
@@ -117,7 +126,12 @@ function CreateUserForm({ titleId, onClose, onCreated }) {
               value={form.email}
               onChange={handleChange}
               error={errors.email}
-              hint={emailDomainsHint(allowedEmailDomains)}
+              hint={
+                <>
+                  {emailDomainsHint(allowedEmailDomains)}
+                  <UsernamePreview email={form.email} />
+                </>
+              }
             />
             <div className="mb-4">
               <label htmlFor={roleId} className="mb-1 block text-sm font-medium text-gray-700">

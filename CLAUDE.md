@@ -108,8 +108,8 @@ Sincronización del esquema:
 ### Seeds (`npm run seed`, idempotente, en este orden)
 1. **roles:** `Alumno` (id 1), `Docente`, `Administrativo`, `Administrador`. Los nombres son exactos, con mayúscula inicial.
 2. **levels:** `Institucional`, `Amigos`, `Privado`.
-3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`), ya aprobado (`is_approved = true`). Si `ADMIN_EMAIL` no es institucional (`isAllowedEmail`), el seed se detiene con un error.
-   - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores, y **todos** sus usuarios con correos `@uvaq.edu.mx` y nombres ficticios (`DEMO.md` debe listar esos correos). **Todavía no existen** ni el seed de demostración ni `DEMO.md`.
+3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_FULL_NAME`, `ADMIN_PASSWORD`; su usuario sale del correo; sin `ADMIN_FULL_NAME` usa "Administrador del sistema" y avisa), ya aprobado (`is_approved = true`). Si `ADMIN_EMAIL` no es institucional (`isAllowedEmail`), el seed se detiene con un error.
+   - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores, y **todos** sus usuarios con correos `@uvaq.edu.mx`, nombres completos ficticios y correos coherentes con el nombre (`ana.martinez@uvaq.edu.mx` → `@ana.martinez`; `DEMO.md` debe listar esos correos). **Todavía no existen** ni el seed de demostración ni `DEMO.md`.
 4. Categorías del marketplace y del calendario, y las canchas de Deportes (`DEFAULT_COURTS`: Cancha de fútbol, Cancha de básquetbol y Cancha de voleibol).
 
 ## Reglas de negocio acordadas
@@ -117,7 +117,7 @@ Sincronización del esquema:
 ### Roles
 - Al registrarse, todos son `Alumno`; el usuario **no** elige su rol. La cuenta queda **pendiente** hasta que un `Administrador` la apruebe (ver "Cuentas").
 - **Solo correos institucionales** (ver "Correos institucionales", en "Cuentas"): se suma a la aprobación del `Administrador`.
-- Usernames de 3 a 100 caracteres (el buscador exige mínimo 2, así que uno más corto nunca se encontraría). `me` y `search` están reservados. Son únicos **sin distinguir mayúsculas** (`Ana` y `ana` → 409; `createAccount` compara con `lower(username)`), pero se guardan tal como se escribieron.
+- El usuario escribe su **nombre completo**; el **nombre de usuario** se genera del correo (ver "Identidad: nombre completo y nombre de usuario").
 - Solo un `Administrador` cambia roles o suspende cuentas (`users.is_active`).
 - Hasta Noticias, `Docente` y `Alumno` tenían los mismos permisos. A partir de Grupos se distinguen: el `Docente` crea grupos de **Clase**. Los eventos de un grupo los crea **cualquier admin de ese grupo**, sea cual sea su rol (también un `Alumno`), y el `Administrador` de la plataforma (ver "Permisos por rol").
 
@@ -149,6 +149,8 @@ Resumen de quién puede hacer qué. Las reglas detalladas siguen en la sección 
 | Ver sus propios avisos de moderación (`/avisos-moderacion`) y confirmarlos ("Entendido") | ✅ | ✅ | ✅ | ✅ |
 | Ver el historial de avisos y el número de advertencias de cualquier usuario | ❌ | ❌ | ❌ | ✅ |
 | Panel `/admin`: estadísticas, cambiar roles, suspender o reactivar | ❌ | ❌ | ❌ | ✅ (no a sí mismo ni al último administrador activo) |
+| Corregir el nombre completo de un usuario (el usuario y el correo no los cambia nadie) | ❌ | ❌ | ❌ | ✅ (no el propio) |
+| Cambiar su propio nombre completo, usuario o correo | ❌ | ❌ | ❌ | ❌ |
 | Aprobar o rechazar cuentas, crear usuarios, restablecer contraseñas (no la propia) y ver los correos simulados | ❌ | ❌ | ❌ | ✅ |
 | **Grupos** | | | | |
 | Crear grupo de **Trabajo** (`type = work`) | ✅ | ✅ | ✅ | ✅ |
@@ -609,6 +611,32 @@ Ref: court_reservations.sports_game_id > sports_games.id [delete: cascade]
 - **Calendario personal:** los apartados **aprobados** del usuario salen con `kind: 'reservation'` (ver "Calendario → Endpoints"), color `RESERVATION_COLOR`, filtro "Apartados" y leyenda en "Mi calendario" y en "Próximos 7 días"; `CalendarView` los pinta como bloque sólido de la hora de inicio a la de fin (`end_time`); `EventDetailModal` los muestra sin pedir nada (propósito, cancha y horas) con "Ver en Mis apartados". `formatItemTime` (`utils/calendarDates.js`) escribe "08:00–09:00".
 - Los filtros de "Mi calendario" ahora guardan los tipos **ocultos** (`calendarHiddenKinds` en `localStorage`), para que un tipo nuevo aparezca solo aunque ya hubiera filtros guardados.
 
+### Identidad: nombre completo y nombre de usuario
+```
+Table users {
+  ...
+  full_name varchar(150) [not null]          // nombre principal en toda la app
+  username varchar(100) [unique, not null]   // se genera del correo; nadie lo escribe ni lo cambia
+}
+```
+- **Nombre completo** (`full_name`): lo escribe el usuario al registrarse (o el Administrador en "Crear usuario"). Regla única `readFullName` (`libs/auth.js`): `trim`, espacios dobles → uno, de 3 a 150 caracteres, solo letras (con acentos y ñ), espacios, apóstrofes y guiones; si no → 400 "Escribe tu nombre completo usando solo letras" (`FULL_NAME_MESSAGE`).
+- **Nombre de usuario** (`username`): **ya no lo escribe el usuario.** Regla única `usernameFromEmail(email)` (`libs/auth.js`): la parte del correo antes de la `@`, en minúsculas (`regi123@uvaq.edu.mx` → `regi123`). Solo `a-z`, `0-9`, `.`, `-` y `_`, sin empezar ni terminar con punto, de 3 a 100 caracteres y sin `me` ni `search` (chocarían con `/users/me` y `/users/search`); si no → 400 "Este correo no se puede usar para crear una cuenta" (`EMAIL_NOT_USABLE_MESSAGE`). El frontend tendrá la misma regla para la vista previa.
+- **Sufijo si ya existe:** con varios dominios permitidos, `regi123@uvaq.edu.mx` y `regi123@otro.edu.mx` darían el mismo usuario. `createAccount` (`availableUsername` en `auth.service`) agrega un sufijo numérico: `regi123-2`, `regi123-3`... (se compara en minúsculas). Dos registros exactamente simultáneos con el mismo usuario chocan con el índice `UNIQUE` (500): se puede reintentar o usar un índice en las migraciones.
+- **No se pueden editar** desde el perfil: correo, nombre completo ni usuario (`PATCH /users/me` con `full_name`, `username` o `email` → 400). **Solo un `Administrador`** corrige el nombre completo: `PATCH /admin/users/:id/name { full_name }` (`renameUser`, `assertCanManageUser` con `ADMIN_ACTIONS.RENAME`: el propio → 400). El usuario y el correo no los cambia nadie.
+- Registro: `POST /auth/register { full_name, email, password, birthdate? }` (un `username` que venga se ignora). Panel: `POST /admin/users { full_name, email, role }`.
+- `full_name` va en **todos** los formatos de usuario: `formatUser`, `formatUserSummary` (autores, miembros, vendedores, solicitantes, moderadores, amigos, conversaciones...), `formatAuthor` (posts y comentarios), el actor de las notificaciones, el creador y quien revisó en Deportes, `formatAdminUser` y las menciones (`mentions: [{ id, username, full_name }]`). Cada `include` de `User` lleva `attributes: ['id', 'username', 'full_name', ...]`. El perfil público (`GET /users/:username`) agrega `email`; la búsqueda **no** devuelve el correo.
+- **Búsqueda** (`userSearchQuery` en `users.service`, la usan `GET /users/search` y `GET /admin/users?q=`): `q` dentro del nombre completo, el usuario o el correo, sin distinguir mayúsculas **ni acentos** (`unaccent`: "gomez" encuentra "Gómez"). Primero los que empiezan con `q` (el nombre, cualquier palabra del nombre, el usuario o el correo); después el resto, por nombre.
+- **Extensión `unaccent`** de PostgreSQL: `ensureExtensions()` (`libs/seed.js`) hace `CREATE EXTENSION IF NOT EXISTS unaccent` en el seed y al arrancar con `NODE_ENV=development`. **Hay que incluirla en la migración inicial.**
+- Menciones: `extractMentions` acepta usuarios con `.`, `-` y `_`, quita la puntuación final ("gracias @regi123." → `regi123`) y los pasa a minúsculas.
+- Correos simulados: saludan con el nombre completo (`name` en `libs/emailTemplates.js`).
+- Frontend:
+  - `ui/UserName` (reutilizable): **cómo se muestra un usuario en toda la app**: el nombre completo como nombre principal y `@usuario` en gris (`layout` inline o stacked, `link` al perfil, `size`, `showUsername`). Lo usan `PostCard`, comentarios y respuestas, el chat (encabezado y lista de conversaciones), el buscador del Navbar, `UserListItem` (amigos, solicitudes, miembros de grupos), sugerencias de menciones, el vendedor del producto, los reportes y la tabla del panel. En textos (títulos de diálogos, avisos, "está escribiendo...", notificaciones) se usa `displayName(user)` (`utils/username.js`: el nombre completo, o el username si no llegó). Las iniciales del `Avatar` salen del nombre completo (`name={user.full_name || user.username}`).
+  - `utils/username.js`: `usernameFromEmail` (la misma regla del backend; `null` si no se puede) y `displayName`. `components/users/UsernamePreview`: "Tu usuario será **@regi123**" debajo del correo, en vivo (o "Este correo no se puede usar para crear una cuenta"). `utils/validators.js`: `validateFullName` y `normalizeFullName` (misma regla que `readFullName`); se quitó `validateUsername`.
+  - Registro (`/registro`) y "Crear usuario" del panel: campo **Nombre completo** (ya no "Nombre de usuario") y la vista previa del usuario; si el correo no sirve para generar el usuario, se avisa antes de enviar.
+  - Perfil: nombre completo, `@usuario` y el correo con un icono de sobre (enlace `mailto:`); los botones bajan si no caben junto al nombre. El modal de editar perfil muestra "Datos de tu cuenta" (nombre completo, usuario y correo) **solo como lectura**, con la nota "Estos datos no se pueden cambiar. Si tu nombre tiene un error, contacta a un administrador."
+  - Panel: la columna Usuario muestra nombre, `@usuario` y (debajo, hasta `2xl`) el correo; la columna Email solo en `2xl`. Acción **"Corregir nombre"** (`RenameButton` + `admin/RenameUserModal`, `adminApi.renameUser`); no en tu propia fila. Buscador: "Buscar por nombre, usuario o correo". `TempPasswordNotice` recibe `user`.
+  - Navbar: el buscador dice "Buscar por nombre, usuario o correo" y cada resultado muestra nombre, `@usuario` y rol; el menú del usuario muestra el nombre y `@usuario`. Las notificaciones usan el nombre completo del actor (`notificationText.js`). `FriendButton` recibe `name` (no `username`).
+
 ### Cuentas: aprobación, contraseñas temporales y recuperación (correos simulados)
 **Decisión: esta plataforma NO envía correos reales.** Todos los correos son **simulados**: `libs/mailer.js` (`sendMail({ to, subject, html, text, userId })`) los imprime en la consola del servidor y los guarda en `simulated_emails`, que solo ven los administradores (pestaña "Correos simulados" del panel). No hay nodemailer ni SMTP; si algún día se quieren correos reales, basta con agregar otro "driver" dentro de `mailer.js` sin tocar el resto. `sendMail` nunca lanza: si falla guardar el correo, solo se registra y la acción principal sigue. Las plantillas (texto y HTML sencillo) viven solo en `libs/emailTemplates.js`: recuperar contraseña, cuenta aprobada y contraseña temporal. Los enlaces usan `FRONTEND_URL` (`.env`).
 
@@ -900,6 +928,8 @@ Ref: moderation_actions.report_id > reports.id [delete: set null]
 - Deportes: el propósito ya no se muestra (cortado) en los bloques de la cuadrícula; se ve al tocar el bloque (`ReservationBlockModal` para los ajenos).
 - Deportes: los apartados de los responsables (Administrador y Administrativo) quedan aprobados al crearlos, sin solicitud (ver "Deportes → Solicitudes").
 - Correcciones de Deportes: detalle de una solicitud (`GET /sports/reservations/:id` con las que chocan para los responsables, `ReservationDetailModal`), avatar y enlace al perfil del solicitante (`RequesterLink`), domingos cerrados (`COURT_DAYS`), hora de inicio obligatoria en los partidos (`game_time NOT NULL`, requiere `npm run db:reset`), sin parpadeo al cambiar de deporte o de cancha y la leyenda arriba de la cuadrícula.
+- **Identidad — backend** (requirió `npm run db:reset`: `users.full_name`): nombre completo obligatorio, username generado del correo (con sufijo si ya existe), `PATCH /admin/users/:id/name`, perfil sin cambios de identidad, `full_name` en todos los formatos y `email` en el perfil público, búsqueda sin acentos con `unaccent` (también en el panel), menciones en minúsculas, `ADMIN_FULL_NAME` en el seed y `.env.example`. Pruebas en `test-auth.js` y `test-users.js`; `test-helpers.createUser` registra con `full_name`. No existe el seed de demostración ni `DEMO.md`: la regla de sus correos quedó anotada en "Seeds".
+  - Frontend: `ui/UserName` (nombre completo + `@usuario`) en toda la app, `displayName` en los textos, registro y "Crear usuario" con nombre completo y vista previa del usuario, perfil con correo, datos de la cuenta de solo lectura en editar perfil, "Corregir nombre" en el panel y el buscador por nombre, usuario o correo. Revisado con Chrome headless.
 - Resultados de partidos y avisos de moderación (requirió `npm run db:reset`: tabla `moderation_actions` y 2 valores nuevos en `notification_type`):
   - Deportes: el marcador solo se carga si el partido ya se jugó o es hoy; se pueden crear partidos pasados con su marcador; "Próximos" = programados desde hoy y "Resultados" = terminados, cancelados y programados pasados (`result_pending`). Casos nuevos en `test-sports.js`.
   - Moderación: dominio `moderation` (`libs/moderation.js`, `models/moderation_action.model.js`, `service/moderation.service.js`, `controller/moderation.controller.js`; rutas en `users.router` y `admin.router`), acción `warn` en los reportes, motivo obligatorio al borrar contenido ajeno como moderador (también como admin de grupo) y `warnings_count` en la lista del panel. Pruebas nuevas en `test-reports.js`; `test-posts`, `test-notices`, `test-groups` y `test-marketplace` mandan el motivo. Ver "Avisos de moderación".
@@ -927,9 +957,8 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - Si una sesión se cierra porque cambió la contraseña en otro dispositivo, el login no explica el motivo (el interceptor de axios recarga en `/login`).
 - Las respuestas y menciones no se actualizan en tiempo real: se ven al volver a abrir los comentarios (sí llega la notificación).
 - Varias personas detrás de la misma red (p. ej. el wifi de la escuela) pueden compartir IP: el límite de 5 registros por hora es para todas juntas. Si estorba en la presentación, se sube `REGISTER_LIMIT.max`.
-- La unicidad del username sin mayúsculas se revisa en el service (no hay índice `UNIQUE` sobre `lower(username)`): dos registros exactamente simultáneos podrían colarse. Se puede agregar el índice con las migraciones.
-- El perfil `/u/:username` busca el username exacto (con sus mayúsculas).
-- Los usernames solo validan su longitud: los que tienen espacios u otros símbolos no se pueden mencionar (ni aparecen en el autocompletado).
+- Dos registros exactamente simultáneos que generan el mismo username (mismo nombre antes de la `@` en dos dominios) chocan con el índice `UNIQUE` y responden 500; el sufijo `-2` solo se calcula si el otro ya existe.
+- Incluir `CREATE EXTENSION IF NOT EXISTS unaccent` en la migración inicial (hoy lo hace `ensureExtensions` en el seed y al arrancar en desarrollo).
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
 - Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
 - TODOs en el código: texto del tipo de notificación `message` en `utils/notificationText.js` (los mensajes del chat no crean notificaciones) y `MESSAGE` en `libs/notificationTypes.js`.
@@ -950,7 +979,7 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - No se puede borrar un usuario que publicó noticias (`notices.user_id` es `RESTRICT`); los scripts de prueba borran antes sus noticias.
 - Con los avisos masivos (`unread_count: null`) el contador del frontend se calcula sumando y restando; si se desfasa, se corrige con el siguiente evento que traiga el número real o al recargar.
 - El aviso destacado del Feed no se actualiza en tiempo real: aparece al volver a entrar al Feed.
-- Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`).
+- Los usernames `me` y `search` están reservados (chocarían con las rutas de `/users`): un correo `me@…` o `search@…` no puede crear cuenta.
 - No se puede borrar un usuario que creó grupos (`user_groups.created_by` es `RESTRICT`); `test-groups.js` borra antes sus grupos.
 - Tampoco uno que creó eventos o categorías del calendario (`created_by` es `RESTRICT`); `test-calendar.js` los borra antes.
 - FullCalendar hizo crecer el bundle del frontend (~850 kB sin comprimir): se podría cargar `/calendario` con `React.lazy` antes de desplegar.

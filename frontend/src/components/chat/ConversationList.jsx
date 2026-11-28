@@ -12,6 +12,7 @@ import { useInfiniteScroll } from '../../hooks/useInfiniteScroll.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
 import CountBadge from '../ui/CountBadge.jsx'
+import UserName from '../ui/UserName.jsx'
 
 // La más reciente arriba (mismo orden que el backend)
 const byNewest = (a, b) => new Date(b.updated_at) - new Date(a.updated_at) || b.id - a.id
@@ -164,11 +165,11 @@ function ConversationItem({ conversation, isMine, unreadCount }) {
           `flex items-center gap-3 px-4 py-3 ${isActive ? 'bg-primary-light' : 'hover:bg-gray-50'}`
         }
       >
-        <Avatar name={other.username} src={other.avatar_url} size="md" />
+        <Avatar name={other.full_name || other.username} src={other.avatar_url} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
             <p className={`flex min-w-0 items-center gap-1 text-sm ${unread ? 'font-bold text-gray-900' : 'font-semibold text-gray-900'}`}>
-              <span className="truncate">{other.username}</span>
+              <UserName user={other} link={false} nameClassName={unread ? 'font-bold' : ''} />
               {/* Conversación sobre un producto del Marketplace */}
               {conversation.marketplace_post && (
                 <span title={`Sobre: ${conversation.marketplace_post.title}`} className="shrink-0">

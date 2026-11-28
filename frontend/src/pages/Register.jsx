@@ -6,21 +6,25 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { getErrorMessage } from '../api/axios.js'
 import { useAuthConfig } from '../hooks/useAuthConfig.js'
 import {
-  MAX_USERNAME,
+  MAX_FULL_NAME,
   compactErrors,
   emailDomainsHint,
+  normalizeFullName,
   validateEmail,
+  validateFullName,
   validatePassword,
-  validateUsername,
 } from '../utils/validators.js'
+import { EMAIL_NOT_USABLE_MESSAGE, usernameFromEmail } from '../utils/username.js'
+import UsernamePreview from '../components/users/UsernamePreview.jsx'
 import AuthScene from '../components/auth/AuthScene.jsx'
 import AuthField from '../components/auth/AuthField.jsx'
 import { AuthNotice, AuthSubmitButton } from '../components/auth/AuthControls.jsx'
 import { AUTH_ACCENT_LINK, AUTH_PRIMARY_BUTTON } from '../components/auth/authStyles.js'
 
-const EMPTY_FORM = { username: '', email: '', password: '', confirmPassword: '', birthdate: '' }
+const EMPTY_FORM = { full_name: '', email: '', password: '', confirmPassword: '', birthdate: '' }
 
-// Sin selector de rol: el backend asigna "Alumno" a todos los registros.
+// Sin selector de rol: el backend asigna "Alumno" a todos los registros. El usuario escribe su NOMBRE COMPLETO; el
+// nombre de usuario se genera del correo (la vista previa "Tu usuario será @regi123" va debajo del correo).
 function Register() {
   const { register } = useAuth()
   const navigate = useNavigate()
@@ -43,8 +47,10 @@ function Register() {
     setServerError('')
 
     const newErrors = compactErrors({
-      username: validateUsername(form.username),
-      email: validateEmail(form.email, { allowedDomains: allowedEmailDomains }),
+      full_name: validateFullName(form.full_name),
+      email:
+        validateEmail(form.email, { allowedDomains: allowedEmailDomains }) ??
+        (usernameFromEmail(form.email) ? null : EMAIL_NOT_USABLE_MESSAGE),
       password: validatePassword(form.password),
       // Solo se valida aquí, no se envía al backend
       confirmPassword:
@@ -57,7 +63,7 @@ function Register() {
     try {
       // La cuenta queda PENDIENTE: no se inicia sesión hasta que un Administrador la apruebe
       await register({
-        username: form.username.trim(),
+        full_name: normalizeFullName(form.full_name),
         email: form.email.trim(),
         password: form.password,
         birthdate: form.birthdate || undefined, // opcional
@@ -97,13 +103,14 @@ function Register() {
         {serverError && <AuthNotice tone="error">{serverError}</AuthNotice>}
 
         <AuthField
-          label="Nombre de usuario"
-          name="username"
-          autoComplete="username"
-          maxLength={MAX_USERNAME}
-          value={form.username}
+          label="Nombre completo"
+          name="full_name"
+          autoComplete="name"
+          maxLength={MAX_FULL_NAME}
+          placeholder="Ej. Ana Martínez López"
+          value={form.full_name}
           onChange={handleChange}
-          error={errors.username}
+          error={errors.full_name}
         />
         <AuthField
           label="Correo"
@@ -114,7 +121,12 @@ function Register() {
           value={form.email}
           onChange={handleChange}
           error={errors.email}
-          hint={emailDomainsHint(allowedEmailDomains)}
+          hint={
+            <>
+              {emailDomainsHint(allowedEmailDomains)}
+              <UsernamePreview email={form.email} tone="auth" />
+            </>
+          }
         />
         <AuthField
           label="Contraseña"

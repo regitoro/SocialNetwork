@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Camera, CheckCircle2, KeyRound, Loader2, Trash2, Undo2, X } from 'lucide-react'
+import { Camera, CheckCircle2, KeyRound, Loader2, Trash2, Undo2, X, Lock } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { getErrorMessage } from '../../api/axios.js'
 import * as usersApi from '../../api/users.js'
@@ -173,7 +173,7 @@ function EditProfileForm({ onClose, onSaved }) {
         <fieldset disabled={saving} className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
           {/* Foto de perfil */}
           <section className="flex flex-col items-center gap-3 sm:flex-row sm:gap-5">
-            <Avatar name={user.username} src={shownAvatar} size="lg" />
+            <Avatar name={user.full_name || user.username} src={shownAvatar} size="lg" />
             <div className="flex flex-col items-center gap-2 sm:items-start">
               <div className="flex flex-wrap justify-center gap-2">
                 <button
@@ -219,6 +219,25 @@ function EditProfileForm({ onClose, onSaved }) {
               )}
             </div>
             <input ref={fileInputRef} type="file" accept={IMAGE_ACCEPT} hidden onChange={handleFileChange} />
+          </section>
+
+          {/* Datos de identidad: solo lectura (solo un Administrador corrige el nombre; el usuario y el correo no cambian) */}
+          <section aria-labelledby="identity-title" className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+            <h3 id="identity-title" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-gray-900">
+              <Lock className="size-3.5 text-gray-500" aria-hidden="true" />
+              Datos de tu cuenta
+            </h3>
+            <dl className="grid gap-2 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-4">
+              <dt className="text-gray-500">Nombre completo</dt>
+              <dd className="min-w-0 truncate font-medium text-gray-900">{user.full_name}</dd>
+              <dt className="text-gray-500">Usuario</dt>
+              <dd className="min-w-0 truncate font-medium text-gray-900">@{user.username}</dd>
+              <dt className="text-gray-500">Correo</dt>
+              <dd className="min-w-0 truncate font-medium text-gray-900">{user.email}</dd>
+            </dl>
+            <p className="mt-2 text-xs text-gray-500">
+              Estos datos no se pueden cambiar. Si tu nombre tiene un error, contacta a un administrador.
+            </p>
           </section>
 
           {/* Bio */}

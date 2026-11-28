@@ -9,6 +9,7 @@ import { MAX_POST_CONTENT, MAX_POST_IMAGES } from '../../constants/posts.js'
 import Avatar from '../ui/Avatar.jsx'
 import LevelSelect from './LevelSelect.jsx'
 import { ImagePicker, ImagePreviews } from './ImagePicker.jsx'
+import { displayName } from '../../utils/username.js'
 
 // Formulario de post. Sirve para crear (arriba del feed) y para editar (dentro de PostCard).
 // - Crear: <PostComposer onSubmit={createPost} />  (con imágenes)
@@ -132,7 +133,7 @@ function PostComposer({
               ? hasImages
                 ? 'Texto de la publicación (opcional)'
                 : ''
-              : (placeholder ?? `¿Qué quieres compartir, ${user.username}?`)
+              : (placeholder ?? `¿Qué quieres compartir, ${displayName(user)}?`)
           }
           className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50 disabled:text-gray-500"
         />
@@ -177,7 +178,7 @@ function PostComposer({
 
   return (
     <section className="flex gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
-      <Avatar name={user.username} src={user.avatar_url} size="md" />
+      <Avatar name={user.full_name || user.username} src={user.avatar_url} size="md" />
       {form}
     </section>
   )

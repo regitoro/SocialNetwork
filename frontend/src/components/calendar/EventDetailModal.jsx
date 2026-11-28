@@ -11,6 +11,7 @@ import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import Modal from '../ui/Modal.jsx'
 import EventFormModal from './EventFormModal.jsx'
 import TaskFormModal from './TaskFormModal.jsx'
+import { displayName } from '../../utils/username.js'
 
 const KIND_LABELS = {
   [EVENT_KINDS.SCHOOL]: 'Evento escolar',
@@ -180,7 +181,7 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
             </p>
           )}
           {shown.description && <p className="break-words whitespace-pre-wrap text-gray-800">{shown.description}</p>}
-          {shown.creator && <p className="text-xs text-gray-500">Creado por {shown.creator.username}</p>}
+          {shown.creator && <p className="text-xs text-gray-500">Creado por {displayName(shown.creator)}</p>}
 
           {isTask && (
             <label className="flex items-center gap-2 pt-1 font-medium text-gray-900">

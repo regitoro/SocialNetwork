@@ -13,10 +13,13 @@ import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import Pagination from '../ui/Pagination.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
-import { ApprovalButtons, ResetPasswordButton, RoleSelect, StatusButton, UserStatusBadge } from './AdminUserActions.jsx'
+import { ApprovalButtons, RenameButton, ResetPasswordButton, RoleSelect, StatusButton, UserStatusBadge } from './AdminUserActions.jsx'
+import RenameUserModal from './RenameUserModal.jsx'
 import { UserModerationModal, WarningsButton } from './UserModeration.jsx'
 import CreateUserModal from './CreateUserModal.jsx'
 import { TempPasswordModal } from './TempPassword.jsx'
+import { displayName } from '../../utils/username.js'
+import UserName from '../ui/UserName.jsx'
 
 // ?status= válido de la URL (la notificación account_request lleva a ?tab=usuarios&status=pending), o '' (todos)
 const readUrlStatus = (value) => (Object.values(USER_STATUS).includes(value) ? value : '')
@@ -29,7 +32,7 @@ function getConfirmProps(pending) {
   const { user } = pending
   if (pending.type === 'approve') {
     return {
-      title: `¿Aprobar la cuenta de ${user.username}?`,
+      title: `¿Aprobar la cuenta de ${displayName(user)}?`,
       message: `Podrá iniciar sesión como ${user.role}. Se le enviará el correo simulado "Tu cuenta fue aprobada".`,
       confirmLabel: 'Aprobar',
       loadingLabel: 'Aprobando...',
@@ -38,7 +41,7 @@ function getConfirmProps(pending) {
   }
   if (pending.type === 'reject') {
     return {
-      title: `¿Rechazar la cuenta de ${user.username}?`,
+      title: `¿Rechazar la cuenta de ${displayName(user)}?`,
       message: 'La cuenta se borrará y esa persona tendrá que registrarse de nuevo. Esta acción no se puede deshacer.',
       confirmLabel: 'Rechazar',
       loadingLabel: 'Rechazando...',
@@ -47,7 +50,7 @@ function getConfirmProps(pending) {
   }
   if (pending.type === 'reset') {
     return {
-      title: `¿Restablecer la contraseña de ${user.username}?`,
+      title: `¿Restablecer la contraseña de ${displayName(user)}?`,
       message:
         'Se generará una contraseña temporal nueva y se cerrarán todas sus sesiones. Tendrá que cambiarla al volver a entrar.',
       confirmLabel: 'Restablecer',
@@ -57,7 +60,7 @@ function getConfirmProps(pending) {
   }
   if (pending.type === 'role') {
     return {
-      title: `¿Cambiar el rol de ${user.username} de ${user.role} a ${pending.role}?`,
+      title: `¿Cambiar el rol de ${displayName(user)} de ${user.role} a ${pending.role}?`,
       message: 'Sus permisos cambiarán de inmediato, aunque tenga la sesión abierta.',
       confirmLabel: 'Cambiar rol',
       loadingLabel: 'Cambiando...',
@@ -66,7 +69,7 @@ function getConfirmProps(pending) {
   }
   if (user.is_active) {
     return {
-      title: `¿Suspender la cuenta de ${user.username}?`,
+      title: `¿Suspender la cuenta de ${displayName(user)}?`,
       message:
         'Se cerrará su sesión en todos sus dispositivos y no podrá volver a entrar. Sus publicaciones y comentarios dejarán de verse hasta que reactives la cuenta (no se borran).',
       confirmLabel: 'Suspender',
@@ -75,7 +78,7 @@ function getConfirmProps(pending) {
     }
   }
   return {
-    title: `¿Reactivar la cuenta de ${user.username}?`,
+    title: `¿Reactivar la cuenta de ${displayName(user)}?`,
     message: 'Podrá iniciar sesión otra vez y sus publicaciones volverán a verse.',
     confirmLabel: 'Reactivar',
     loadingLabel: 'Reactivando...',
@@ -153,6 +156,7 @@ function UsersTab() {
   // Aviso flotante: { id, ok, text }. id nuevo en cada aviso para que su tiempo empiece de cero.
   const [toast, setToast] = useState(null)
   const [historyUser, setHistoryUser] = useState(null) // usuario cuyo historial de avisos se está viendo
+  const [renaming, setRenaming] = useState(null) // usuario cuyo nombre se está corrigiendo
   const closeToast = useCallback(() => setToast(null), [])
   const showToast = (ok, text) => setToast({ id: Date.now(), ok, text })
 
@@ -165,11 +169,11 @@ function UsersTab() {
         const updated = await adminApi.approveUser(user.id)
         if (status === USER_STATUS.PENDING) removeUser(updated.id)
         else updateUser(updated)
-        showToast(true, `Se aprobó la cuenta de ${updated.username}`)
+        showToast(true, `Se aprobó la cuenta de ${displayName(updated)}`)
       } else if (pending.type === 'reject') {
         await adminApi.rejectUser(user.id)
         removeUser(user.id)
-        showToast(true, `Se rechazó la cuenta de ${user.username}`)
+        showToast(true, `Se rechazó la cuenta de ${displayName(user)}`)
       } else if (pending.type === 'reset') {
         const result = await adminApi.resetUserPassword(user.id)
         updateUser(result.user)
@@ -177,11 +181,11 @@ function UsersTab() {
       } else if (pending.type === 'role') {
         const updated = await adminApi.changeUserRole(user.id, pending.role)
         updateUser(updated)
-        showToast(true, `${updated.username} ahora es ${updated.role}`)
+        showToast(true, `${displayName(updated)} ahora es ${updated.role}`)
       } else {
         const updated = await adminApi.setUserStatus(user.id, !user.is_active)
         updateUser(updated)
-        showToast(true, updated.is_active ? `Se reactivó la cuenta de ${updated.username}` : `Se suspendió la cuenta de ${updated.username}`)
+        showToast(true, updated.is_active ? `Se reactivó la cuenta de ${displayName(updated)}` : `Se suspendió la cuenta de ${displayName(updated)}`)
       }
     } catch (err) {
       showToast(false, getErrorMessage(err))
@@ -198,6 +202,7 @@ function UsersTab() {
     onReject: () => setPending({ type: 'reject', user }),
     onResetPassword: () => setPending({ type: 'reset', user }),
     onShowWarnings: () => setHistoryUser(user),
+    onRename: () => setRenaming(user),
   })
 
   const users = data?.users ?? []
@@ -209,13 +214,13 @@ function UsersTab() {
       {/* Filtros */}
       <div className="flex flex-col gap-2 sm:flex-row">
         <label className="relative flex-1">
-          <span className="sr-only">Buscar por username o email</span>
+          <span className="sr-only">Buscar por nombre, usuario o correo</span>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar por username o email"
+            placeholder="Buscar por nombre, usuario o correo"
             maxLength={100}
             className={`${selectClass} w-full pl-9`}
           />
@@ -306,7 +311,8 @@ function UsersTab() {
               <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-gray-500 uppercase">
                 <tr>
                   <th scope="col" className="px-4 py-3">Usuario</th>
-                  <th scope="col" className="px-4 py-3">Email</th>
+                  {/* El correo tiene su columna solo en pantallas muy anchas (2xl); si no, va debajo del @usuario */}
+                  <th scope="col" className="hidden px-4 py-3 2xl:table-cell">Email</th>
                   <th scope="col" className="px-4 py-3">Rol</th>
                   <th scope="col" className="px-4 py-3">Estado</th>
                   <th scope="col" className="px-4 py-3 text-center">Advertencias</th>
@@ -346,6 +352,14 @@ function UsersTab() {
 
       <CreateUserModal open={creating} onClose={() => setCreating(false)} onCreated={retry} />
       <UserModerationModal user={historyUser} onClose={() => setHistoryUser(null)} />
+      <RenameUserModal
+        user={renaming}
+        onClose={() => setRenaming(null)}
+        onSaved={(updated) => {
+          updateUser(updated)
+          showToast(true, `Nombre corregido: ${updated.full_name}`)
+        }}
+      />
       <TempPasswordModal result={tempPassword} onClose={() => setTempPassword(null)} />
 
       {toast && (
@@ -355,12 +369,17 @@ function UsersTab() {
   )
 }
 
-// Avatar y username; enlaza al perfil, menos en una cuenta pendiente (su perfil no existe hasta aprobarla)
+// Avatar, nombre completo y @usuario; enlaza al perfil, menos en una cuenta pendiente (su perfil no existe hasta aprobarla)
 function UserIdentity({ user }) {
   const content = (
     <>
-      <Avatar name={user.username} src={user.avatar_url} size="sm" />
-      <span className="truncate font-medium text-gray-900">{user.username}</span>
+      <Avatar name={user.full_name || user.username} src={user.avatar_url} size="sm" />
+      <span className="flex min-w-0 flex-col">
+        <UserName user={user} layout="stacked" link={false} />
+        <span className="truncate text-xs text-gray-500 2xl:hidden" title={user.email}>
+          {user.email}
+        </span>
+      </span>
     </>
   )
   if (!user.is_approved) return <span className="flex min-w-0 items-center gap-3">{content}</span>
@@ -373,12 +392,13 @@ function UserIdentity({ user }) {
 
 // Acciones de una cuenta: Aprobar/Rechazar si está pendiente; si no, Suspender/Reactivar y Restablecer contraseña.
 // En tu propia fila solo "Eres tú".
-function UserActions({ user, isMe, onToggleStatus, onApprove, onReject, onResetPassword }) {
+function UserActions({ user, isMe, onToggleStatus, onApprove, onReject, onResetPassword, onRename }) {
   if (!user.is_approved) return <ApprovalButtons user={user} onApprove={onApprove} onReject={onReject} />
   return (
     <div className="flex flex-wrap gap-2 lg:flex-nowrap">
       <StatusButton user={user} isMe={isMe} onClick={onToggleStatus} />
       {!isMe && <ResetPasswordButton user={user} onClick={onResetPassword} />}
+      {!isMe && <RenameButton user={user} onClick={onRename} />}
     </div>
   )
 }
@@ -389,7 +409,7 @@ function UserRow({ user, isMe, onChangeRole, onShowWarnings, ...actions }) {
       <td className="max-w-48 px-4 py-3">
         <UserIdentity user={user} />
       </td>
-      <td className="max-w-56 truncate px-4 py-3 text-gray-600" title={user.email}>
+      <td className="hidden max-w-56 truncate px-4 py-3 text-gray-600 2xl:table-cell" title={user.email}>
         {user.email}
       </td>
       <td className="px-4 py-3">

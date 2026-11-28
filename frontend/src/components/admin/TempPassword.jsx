@@ -1,12 +1,14 @@
 import { useId, useState } from 'react'
 import { Check, Copy, KeyRound, TriangleAlert } from 'lucide-react'
 import Modal from '../ui/Modal.jsx'
+import { displayName } from '../../utils/username.js'
 
 // Contraseña temporal que generó el backend (al crear un usuario o restablecer su contraseña). Se muestra UNA sola
 // vez: el backend no la guarda (solo su hash) y no hay forma de volver a verla.
 
 // Recuadro con la contraseña, botón de copiar y el aviso de que no se volverá a mostrar
-export function TempPasswordNotice({ username, password }) {
+// user: { username, full_name } (el que devolvió el backend)
+export function TempPasswordNotice({ user, password }) {
   const [copied, setCopied] = useState(false)
 
   const copy = async () => {
@@ -22,7 +24,7 @@ export function TempPasswordNotice({ username, password }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-700">
-        Contraseña temporal de <strong>{username}</strong>. Al entrar tendrá que cambiarla. También se envió como correo
+        Contraseña temporal de <strong>{displayName(user)}</strong> (@{user.username}). Al entrar tendrá que cambiarla. También se envió como correo
         simulado.
       </p>
       <div className="flex items-center gap-2 rounded-lg border border-gray-300 bg-gray-50 p-2">
@@ -57,7 +59,7 @@ export function TempPasswordModal({ result, onClose }) {
           <h2 id={titleId} className="mb-4 text-lg font-semibold text-gray-900">
             Contraseña restablecida
           </h2>
-          <TempPasswordNotice username={result.user.username} password={result.temp_password} />
+          <TempPasswordNotice user={result.user} password={result.temp_password} />
           <button
             type="button"
             onClick={onClose}

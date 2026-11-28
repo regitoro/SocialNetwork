@@ -11,7 +11,7 @@ const { LEVELS } = require('./levels');
 const { DEFAULT_CATEGORIES, CATEGORY_COLORS } = require('./calendar');
 const { DEFAULT_MARKETPLACE_CATEGORIES } = require('./marketplace');
 const { DEFAULT_COURTS } = require('./sports');
-const { normalizeEmail, isAllowedEmail, emailDomainsMessage } = require('./auth');
+const { normalizeEmail, isAllowedEmail, emailDomainsMessage, usernameFromEmail, readFullName } = require('./auth');
 
 // Orden exacto: Alumno debe quedar con id 1 (default de users.role_id)
 const ROLE_ORDER = [ROLES.ALUMNO, ROLES.DOCENTE, ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR];
@@ -35,11 +35,30 @@ async function seedCatalog(Model, names, label) {
   return records;
 }
 
-// Devuelve el administrador (el que ya existía o el que se creó)
+// Extensiones de PostgreSQL que necesita la app. unaccent: la búsqueda de usuarios no distingue acentos
+// ("gomez" encuentra "Gómez"). Se activa en el seed y al arrancar en desarrollo.
+// TODO: incluirla en la migración inicial cuando se reemplace sync().
+async function ensureExtensions() {
+  await sequelize.query('CREATE EXTENSION IF NOT EXISTS unaccent');
+}
+
+// Nombre completo del administrador inicial (ADMIN_FULL_NAME). Si falta, se usa uno genérico y se avisa.
+const DEFAULT_ADMIN_FULL_NAME = 'Administrador del sistema';
+
+// Devuelve el administrador (el que ya existía o el que se creó). Su username sale del correo, como el de todos.
 async function seedAdmin(adminRole) {
-  const { ADMIN_EMAIL, ADMIN_USERNAME, ADMIN_PASSWORD } = process.env;
-  if (!ADMIN_EMAIL || !ADMIN_USERNAME || !ADMIN_PASSWORD) {
-    throw new Error('Faltan ADMIN_EMAIL, ADMIN_USERNAME o ADMIN_PASSWORD en el .env');
+  const { ADMIN_EMAIL, ADMIN_FULL_NAME, ADMIN_PASSWORD } = process.env;
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    throw new Error('Faltan ADMIN_EMAIL o ADMIN_PASSWORD en el .env');
+  }
+  if (!ADMIN_FULL_NAME) {
+    console.warn(`  Aviso: falta ADMIN_FULL_NAME en el .env; se usa "${DEFAULT_ADMIN_FULL_NAME}"`);
+  }
+  let fullName;
+  try {
+    fullName = readFullName(ADMIN_FULL_NAME || DEFAULT_ADMIN_FULL_NAME);
+  } catch (error) {
+    throw new Error(`ADMIN_FULL_NAME no es válido: ${error.message}`);
   }
 
   const email = normalizeEmail(ADMIN_EMAIL);
@@ -58,7 +77,8 @@ async function seedAdmin(adminRole) {
   const admin = await sequelize.transaction(async (transaction) => {
     const created = await User.create(
       {
-        username: ADMIN_USERNAME.trim(),
+        username: usernameFromEmail(email),
+        full_name: fullName,
         email,
         password_hash: await bcrypt.hash(ADMIN_PASSWORD, 10),
         role_id: adminRole.id,
@@ -109,6 +129,7 @@ async function seedCourts() {
 // Siembra todo, en orden. No abre ni cierra la conexión: eso lo hace quien la llama.
 async function runSeed() {
   console.log('Sembrando datos...');
+  await ensureExtensions();
   const roles = await seedCatalog(Role, ROLE_ORDER, 'Rol');
   await seedCatalog(Level, LEVEL_ORDER, 'Nivel');
   const admin = await seedAdmin(roles[ROLES.ADMINISTRADOR]);
@@ -135,4 +156,4 @@ async function main() {
 // Solo se ejecuta solo si se corre directamente (node seed.js), no cuando otro archivo lo importa
 if (require.main === module) main();
 
-module.exports = { runSeed };
+module.exports = { runSeed, ensureExtensions };

@@ -8,15 +8,10 @@ const {
   isAllowedEmail,
   emailDomainsMessage,
   getAllowedEmailDomains,
+  readFullName,
 } = require('../libs/auth');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Chocarían con las rutas /users/me y /users/search (el perfil sería /users/:username)
-const RESERVED_USERNAMES = ['me', 'search'];
-// Mínimo 3: el buscador de usuarios exige al menos 2 caracteres (MIN_SEARCH_LENGTH), así que un username
-// más corto nunca se podría encontrar
-const MIN_USERNAME = 3;
-const MAX_USERNAME = 100;
 const MAX_EMAIL = 150;
 
 // --- Validaciones reutilizables (lanzan 400 si algo está mal) ---
@@ -50,23 +45,6 @@ function readPassword(value, { checkLength, label = 'La contraseña' }) {
   return value;
 }
 
-function readUsername(value) {
-  const username = typeof value === 'string' ? value.trim() : '';
-  if (!username) {
-    throw new HttpError(400, 'El nombre de usuario es obligatorio');
-  }
-  if (username.length < MIN_USERNAME) {
-    throw new HttpError(400, `El nombre de usuario debe tener al menos ${MIN_USERNAME} caracteres`);
-  }
-  if (username.length > MAX_USERNAME) {
-    throw new HttpError(400, `El nombre de usuario debe tener máximo ${MAX_USERNAME} caracteres`);
-  }
-  if (RESERVED_USERNAMES.includes(username.toLowerCase())) {
-    throw new HttpError(400, 'Ese nombre de usuario no está disponible');
-  }
-  return username;
-}
-
 // Token del enlace de recuperación: 64 caracteres hexadecimales (cualquier otra cosa no puede ser válida)
 function readResetToken(value) {
   if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) {
@@ -77,11 +55,12 @@ function readResetToken(value) {
 
 // --- Handlers ---
 
-// POST /auth/register → 201 { pending: true } (sin token: un Administrador debe aprobar la cuenta)
+// POST /auth/register { full_name, email, password, birthdate? } → 201 { pending: true } (sin token: un
+// Administrador debe aprobar la cuenta). El username NO se recibe (si viene, se ignora): se genera del correo.
 const register = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const result = await authService.register({
-    username: readUsername(body.username),
+    fullName: readFullName(body.full_name),
     email: readNewAccountEmail(body.email),
     password: readPassword(body.password, { checkLength: true }),
     birthdate: readBirthdate(body.birthdate),
@@ -143,7 +122,6 @@ const resetPassword = asyncHandler(async (req, res) => {
 module.exports = {
   readEmail,
   readNewAccountEmail,
-  readUsername,
   getConfig,
   register,
   login,

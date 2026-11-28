@@ -3,7 +3,8 @@ const { HttpError, asyncHandler } = require('../libs/errors');
 const { readBoolean, readPositiveInt, readOptionalPositiveInt } = require('../libs/validators');
 const { ROLES } = require('../libs/roles');
 const { USER_STATUS } = require('../libs/admin');
-const { readNewAccountEmail, readUsername } = require('./auth.controller');
+const { readNewAccountEmail } = require('./auth.controller');
+const { readFullName } = require('../libs/auth');
 
 const { MAX_QUERY_LENGTH } = adminService;
 const ROLE_NAMES = Object.values(ROLES);
@@ -89,15 +90,22 @@ const rejectUser = asyncHandler(async (req, res) => {
   res.status(204).end();
 });
 
-// POST /admin/users { username, email, role } → 201 { user, temp_password } (la contraseña se muestra UNA vez)
+// POST /admin/users { full_name, email, role } → 201 { user, temp_password } (la contraseña se muestra UNA vez).
+// El username se genera del correo, como en el registro.
 const createUser = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const result = await adminService.createUser(req.user, {
-    username: readUsername(body.username),
+    fullName: readFullName(body.full_name),
     email: readNewAccountEmail(body.email), // solo correos institucionales (como en el registro)
     role: readRole(body.role),
   });
   res.status(201).json(result);
+});
+
+// PATCH /admin/users/:id/name { full_name } → { user } (corregir un error de escritura; el username no cambia)
+const renameUser = asyncHandler(async (req, res) => {
+  const user = await adminService.renameUser(req.user, readUserId(req), readFullName((req.body || {}).full_name));
+  res.json({ user });
 });
 
 // POST /admin/users/:id/reset-password → { user, temp_password }
@@ -122,6 +130,7 @@ const getEmail = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  renameUser,
   getStats,
   listUsers,
   changeRole,

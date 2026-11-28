@@ -3,6 +3,7 @@ import { getPriorityOption, noticePath } from '../../constants/notices.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
 import NoticePriorityBadge from './NoticePriorityBadge.jsx'
+import { displayName } from '../../utils/username.js'
 
 // Tarjeta de una noticia en la lista /noticias: título, unas 3 líneas del contenido, prioridad, autor y fecha.
 // Toda la tarjeta lleva a la noticia completa. Las de prioridad alta llevan borde y fondo rojizos.
@@ -29,8 +30,8 @@ function NoticeCard({ notice }) {
         <p className="mt-1.5 line-clamp-3 text-sm break-words whitespace-pre-line text-gray-600">{notice.content}</p>
 
         <p className="mt-3 flex items-center gap-2 text-xs text-gray-500">
-          <Avatar name={notice.author.username} src={notice.author.avatar_url} size="xs" />
-          <span className="truncate font-medium text-gray-700">{notice.author.username}</span>
+          <Avatar name={notice.author.full_name || notice.author.username} src={notice.author.avatar_url} size="xs" />
+          <span className="truncate font-medium text-gray-700">{displayName(notice.author)}</span>
           <span aria-hidden="true">·</span>
           <time dateTime={notice.created_at} title={formatDateTime(notice.created_at)} className="shrink-0">
             {timeAgo(notice.created_at)}

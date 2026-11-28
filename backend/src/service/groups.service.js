@@ -155,7 +155,7 @@ function groupAttributes(userId) {
 const ownerInclude = () => ({
   model: User,
   as: 'owner',
-  attributes: ['id', 'username'],
+  attributes: ['id', 'username', 'full_name'],
   include: usersService().userIncludes(),
 });
 
@@ -292,7 +292,7 @@ function findMemberRows(group, { status, userId } = {}) {
   );
   return GroupMember.findAll({
     where,
-    include: [{ model: User, as: 'user', attributes: ['id', 'username', 'is_active'], include: usersService().userIncludes() }],
+    include: [{ model: User, as: 'user', attributes: ['id', 'username', 'full_name', 'is_active'], include: usersService().userIncludes() }],
     order:
       status === MEMBER_STATUS.PENDING
         ? [['created_at', 'ASC'], ['id', 'ASC']]
@@ -666,7 +666,7 @@ async function setMemberRole(actor, groupId, userId, role) {
 const senderInclude = () => ({
   model: User,
   as: 'sender',
-  attributes: ['id', 'username'],
+  attributes: ['id', 'username', 'full_name'],
   include: usersService().userIncludes(),
 });
 

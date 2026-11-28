@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext.jsx'
 import AuthScene from '../components/auth/AuthScene.jsx'
 import ChangePasswordForm from '../components/users/ChangePasswordForm.jsx'
 import { AUTH_SUBTLE_LINK } from '../components/auth/authStyles.js'
+import { displayName } from '../utils/username.js'
 
 // /cambiar-contrasena: pantalla OBLIGATORIA (sin el layout) para quien entró con una contraseña temporal (la creó o
 // restableció un Administrador). ProtectedRoute manda aquí desde cualquier otra ruta hasta que la cambie; el
@@ -18,7 +19,7 @@ function ChangePassword() {
       title="Cambia tu contraseña"
       subtitle={
         <>
-          Hola, <strong className="font-semibold text-white">{user.username}</strong>. Entraste con una contraseña
+          Hola, <strong className="font-semibold text-white">{displayName(user)}</strong>. Entraste con una contraseña
           temporal: elige una nueva para seguir.
         </>
       }

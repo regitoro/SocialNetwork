@@ -11,6 +11,8 @@ import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import ModerationDialog from '../ui/ModerationDialog.jsx'
 import Modal from '../ui/Modal.jsx'
 import { CategoryBadge, DeletedBadge, ReportStatusBadge, SameTargetBadge, TargetTypeLabel } from './ReportBadges.jsx'
+import { displayName } from '../../utils/username.js'
+import UserName from '../ui/UserName.jsx'
 
 // Qué se borra con "Eliminar contenido" según el tipo
 const DELETE_MESSAGES = {
@@ -29,7 +31,7 @@ const MODERATION_ACTIONS = [REPORT_ACTIONS.WARN, REPORT_ACTIONS.DELETE_CONTENT]
 function getModerationProps(action, report) {
   const others =
     report.same_target_count > 1 ? ' También se resolverán los demás reportes pendientes de este contenido.' : ''
-  const author = report.reported_user?.username ?? 'el autor'
+  const author = report.reported_user ? displayName(report.reported_user) : 'el autor'
   if (action === REPORT_ACTIONS.WARN) {
     return {
       title: `¿Enviar una advertencia a ${author}?`,
@@ -72,7 +74,7 @@ function getConfirmProps(action, report) {
       }
     default:
       return {
-        title: `¿Suspender a ${report.reported_user?.username}?`,
+        title: `¿Suspender a ${displayName(report.reported_user)}?`,
         message: `Se cerrará su sesión en todos sus dispositivos y sus publicaciones dejarán de verse hasta que reactives la cuenta (desde la pestaña Usuarios).${others}`,
         confirmLabel: 'Suspender',
         loadingLabel: 'Suspendiendo...',
@@ -85,8 +87,8 @@ function UserLink({ user, fallback }) {
   if (!user) return <span className="text-sm text-gray-500 italic">{fallback}</span>
   return (
     <Link to={profilePath(user.username)} className="flex min-w-0 items-center gap-2 hover:underline">
-      <Avatar name={user.username} src={user.avatar_url} size="sm" />
-      <span className="truncate text-sm font-medium text-gray-900">{user.username}</span>
+      <Avatar name={user.full_name || user.username} src={user.avatar_url} size="sm" />
+      <UserName user={user} layout="stacked" link={false} />
     </Link>
   )
 }

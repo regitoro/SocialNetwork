@@ -1,4 +1,5 @@
 import Avatar from '../ui/Avatar.jsx'
+import UserName from '../ui/UserName.jsx'
 
 // Lista de usuarios sugeridos al escribir @ (la maneja useMentionAutocomplete). Va encima de la caja de texto: su
 // contenedor debe ser "relative". onMouseDown con preventDefault: elegir con el mouse no le quita el foco al texto.
@@ -26,8 +27,8 @@ function MentionSuggestions({ mention, listId }) {
           onMouseEnter={() => mention.setActiveIndex(index)}
           className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 ${index === mention.activeIndex ? 'bg-primary-light' : ''}`}
         >
-          <Avatar name={user.username} src={user.avatar_url} size="xs" />
-          <span className="min-w-0 truncate text-sm font-medium text-gray-900">{user.username}</span>
+          <Avatar name={user.full_name || user.username} src={user.avatar_url} size="xs" />
+          <UserName user={user} link={false} className="max-w-full" />
           <span className="ml-auto shrink-0 text-xs text-gray-500">{user.role}</span>
         </li>
       ))}

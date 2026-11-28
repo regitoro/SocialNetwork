@@ -5,6 +5,7 @@ import { formatMessageTime } from '../../utils/chatDates.js'
 import { MESSAGE_STATUS } from '../../constants/chat.js'
 import { useClickOutside } from '../../hooks/useClickOutside.js'
 import Avatar from '../ui/Avatar.jsx'
+import { displayName } from '../../utils/username.js'
 
 const LONG_PRESS_MS = 500
 
@@ -52,12 +53,12 @@ function MessageBubble({ message, isMine, footer, onReport, sender, isFirst = tr
     >
       {sender && (
         <span className={`shrink-0 ${isLast ? '' : 'invisible'}`} aria-hidden="true">
-          <Avatar name={sender.username} src={sender.avatar_url} />
+          <Avatar name={sender.full_name || sender.username} src={sender.avatar_url} />
         </span>
       )}
 
       <div className={`flex max-w-[75%] min-w-0 flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-        {sender && isFirst && <p className="mb-0.5 px-1 text-xs font-semibold text-gray-600">{sender.username}</p>}
+        {sender && isFirst && <p className="mb-0.5 px-1 text-xs font-semibold text-gray-600">{displayName(sender)}</p>}
         <div
           {...pressHandlers}
           className={`w-fit max-w-full rounded-2xl px-3.5 py-2 ${colors} ${tail} ${sending ? 'opacity-70' : ''} ${

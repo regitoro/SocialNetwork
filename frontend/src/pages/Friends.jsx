@@ -13,6 +13,7 @@ import CountBadge from '../components/ui/CountBadge.jsx'
 import Tabs from '../components/ui/Tabs.jsx'
 import FriendButton from '../components/users/FriendButton.jsx'
 import UserListItem from '../components/users/UserListItem.jsx'
+import { displayName } from '../utils/username.js'
 
 // Pestañas de la página. La activa se guarda en la URL (?tab=recibidas) para poder enlazarla.
 const TABS = [
@@ -76,7 +77,7 @@ function FriendsTab({ active }) {
         <UserListItem key={friend.id} user={friend}>
           <FriendButton
             userId={friend.id}
-            username={friend.username}
+            name={displayName(friend)}
             status={FRIENDSHIP.FRIENDS}
             // Si lo eliminas, sale de la lista
             onChange={(result) => result.friendship_status !== FRIENDSHIP.FRIENDS && list.removeItem(friend.id)}
@@ -122,7 +123,7 @@ function RequestsTab({ active, type }) {
         >
           <FriendButton
             userId={request.user.id}
-            username={request.user.username}
+            name={displayName(request.user)}
             status={received ? FRIENDSHIP.PENDING_RECEIVED : FRIENDSHIP.PENDING_SENT}
             requestId={request.id}
             // Aceptar, rechazar o cancelar: la solicitud ya no está pendiente y sale de la lista

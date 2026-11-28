@@ -2,8 +2,6 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const MIN_PASSWORD = 8
 // Mínimo 3: el buscador exige al menos 2 caracteres, así que un username más corto nunca se encontraría
-export const MIN_USERNAME = 3
-export const MAX_USERNAME = 100
 
 // allowedDomains (opcional): en el registro y en "Crear usuario", los dominios de GET /auth/config
 // (hooks/useAuthConfig). Sin la lista (todavía cargando) no se revisa el dominio: el backend lo valida igual.
@@ -42,13 +40,20 @@ export function validatePassword(password, { checkLength = true } = {}) {
   return null
 }
 
-export function validateUsername(username) {
-  if (!username.trim()) return 'El nombre de usuario es obligatorio'
-  if (username.trim().length < MIN_USERNAME) {
-    return `El nombre de usuario debe tener al menos ${MIN_USERNAME} caracteres`
-  }
-  if (username.trim().length > MAX_USERNAME) {
-    return `El nombre de usuario debe tener máximo ${MAX_USERNAME} caracteres`
+// Nombre completo: la misma regla que el backend (readFullName en libs/auth.js). trim + espacios dobles → uno, de 3 a
+// 150 caracteres, solo letras (con acentos y ñ), espacios, apóstrofes y guiones.
+export const MIN_FULL_NAME = 3
+export const MAX_FULL_NAME = 150
+export const FULL_NAME_MESSAGE = 'Escribe tu nombre completo usando solo letras'
+const FULL_NAME_REGEX = /^[\p{L}\p{M}][\p{L}\p{M} '’-]*$/u
+export const normalizeFullName = (name) => name.trim().replace(/\s+/g, ' ')
+
+export function validateFullName(value) {
+  const name = normalizeFullName(value)
+  if (!name) return 'El nombre completo es obligatorio'
+  if (!FULL_NAME_REGEX.test(name)) return FULL_NAME_MESSAGE
+  if (name.length < MIN_FULL_NAME || name.length > MAX_FULL_NAME) {
+    return `El nombre completo debe tener entre ${MIN_FULL_NAME} y ${MAX_FULL_NAME} caracteres`
   }
   return null
 }

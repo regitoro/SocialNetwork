@@ -16,6 +16,7 @@ import ReportDialog from '../ui/ReportDialog.jsx'
 import CommentSection from './CommentSection.jsx'
 import PostComposer from './PostComposer.jsx'
 import PostImages from './PostImages.jsx'
+import UserName from '../ui/UserName.jsx'
 
 // Una publicación del feed. Las acciones vienen de useFeed (ver Feed.jsx).
 // initialShowComments: empieza con los comentarios abiertos (página de una publicación, /posts/:id).
@@ -73,13 +74,11 @@ function PostCard({
       <header className="flex items-start gap-3 px-4 pt-4">
         {/* El avatar no se anuncia aparte: el nombre de al lado ya lleva al mismo perfil */}
         <Link to={authorPath} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-full">
-          <Avatar name={post.author.username} src={post.author.avatar_url} size="md" />
+          <Avatar name={post.author.full_name || post.author.username} src={post.author.avatar_url} size="md" />
         </Link>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <Link to={authorPath} className="truncate font-semibold text-gray-900 hover:underline">
-              {post.author.username}
-            </Link>
+            <UserName user={post.author} />
             {post.group && showGroup && (
               <span className="flex min-w-0 items-center gap-1 text-sm text-gray-500">
                 en

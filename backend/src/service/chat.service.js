@@ -78,7 +78,7 @@ function formatConversation(c, userId) {
 function conversationQuery(userId) {
   const me = sequelize.escape(userId);
   const otherId = `(CASE WHEN "Conversation"."sender_id" = ${me} THEN "Conversation"."receptor_id" ELSE "Conversation"."sender_id" END)`;
-  const userInclude = (as) => ({ model: User, as, attributes: ['id', 'username'], include: usersService.userIncludes() });
+  const userInclude = (as) => ({ model: User, as, attributes: ['id', 'username', 'full_name'], include: usersService.userIncludes() });
 
   return {
     attributes: {

@@ -6,7 +6,7 @@ import Avatar from '../ui/Avatar.jsx'
 
 // Foto de quien provocó la notificación, o una campana si la generó el sistema (actor = null)
 export function NotificationAvatar({ actor }) {
-  if (actor) return <Avatar name={actor.username} src={actor.avatar_url} size="md" />
+  if (actor) return <Avatar name={actor.full_name || actor.username} src={actor.avatar_url} size="md" />
   return (
     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-light text-link">
       <Bell className="size-5" aria-hidden="true" />

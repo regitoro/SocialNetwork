@@ -7,6 +7,7 @@ import { WARNINGS_HIGHLIGHT } from '../../constants/moderation.js'
 import { profilePath } from '../../constants/users.js'
 import Modal from '../ui/Modal.jsx'
 import ModerationActionCard from '../moderation/ModerationActionCard.jsx'
+import { displayName } from '../../utils/username.js'
 
 // Columna "Advertencias" del panel (UsersTab): el número de advertencias de moderación del usuario (warnings_count,
 // lo manda GET /admin/users), resaltado en rojo desde WARNINGS_HIGHLIGHT. Al tocarlo se abre su historial.
@@ -18,7 +19,7 @@ export function WarningsButton({ user, onClick }) {
       type="button"
       onClick={onClick}
       title="Ver el historial de avisos de moderación"
-      aria-label={`${count} advertencias de ${user.username}. Ver historial de avisos`}
+      aria-label={`${count} advertencias de ${displayName(user)}. Ver historial de avisos`}
       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums hover:underline ${
         highlight ? 'bg-red-100 text-red-700' : count > 0 ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-600'
       }`}
@@ -57,7 +58,7 @@ function HistoryModal({ user, onClose }) {
     <Modal open onClose={onClose} labelledBy={titleId}>
       <header className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
         <h2 id={titleId} className="min-w-0 truncate text-lg font-semibold text-gray-900">
-          Avisos de moderación de {user.username}
+          Avisos de moderación de {displayName(user)}
         </h2>
         <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100">
           <X className="size-5" aria-hidden="true" />
@@ -88,7 +89,7 @@ function HistoryModal({ user, onClose }) {
                       Enviado por{' '}
                       {action.moderator ? (
                         <Link to={profilePath(action.moderator.username)} className="font-medium text-link hover:underline">
-                          {action.moderator.username}
+                          {displayName(action.moderator)}
                         </Link>
                       ) : (
                         'una cuenta eliminada'

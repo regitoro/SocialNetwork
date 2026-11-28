@@ -108,8 +108,8 @@ async function tests() {
   check('reportar un usuario → 201', userReport.status === 201);
   const userRow = await Report.findByPk(userReport.data.report.id);
   check(
-    'usuario: reported_user_id y snapshot con username y bio',
-    userRow.reported_user_id === ana.user.id && userRow.target_snapshot === `Usuario: ${ana.username}\nBio: Hola, soy Ana`,
+    'usuario: reported_user_id y snapshot con nombre, @usuario y bio',
+    userRow.reported_user_id === ana.user.id && userRow.target_snapshot === `Usuario: ${ana.user.full_name} (@${ana.username})\nBio: Hola, soy Ana`,
     userRow.target_snapshot
   );
 

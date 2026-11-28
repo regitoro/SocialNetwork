@@ -9,6 +9,7 @@ import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import DropdownMenu from '../ui/DropdownMenu.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
 import UserListItem from '../users/UserListItem.jsx'
+import { displayName } from '../../utils/username.js'
 
 // Textos del diálogo de confirmación de cada acción sobre un miembro
 const CONFIRMS = {
@@ -112,7 +113,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
     runRequestAction(request.user.id, async () => {
       upsertMember(await groupsApi.approveRequest(groupId, request.user.id))
       onMembersChange()
-      notify('success', `${request.user.username} ahora es miembro del grupo`)
+      notify('success', `${displayName(request.user)} ahora es miembro del grupo`)
     })
 
   const reject = (request) =>
@@ -127,7 +128,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
       setAdding(false)
       upsertMember(await groupsApi.addMember(groupId, user.id))
       onMembersChange()
-      notify('success', `${user.username} se agregó al grupo`)
+      notify('success', `${displayName(user)} se agregó al grupo`)
     })
 
   // Acción confirmada en el diálogo (si falla, ConfirmDialog muestra el error)
@@ -168,7 +169,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
     )
   }
 
-  const confirmProps = confirm ? CONFIRMS[confirm.kind](confirm.member.user.username) : null
+  const confirmProps = confirm ? CONFIRMS[confirm.kind](displayName(confirm.member.user)) : null
 
   return (
     <div className="space-y-6">
@@ -245,7 +246,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
               <div className="flex items-center gap-2 self-end sm:self-auto">
                 <MemberRoleBadge member={member} />
                 <DropdownMenu
-                  label={`Opciones de ${member.user.username}`}
+                  label={`Opciones de ${displayName(member.user)}`}
                   items={[
                     member.can_change_role &&
                       member.role === GROUP_ROLES.MEMBER && {

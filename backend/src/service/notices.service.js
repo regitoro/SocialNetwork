@@ -21,7 +21,7 @@ const MAX_PAGE_SIZE = 30;
 const authorInclude = () => ({
   model: User,
   as: 'author',
-  attributes: ['id', 'username'],
+  attributes: ['id', 'username', 'full_name'],
   include: [
     { model: Role, as: 'role', attributes: ['name'] },
     { model: Profile, as: 'profile', attributes: ['avatar_id'], include: [mediaService.avatarInclude()] },

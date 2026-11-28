@@ -50,13 +50,20 @@ function show(title, response) {
 // Marca un usuario para borrarlo al final (por si una prueba lo crea sin createUser)
 const trackUser = (id) => createdUsers.push(id);
 
+// Nombre completo válido (solo letras) para un usuario de prueba: 'c_admvo2' → 'Prueba C Admvo'
+function fullNameFor(name) {
+  const words = name.replace(/[^a-zA-Z]+/g, ' ').trim().split(' ').filter(Boolean);
+  return ['Prueba', ...words.map((w) => w[0].toUpperCase() + w.slice(1))].join(' ');
+}
+
 // Registra un usuario (siempre nace Alumno y PENDIENTE de aprobación) y lo aprueba directo en la BD (las pruebas de
 // la aprobación están en test-auth.js). Si se pide otro rol, también se cambia en la BD. → { token, user, username }
 async function createUser(name, role) {
-  const username = `${name}_${suffix}`;
+  // El username ya no se manda: el backend lo genera del correo (la parte antes de la @, en minúsculas)
+  const username = `${name}_${suffix}`.toLowerCase();
   const email = `${username}@uvaq.edu.mx`;
   const password = 'password123';
-  const reg = await call('POST', '/auth/register', null, { username, email, password });
+  const reg = await call('POST', '/auth/register', null, { full_name: fullNameFor(name), email, password });
   if (reg.status !== 201) throw new Error(`No se pudo registrar ${username}: ${reg.data?.message}`);
   const created = await User.findOne({ where: { email }, attributes: ['id'] });
   createdUsers.push(created.id);

@@ -17,6 +17,7 @@ import FeedbackToast from '../ui/FeedbackToast.jsx'
 import Pagination from '../ui/Pagination.jsx'
 import { CategoryBadge, DeletedBadge, ReportStatusBadge, SameTargetBadge, TargetTypeLabel } from './ReportBadges.jsx'
 import ReportDetail from './ReportDetail.jsx'
+import { displayName } from '../../utils/username.js'
 
 const SUCCESS_MESSAGES = {
   [REPORT_ACTIONS.DISMISS]: 'Reporte descartado',
@@ -217,8 +218,8 @@ function PersonLine({ label, user }) {
       {label}:
       {user ? (
         <>
-          <Avatar name={user.username} src={user.avatar_url} size="xs" />
-          <span className="truncate font-medium text-gray-700">{user.username}</span>
+          <Avatar name={user.full_name || user.username} src={user.avatar_url} size="xs" />
+          <span className="truncate font-medium text-gray-700">{displayName(user)}</span>
         </>
       ) : (
         <span className="italic">cuenta eliminada</span>

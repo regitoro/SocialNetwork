@@ -26,7 +26,7 @@ const MAX_PAGE_SIZE = 50;
 const actorInclude = () => ({
   model: User,
   as: 'actor',
-  attributes: ['id', 'username'],
+  attributes: ['id', 'username', 'full_name'],
   include: [{ model: Profile, as: 'profile', attributes: ['avatar_id'], include: [mediaService.avatarInclude()] }],
 });
 
@@ -94,7 +94,7 @@ function formatNotification(n) {
     created_at: n.createdAt,
     preview: parsePreview(n),
     actor: n.actor
-      ? { id: n.actor.id, username: n.actor.username, avatar_url: mediaService.getAvatarUrl(n.actor.profile) }
+      ? { id: n.actor.id, username: n.actor.username, full_name: n.actor.full_name, avatar_url: mediaService.getAvatarUrl(n.actor.profile) }
       : null,
   };
 }

@@ -7,7 +7,7 @@ const { HttpError } = require('../libs/errors');
 const { signToken } = require('../libs/jwt');
 const { sendMail } = require('../libs/mailer');
 const { passwordResetEmail } = require('../libs/emailTemplates');
-const { SALT_ROUNDS, RESET_TOKEN_TTL_MS, AUTH_MESSAGES, generateResetToken, hashToken } = require('../libs/auth');
+const { SALT_ROUNDS, RESET_TOKEN_TTL_MS, AUTH_MESSAGES, generateResetToken, hashToken, usernameFromEmail } = require('../libs/auth');
 const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const { avatarInclude, getAvatarUrl } = require('./media.service');
 
@@ -39,6 +39,7 @@ function formatUser(user) {
   return {
     id: user.id,
     username: user.username,
+    full_name: user.full_name,
     email: user.email,
     role: user.role ? user.role.name : null,
     avatar_url: getAvatarUrl(user.profile),
@@ -60,25 +61,43 @@ function findUserById(id) {
 
 const hashPassword = (password) => bcrypt.hash(password, SALT_ROUNDS);
 
+// Username libre a partir de base: base, o base-2, base-3... si ya existe (puede pasar con varios dominios
+// permitidos: regi123@uvaq.edu.mx y regi123@otro.edu.mx). Se compara en minúsculas.
+async function availableUsername(base, transaction) {
+  const taken = new Set(
+    (
+      await User.findAll({
+        where: sequelize.where(sequelize.fn('lower', sequelize.col('username')), { [Op.or]: [base, { [Op.like]: `${base}-%` }] }),
+        attributes: ['username'],
+        transaction,
+      })
+    ).map((u) => u.username.toLowerCase())
+  );
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
 // Crea usuario + perfil en la transacción recibida (la usan el registro y el Administrador al crear usuarios).
-// 409 si el email o el username ya existen. → el usuario creado
+// El username se genera del correo (usernameFromEmail; 400 si el correo no sirve) con sufijo si ya existe.
+// fullName ya viene validado (readFullName). 409 si el email ya existe. → el usuario creado
 async function createAccount(
-  { username, email, password, birthdate = null, roleName = ROLES.ALUMNO, isApproved = false, mustChangePassword = false },
+  { fullName, email, password, birthdate = null, roleName = ROLES.ALUMNO, isApproved = false, mustChangePassword = false },
   { transaction }
 ) {
-  // El username se compara SIN distinguir mayúsculas: "Ana" y "ana" no pueden ser dos cuentas distintas
-  // (una podría hacerse pasar por la otra). Se guarda tal como lo escribió.
-  const sameUsername = sequelize.where(sequelize.fn('lower', sequelize.col('username')), username.toLowerCase());
-  const existing = await User.findOne({ where: { [Op.or]: [{ email }, sameUsername] }, transaction });
-  if (existing) {
-    throw new HttpError(409, existing.email === email ? 'El email ya está registrado' : 'El nombre de usuario ya está en uso');
+  const base = usernameFromEmail(email);
+  if (await User.findOne({ where: { email }, attributes: ['id'], transaction })) {
+    throw new HttpError(409, 'El email ya está registrado');
   }
+  const username = await availableUsername(base, transaction);
   const role = await Role.findOne({ where: { name: roleName }, transaction });
   if (!role) throw new HttpError(500, `No existe el rol ${roleName}. Ejecuta "npm run seed"`);
 
   const user = await User.create(
     {
       username,
+      full_name: fullName,
       email,
       password_hash: await hashPassword(password),
       role_id: role.id,
@@ -93,10 +112,10 @@ async function createAccount(
 
 // Registro público: siempre Alumno y PENDIENTE de aprobación (no inicia sesión ni recibe token).
 // Avisa a todos los administradores activos (account_request) y actualiza su contador de pendientes.
-async function register({ username, email, password, birthdate }) {
+async function register({ fullName, email, password, birthdate }) {
   const admins = await adminService().findActiveAdminIds();
   await sequelize.transaction(async (transaction) => {
-    const user = await createAccount({ username, email, password, birthdate }, { transaction });
+    const user = await createAccount({ fullName, email, password, birthdate }, { transaction });
     await notificationsService().notifyMany(
       admins,
       { actorId: user.id, type: NOTIFICATION_TYPES.ACCOUNT_REQUEST, referenceId: user.id },
@@ -196,7 +215,7 @@ async function forgotPassword(email) {
     );
   });
 
-  const mail = passwordResetEmail({ username: user.username, token, minutes: RESET_TOKEN_TTL_MS / 60000 });
+  const mail = passwordResetEmail({ name: user.full_name, token, minutes: RESET_TOKEN_TTL_MS / 60000 });
   await sendMail({ to: user.email, userId: user.id, ...mail });
 }
 

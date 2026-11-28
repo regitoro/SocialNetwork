@@ -11,6 +11,7 @@ import EditProfileModal from '../components/users/EditProfileModal.jsx'
 import PostList from '../components/posts/PostList.jsx'
 import PostComposer from '../components/posts/PostComposer.jsx'
 import DelayedSkeleton from '../components/ui/DelayedSkeleton.jsx'
+import { displayName } from '../utils/username.js'
 
 // Página /u/:username: perfil público con sus publicaciones.
 // key={username}: al pasar de un perfil a otro, todo el estado empieza de cero.
@@ -26,7 +27,7 @@ function Profile({ username }) {
   const [editing, setEditing] = useState(false)
   const [postsVersion, setPostsVersion] = useState(0) // al cambiarlo se recargan los posts
 
-  usePageTitle(profile ? profile.username : 'Perfil')
+  usePageTitle(profile ? displayName(profile) : 'Perfil')
 
   const applyProfile = useCallback((data) => {
     setProfile(data)
@@ -177,7 +178,7 @@ function emptyStateFor(profile) {
       text: 'Cuando sean amigos podrás ver sus publicaciones de nivel Amigos.',
     }
   }
-  return { icon: FileText, title: 'Aún no hay publicaciones', text: `${profile.username} todavía no ha publicado.` }
+  return { icon: FileText, title: 'Aún no hay publicaciones', text: `${displayName(profile)} todavía no ha publicado.` }
 }
 
 // Posts del usuario: el mismo useFeed y la misma PostList que el feed general.

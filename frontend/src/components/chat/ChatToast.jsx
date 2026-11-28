@@ -4,6 +4,7 @@ import { chatPath } from '../../constants/chat.js'
 import { TOAST_DURATION_MS } from '../../constants/notifications.js'
 import Avatar from '../ui/Avatar.jsx'
 import Toast from '../ui/Toast.jsx'
+import { displayName } from '../../utils/username.js'
 
 // Aviso flotante "{username}: {mensaje}" cuando llega un mensaje de una conversación que no estás viendo.
 // Al tocarlo abre esa conversación. Se monta una vez en MainLayout.
@@ -22,9 +23,9 @@ function ChatToast() {
   return (
     // key: si llega otro mensaje mientras se ve este, el aviso se reemplaza y su tiempo empieza de cero
     <Toast key={message.id} onClose={dismissIncoming} onClick={handleClick} duration={TOAST_DURATION_MS}>
-      <Avatar name={otherUser.username} src={otherUser.avatar_url} size="md" />
+      <Avatar name={otherUser.full_name || otherUser.username} src={otherUser.avatar_url} size="md" />
       <span className="min-w-0 flex-1 text-sm">
-        <span className="block font-semibold text-gray-900">{otherUser.username}</span>
+        <span className="block font-semibold text-gray-900">{displayName(otherUser)}</span>
         <span className="line-clamp-2 break-words text-gray-700">{message.content}</span>
       </span>
     </Toast>

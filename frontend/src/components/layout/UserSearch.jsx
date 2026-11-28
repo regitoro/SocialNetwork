@@ -7,6 +7,7 @@ import { useClickOutside } from '../../hooks/useClickOutside.js'
 import { useDebounce } from '../../hooks/useDebounce.js'
 import { MIN_SEARCH_LENGTH, profilePath } from '../../constants/users.js'
 import Avatar from '../ui/Avatar.jsx'
+import UserName from '../ui/UserName.jsx'
 
 // Búsqueda de usuarios con menú desplegable de resultados.
 // - Consulta al servidor 300 ms después de que dejas de escribir (useDebounce) y cancela la anterior.
@@ -20,7 +21,7 @@ function UserSearch({
   focusRequest = 0,
   onDone,
   onSelect,
-  placeholder = 'Buscar personas...',
+  placeholder = 'Buscar por nombre, usuario o correo',
   className = '',
 }) {
   const navigate = useNavigate()
@@ -159,9 +160,9 @@ function UserSearch({
                     index === activeIndex ? 'bg-primary-light' : 'hover:bg-gray-50'
                   }`}
                 >
-                  <Avatar name={user.username} src={user.avatar_url} />
+                  <Avatar name={user.full_name || user.username} src={user.avatar_url} />
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-gray-900">{user.username}</span>
+                    <UserName user={user} link={false} className="max-w-full" />
                     <span className="block truncate text-xs text-gray-500">{user.role}</span>
                   </span>
                 </li>

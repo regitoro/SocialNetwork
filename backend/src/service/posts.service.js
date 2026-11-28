@@ -145,7 +145,7 @@ const groupInclude = () => ({ model: UserGroup, as: 'group', attributes: ['id', 
 const authorInclude = () => ({
   model: User,
   as: 'author',
-  attributes: ['id', 'username', 'is_active'], // is_active: visibilidad (no se devuelve en author)
+  attributes: ['id', 'username', 'full_name', 'is_active'], // is_active: visibilidad (no se devuelve en author)
   include: [
     { model: Role, as: 'role', attributes: ['name'] },
     // is_private se usa para la visibilidad del nivel Amigos (y se devuelve en author)
@@ -205,6 +205,7 @@ function formatAuthor(user) {
   return {
     id: user.id,
     username: user.username,
+    full_name: user.full_name,
     role: user.role ? user.role.name : null,
     is_private: user.profile ? user.profile.is_private : null,
     avatar_url: mediaService.getAvatarUrl(user.profile),
@@ -273,7 +274,7 @@ async function getViewableComment(viewer, commentId) {
         attributes: { include: viewAttributes(viewer.id, 'post') },
         include: [levelInclude(), authorInclude()],
       },
-      { model: User, as: 'author', attributes: ['id', 'username', 'is_active'] },
+      { model: User, as: 'author', attributes: ['id', 'username', 'full_name', 'is_active'] },
     ],
   });
   if (!comment || !comment.author.is_active) {

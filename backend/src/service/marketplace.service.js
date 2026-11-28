@@ -65,7 +65,7 @@ function assertCanManageProduct(user, product, action) {
 const sellerInclude = ({ visibleOnly = true } = {}) => ({
   model: User,
   as: 'seller',
-  attributes: ['id', 'username', 'is_active'],
+  attributes: ['id', 'username', 'full_name', 'is_active'],
   ...(visibleOnly ? { where: { is_active: true }, required: true } : {}),
   include: usersService.userIncludes(),
 });
@@ -74,7 +74,7 @@ const categoryInclude = () => ({ model: MarketplaceCategory, as: 'category', att
 const commentAuthorInclude = () => ({
   model: User,
   as: 'author',
-  attributes: ['id', 'username', 'is_active'],
+  attributes: ['id', 'username', 'full_name', 'is_active'],
   include: usersService.userIncludes(),
 });
 

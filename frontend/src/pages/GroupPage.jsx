@@ -37,6 +37,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog.jsx'
 import CountBadge from '../components/ui/CountBadge.jsx'
 import DropdownMenu from '../components/ui/DropdownMenu.jsx'
 import Tabs from '../components/ui/Tabs.jsx'
+import { displayName } from '../utils/username.js'
 
 // Pestañas del grupo (la activa va en la URL: ?tab=chat)
 const TAB_IDS = Object.freeze({ POSTS: 'publicaciones', CHAT: 'chat', MEMBERS: 'miembros', CALENDAR: 'calendario' })
@@ -212,8 +213,8 @@ function GroupHeader({ group, permissions, onChange, onEdit, onLeave, onDelete }
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-sm text-gray-500">
-          <Avatar name={group.owner.username} src={group.owner.avatar_url} size="xs" />
-          Creado por <span className="font-medium text-gray-700">{group.owner.username}</span>
+          <Avatar name={group.owner.full_name || group.owner.username} src={group.owner.avatar_url} size="xs" />
+          Creado por <span className="font-medium text-gray-700">{displayName(group.owner)}</span>
         </p>
         {permissions.can_leave ? (
           <button

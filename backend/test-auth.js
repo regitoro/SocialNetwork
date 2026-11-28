@@ -16,6 +16,9 @@ const {
   getAllowedEmailDomains,
   isAllowedEmail,
   emailDomainsMessage,
+  usernameFromEmail,
+  EMAIL_NOT_USABLE_MESSAGE,
+  FULL_NAME_MESSAGE,
 } = require('./src/libs/auth');
 const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
 const { suffix, call, check, show, createUser, trackUser, loginAdmin, run } = require('./test-helpers');
@@ -66,7 +69,7 @@ const lastEmailTo = (email) => SimulatedEmail.findOne({ where: { to_email: email
 async function institutionalEmails(admin) {
   const domains = getAllowedEmailDomains();
   const domainMessage = emailDomainsMessage();
-  const register = (name, email) => call('POST', '/auth/register', null, { username: `${name}_${suffix}`, email, password: 'password123' });
+  const register = (name, email) => call('POST', '/auth/register', null, { full_name: 'Prueba Dominio', email, password: 'password123' });
   const trackByEmail = async (email) => {
     const user = await User.findOne({ where: { email } });
     if (user) trackUser(user.id);
@@ -105,7 +108,7 @@ async function institutionalEmails(admin) {
     check(`registro con ${label} → 400`, res.status === 400, res.data.message);
   }
 
-  const adminOther = await call('POST', '/admin/users', admin.token, { username: `d_panel_${suffix}`, email: `d_panel_${suffix}@gmail.com`, role: ROLES.DOCENTE });
+  const adminOther = await call('POST', '/admin/users', admin.token, { full_name: 'Prueba Panel', email: `d_panel_${suffix}@gmail.com`, role: ROLES.DOCENTE });
   await trackByEmail(`d_panel_${suffix}@gmail.com`);
   show('POST /admin/users con @gmail.com', adminOther);
   check('crear usuario desde el panel con otro dominio → 400 con el mismo mensaje', adminOther.status === 400 && adminOther.data.message === domainMessage, adminOther.data.message);
@@ -120,26 +123,69 @@ async function institutionalEmails(admin) {
 }
 
 // =====================================================================================
-// Usernames sin distinguir mayúsculas y límite de intentos fallidos del login
+// Identidad (nombre completo y username generado del correo) y límite de intentos fallidos del login
 // =====================================================================================
 async function usernamesAndLoginLimit(admin) {
+  const trackEmail = async (email) => {
+    const user = await User.findOne({ where: { email } });
+    if (user) trackUser(user.id);
+    return user;
+  };
+  const register = (body) => call('POST', '/auth/register', null, { password: 'password123', ...body });
+
+  // El username es la parte del correo antes de la @, en minúsculas; un username enviado se ignora
   const base = `e_caso_${suffix}`;
-  const first = await call('POST', '/auth/register', null, { username: base, email: `${base}@uvaq.edu.mx`, password: 'password123' });
-  const firstUser = await User.findOne({ where: { email: `${base}@uvaq.edu.mx` } });
-  if (firstUser) trackUser(firstUser.id);
-  check('registro de un username nuevo → 201', first.status === 201);
+  const first = await register({ full_name: '  José   Gómez  ', email: `${base.toUpperCase()}@uvaq.edu.mx`, username: 'otro_nombre' });
+  const firstUser = await trackEmail(`${base}@uvaq.edu.mx`);
+  check('registro → 201', first.status === 201, first.data?.message);
+  check('el username es la parte del correo, en minúsculas (el que se mandó se ignora)', firstUser?.username === base, firstUser?.username);
+  check('el nombre completo se guarda con trim y sin espacios dobles', firstUser?.full_name === 'José Gómez', firstUser?.full_name);
 
-  const upperEmail = `e_caso2_${suffix}@uvaq.edu.mx`;
-  const upper = await call('POST', '/auth/register', null, { username: base.toUpperCase(), email: upperEmail, password: 'password123' });
-  const upperUser = await User.findOne({ where: { email: upperEmail } });
-  if (upperUser) trackUser(upperUser.id);
-  check('el mismo username con otras mayúsculas → 409 (no se crea)', upper.status === 409 && upperUser === null, upper.data?.message);
+  const plus = await register({ full_name: 'Prueba Mas', email: `e_mas+${suffix}@uvaq.edu.mx` });
+  await trackEmail(`e_mas+${suffix}@uvaq.edu.mx`);
+  check('correo con "+" → 400 "Este correo no se puede usar para crear una cuenta"', plus.status === 400 && plus.data.message === EMAIL_NOT_USABLE_MESSAGE, plus.data?.message);
+  const digits = await register({ full_name: 'Ana 2', email: `e_num_${suffix}@uvaq.edu.mx` });
+  await trackEmail(`e_num_${suffix}@uvaq.edu.mx`);
+  check('nombre con números → 400 "Escribe tu nombre completo usando solo letras"', digits.status === 400 && digits.data.message === FULL_NAME_MESSAGE, digits.data?.message);
+  const short = await register({ full_name: 'Al', email: `e_corto_${suffix}@uvaq.edu.mx` });
+  await trackEmail(`e_corto_${suffix}@uvaq.edu.mx`);
+  check('nombre de 2 letras → 400', short.status === 400, short.data?.message);
+  const noName = await register({ email: `e_sin_${suffix}@uvaq.edu.mx` });
+  await trackEmail(`e_sin_${suffix}@uvaq.edu.mx`);
+  check('sin nombre completo → 400', noName.status === 400, noName.data?.message);
+  check('nombre con acentos, ñ, apóstrofe y guion → 201', (await register({ full_name: "María O'Neil Peña-Ruiz", email: `e_acento_${suffix}@uvaq.edu.mx` })).status === 201);
+  await trackEmail(`e_acento_${suffix}@uvaq.edu.mx`);
 
-  const panelEmail = `e_caso3_${suffix}@uvaq.edu.mx`;
-  const panel = await call('POST', '/admin/users', admin.token, { username: `E_Caso_${suffix}`, email: panelEmail, role: ROLES.ALUMNO });
-  const panelUser = await User.findOne({ where: { email: panelEmail } });
-  if (panelUser) trackUser(panelUser.id);
-  check('"Crear usuario" del panel con otras mayúsculas → 409', panel.status === 409 && panelUser === null);
+  // Si el username ya existe (otro dominio permitido con el mismo nombre), se agrega un sufijo
+  const taken = `e_dup_${suffix}`;
+  await User.update({ username: taken }, { where: { id: firstUser.id } }); // simula a alguien de otro dominio
+  const dup = await register({ full_name: 'Prueba Duplicado', email: `${taken}@uvaq.edu.mx` });
+  const dupUser = await trackEmail(`${taken}@uvaq.edu.mx`);
+  check('username ocupado → se agrega un sufijo numérico (-2)', dup.status === 201 && dupUser?.username === `${taken}-2`, dupUser?.username);
+  await User.update({ username: base }, { where: { id: firstUser.id } });
+
+  // Funciones directas (la misma regla que usa el frontend para la vista previa)
+  check('usernameFromEmail("Regi123@uvaq.edu.mx") → "regi123"', usernameFromEmail('Regi123@uvaq.edu.mx') === 'regi123');
+  check('usernameFromEmail acepta punto, guion y guion bajo', usernameFromEmail('ana.mtz-ruiz_1@uvaq.edu.mx') === 'ana.mtz-ruiz_1');
+  let dotError = null;
+  try { usernameFromEmail('.ana@uvaq.edu.mx'); } catch (error) { dotError = error; }
+  check('usernameFromEmail: empezar con punto → 400', dotError?.status === 400);
+
+  // "Crear usuario" del panel: mismas reglas
+  const panelEmail = `e_panel_${suffix}@uvaq.edu.mx`;
+  const panel = await call('POST', '/admin/users', admin.token, { full_name: 'Laura Gómez', email: panelEmail, role: ROLES.ALUMNO });
+  if (panel.data?.user) trackUser(panel.data.user.id);
+  check('"Crear usuario" → username del correo y full_name', panel.status === 201 && panel.data.user.username === `e_panel_${suffix}` && panel.data.user.full_name === 'Laura Gómez');
+  check('"Crear usuario" con un nombre inválido → 400', (await call('POST', '/admin/users', admin.token, { full_name: 'L4ura', email: `e_panel2_${suffix}@uvaq.edu.mx`, role: ROLES.ALUMNO })).status === 400);
+
+  // Corregir el nombre: solo un Administrador (y no el propio)
+  const rename = (token, id, body) => call('PATCH', `/admin/users/${id}/name`, token, body);
+  const fixed = await rename(admin.token, panel.data.user.id, { full_name: ' Laura  Gómez Ruiz ' });
+  check('el Administrador corrige el nombre → 200', fixed.status === 200 && fixed.data.user.full_name === 'Laura Gómez Ruiz' && fixed.data.user.username === `e_panel_${suffix}`);
+  check('corregir con un nombre inválido → 400', (await rename(admin.token, panel.data.user.id, { full_name: 'X' })).status === 400);
+  check('corregir su propio nombre → 400', (await rename(admin.token, admin.user.id, { full_name: 'Otro Nombre' })).status === 400);
+  const someone = await createUser('e_nombre');
+  check('un no administrador no corrige nombres → 403', (await rename(someone.token, panel.data.user.id, { full_name: 'Otro Nombre' })).status === 403);
 
   // Login: 10 intentos fallidos pasan (401) y el 11.º → 429, aunque ya sea la contraseña correcta
   const target = await createUser('e_limite');
@@ -155,7 +201,7 @@ async function usernamesAndLoginLimit(admin) {
   const registerStatuses = [];
   for (let i = 0; i < 6; i++) {
     const email = `e_reg${i}_${suffix}@uvaq.edu.mx`;
-    registerStatuses.push((await call('POST', '/auth/register', null, { username: `e_reg${i}_${suffix}`, email, password: 'password123' }, registerKey)).status);
+    registerStatuses.push((await call('POST', '/auth/register', null, { full_name: 'Prueba Registro', email, password: 'password123' }, registerKey)).status);
     const created = await User.findOne({ where: { email } });
     if (created) trackUser(created.id);
   }
@@ -209,7 +255,7 @@ async function tests() {
 
   const pendingEmail = `a_pend_${suffix}@uvaq.edu.mx`;
   const pendingName = `a_pend_${suffix}`;
-  const reg = await call('POST', '/auth/register', null, { username: pendingName, email: pendingEmail, password: 'password123' });
+  const reg = await call('POST', '/auth/register', null, { full_name: 'Prueba Pendiente', email: pendingEmail, password: 'password123' });
   show('POST /auth/register', reg);
   const pending = await User.findOne({ where: { email: pendingEmail } });
   if (pending) trackUser(pending.id);
@@ -250,7 +296,7 @@ async function tests() {
 
   // Rechazar: borra la cuenta (solo si nunca fue aprobada)
   const rejectEmail = `a_rech_${suffix}@uvaq.edu.mx`;
-  await call('POST', '/auth/register', null, { username: `a_rech_${suffix}`, email: rejectEmail, password: 'password123' });
+  await call('POST', '/auth/register', null, { full_name: 'Prueba Rechazo', email: rejectEmail, password: 'password123' });
   const toReject = await User.findOne({ where: { email: rejectEmail } });
   trackUser(toReject.id);
   check('rechazar una cuenta aprobada → 409', (await call('DELETE', `/admin/users/${pending.id}/reject`, admin.token)).status === 409);
@@ -266,7 +312,7 @@ async function tests() {
   // 2. Usuario creado por el Administrador (contraseña temporal) y cambio obligatorio
   // =====================================================================================
   const newEmail = `a_nuevo_${suffix}@uvaq.edu.mx`;
-  const createdRes = await call('POST', '/admin/users', admin.token, { username: `a_nuevo_${suffix}`, email: newEmail, role: ROLES.DOCENTE });
+  const createdRes = await call('POST', '/admin/users', admin.token, { full_name: 'Docente Nuevo', email: newEmail, role: ROLES.DOCENTE });
   show('POST /admin/users', { status: createdRes.status, data: { ...createdRes.data, temp_password: '(oculta en el log)' } });
   if (createdRes.data?.user) trackUser(createdRes.data.user.id);
   const temp = createdRes.data?.temp_password;
@@ -274,9 +320,9 @@ async function tests() {
   check('ya aprobado, con el rol pedido y must_change_password', createdRes.data.user.is_approved && createdRes.data.user.role === ROLES.DOCENTE && createdRes.data.user.must_change_password === true);
   const welcome = await lastEmailTo(newEmail);
   check('la contraseña temporal también va en el correo simulado', welcome?.subject === 'Tu cuenta fue creada' && welcome.body_text.includes(temp));
-  check('email repetido → 409', (await call('POST', '/admin/users', admin.token, { username: `a_otro_${suffix}`, email: newEmail, role: ROLES.ALUMNO })).status === 409);
-  check('rol inválido → 400', (await call('POST', '/admin/users', admin.token, { username: `a_otro_${suffix}`, email: `x_${suffix}@uvaq.edu.mx`, role: 'Rey' })).status === 400);
-  check('un no administrador no crea usuarios → 403', (await call('POST', '/admin/users', alumno.token, { username: `a_otro_${suffix}`, email: `y_${suffix}@uvaq.edu.mx`, role: ROLES.ALUMNO })).status === 403);
+  check('email repetido → 409', (await call('POST', '/admin/users', admin.token, { full_name: 'Prueba Otro', email: newEmail, role: ROLES.ALUMNO })).status === 409);
+  check('rol inválido → 400', (await call('POST', '/admin/users', admin.token, { full_name: 'Prueba Otro', email: `x_${suffix}@uvaq.edu.mx`, role: 'Rey' })).status === 400);
+  check('un no administrador no crea usuarios → 403', (await call('POST', '/admin/users', alumno.token, { full_name: 'Prueba Otro', email: `y_${suffix}@uvaq.edu.mx`, role: ROLES.ALUMNO })).status === 403);
 
   const tempLogin = await login(newEmail, temp);
   check('con la contraseña temporal el login funciona (must_change_password true)', tempLogin.status === 200 && tempLogin.data.user.must_change_password === true);

@@ -84,9 +84,9 @@ function assertCanCancelReservation(user, reservation) {
 // --- Consultas reutilizables ---
 
 const courtInclude = () => ({ model: Court, as: 'court', attributes: ['id', 'name', 'sport', 'is_active'] });
-const userInclude = (as) => ({ model: User, as, attributes: ['id', 'username'] });
+const userInclude = (as) => ({ model: User, as, attributes: ['id', 'username', 'full_name'] });
 // Con rol y avatar (formatUserSummary): el solicitante, que se muestra con su foto y enlace al perfil
-const requesterInclude = () => ({ model: User, as: 'requester', attributes: ['id', 'username'], include: usersService.userIncludes() });
+const requesterInclude = () => ({ model: User, as: 'requester', attributes: ['id', 'username', 'full_name'], include: usersService.userIncludes() });
 
 function pageSize(limit) {
   return Math.min(limit || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
@@ -153,7 +153,7 @@ function formatGame(g, viewer) {
     home_score: g.home_score,
     away_score: g.away_score,
     description: g.description,
-    creator: g.creator ? { id: g.creator.id, username: g.creator.username } : null,
+    creator: g.creator ? { id: g.creator.id, username: g.creator.username, full_name: g.creator.full_name } : null,
     can_edit: canManageSports(viewer),
     created_at: g.createdAt,
   };
@@ -170,8 +170,8 @@ function formatReservation(r, viewer) {
     purpose: r.purpose,
     status: r.status,
     rejection_reason: r.rejection_reason,
-    user: r.requester ? usersService.formatUserSummary(r.requester) : null, // { id, username, role, avatar_url }
-    reviewed_by: r.reviewer ? { id: r.reviewer.id, username: r.reviewer.username } : null,
+    user: r.requester ? usersService.formatUserSummary(r.requester) : null, // { id, username, full_name, role, avatar_url }
+    reviewed_by: r.reviewer ? { id: r.reviewer.id, username: r.reviewer.username, full_name: r.reviewer.full_name } : null,
     reviewed_at: r.reviewed_at,
     game: r.game ? { id: r.game.id, title: r.game.title } : null, // apartado automático de un partido
     can_cancel: canCancelReservation(viewer, r),

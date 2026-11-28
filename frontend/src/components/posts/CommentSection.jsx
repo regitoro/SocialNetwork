@@ -15,6 +15,8 @@ import DeleteContentDialog from '../ui/DeleteContentDialog.jsx'
 import ReportDialog from '../ui/ReportDialog.jsx'
 import RichText from '../ui/RichText.jsx'
 import MentionSuggestions from './MentionSuggestions.jsx'
+import { displayName } from '../../utils/username.js'
+import UserName from '../ui/UserName.jsx'
 
 // Junta comentarios sin repetir y en orden (del más antiguo al más nuevo).
 // Hace falta porque un comentario recién creado puede llegar otra vez al cargar la siguiente página.
@@ -40,14 +42,12 @@ function CommentItem({ comment, isReply, authorBadge, actions }) {
   return (
     <div className="group flex gap-2">
       <Link to={profilePath(comment.author.username)} tabIndex={-1} aria-hidden="true" className="shrink-0 self-start rounded-full">
-        <Avatar name={comment.author.username} src={comment.author.avatar_url} size={isReply ? 'xs' : 'sm'} />
+        <Avatar name={comment.author.full_name || comment.author.username} src={comment.author.avatar_url} size={isReply ? 'xs' : 'sm'} />
       </Link>
       <div className="min-w-0 flex-1">
         <div className="rounded-2xl bg-surface px-3 py-2 shadow-sm">
           <span className="flex flex-wrap items-center gap-1.5">
-            <Link to={profilePath(comment.author.username)} className="text-sm font-semibold text-gray-900 hover:underline">
-              {comment.author.username}
-            </Link>
+            <UserName user={comment.author} />
             {authorBadge?.(comment)}
           </span>
           <RichText text={comment.content} mentions={comment.mentions} className="text-sm text-gray-800" />
@@ -178,7 +178,7 @@ function CommentSection({
     const previousPrefix = replyTo ? mentionPrefix(replyTo.username).trim() : null
     const current = content.trim() === previousPrefix ? '' : content
     const next = prefix && !current.startsWith(prefix) ? prefix + current : current
-    setReplyTo({ commentId: comment.id, rootId: comment.parent_id ?? comment.id, username: comment.author.username })
+    setReplyTo({ commentId: comment.id, rootId: comment.parent_id ?? comment.id, username: comment.author.username, full_name: comment.author.full_name })
     setContent(next)
     setSendError('')
     requestAnimationFrame(() => {
@@ -285,7 +285,7 @@ function CommentSection({
                   // Sangría: las respuestas empiezan a la altura del texto del comentario raíz
                   <div className="mt-2 ml-10 space-y-2">
                     {root.replies.length > 0 && (
-                      <ul className="space-y-2" aria-label={`Respuestas a ${root.author.username}`}>
+                      <ul className="space-y-2" aria-label={`Respuestas a ${displayName(root.author)}`}>
                         {root.replies.map((reply) => (
                           <li key={reply.id}>
                             <CommentItem comment={reply} isReply authorBadge={authorBadge} actions={actionsFor(reply)} />
@@ -349,7 +349,7 @@ function CommentSection({
 
       {canWrite && (
         <form onSubmit={handleSubmit} className="mt-3 flex items-start gap-2">
-          <Avatar name={user.username} src={user.avatar_url} />
+          <Avatar name={user.full_name || user.username} src={user.avatar_url} />
           <div className="relative min-w-0 flex-1">
             {replyTo && (
               <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-primary-light px-3 py-1 text-xs text-link">
@@ -368,7 +368,7 @@ function CommentSection({
             )}
             <MentionSuggestions mention={mention} listId={suggestionsId} />
             <label htmlFor={textareaId} className="sr-only">
-              {replyTo ? `Responder a ${replyTo.username}` : 'Escribe un comentario'}
+              {replyTo ? `Responder a ${displayName(replyTo)}` : 'Escribe un comentario'}
             </label>
             <div className="flex items-end gap-1 rounded-2xl border border-gray-200 bg-surface pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
               <textarea
@@ -383,7 +383,7 @@ function CommentSection({
                 onSelect={mention.trackCaret}
                 onKeyDown={handleKeyDown}
                 maxLength={maxLength}
-                placeholder={replyTo ? `Responde a ${replyTo.username}...` : placeholder}
+                placeholder={replyTo ? `Responde a ${displayName(replyTo)}...` : placeholder}
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={mention.open}

@@ -13,6 +13,7 @@ import ReasonDialog from './ReasonDialog.jsx'
 import RequesterLink from './RequesterLink.jsx'
 import ReservationStatusBadge from './ReservationStatusBadge.jsx'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from './styles.js'
+import { displayName } from '../../utils/username.js'
 
 // Detalle de una solicitud de cancha (GET /sports/reservations/:id): cancha, fecha, horario y duración, propósito,
 // estado, cuándo se pidió, el solicitante (enlace a su perfil), quién la revisó y cuándo, y el motivo si se rechazó o
@@ -77,7 +78,7 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
       <ReasonDialog
         open
         title="Rechazar solicitud"
-        message={`${reservation.court?.name}, ${reservation.start_time}–${reservation.end_time}, de @${reservation.user?.username}.`}
+        message={`${reservation.court?.name}, ${reservation.start_time}–${reservation.end_time}, de ${displayName(reservation.user)}.`}
         label="Motivo del rechazo"
         confirmLabel="Rechazar"
         onConfirm={async (reason) => {
@@ -108,7 +109,7 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
       <ReasonDialog
         open
         title="Cancelar apartado"
-        message={`El apartado de @${reservation.user?.username} se cancelará y el horario quedará libre.`}
+        message={`El apartado de ${displayName(reservation.user)} se cancelará y el horario quedará libre.`}
         label="Motivo de la cancelación"
         confirmLabel="Cancelar apartado"
         onConfirm={async (reason) => {
@@ -179,7 +180,7 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
                   <>
                     <dt className="text-gray-500">Revisada por</dt>
                     <dd>
-                      @{reservation.reviewed_by.username}
+                      {displayName(reservation.reviewed_by)}
                       {reservation.reviewed_at && <span className="text-gray-500"> · {timeAgo(reservation.reviewed_at)}</span>}
                     </dd>
                   </>

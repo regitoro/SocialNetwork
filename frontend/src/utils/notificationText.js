@@ -9,6 +9,7 @@ import { PENDING_USERS_PATH } from '../constants/admin.js'
 import { SPORTS_TABS, sportsPath } from '../constants/sports.js'
 import { formatDateLabel } from './calendarDates.js'
 import { MODERATION_PATH } from '../constants/moderation.js'
+import { displayName } from './username.js'
 
 // ÚNICO lugar que convierte una notificación en texto y enlace (campana, página, aviso flotante).
 // Para agregar un tipo nuevo (marketplace, eventos...), agrégalo aquí.
@@ -31,7 +32,8 @@ const courtWhen = (notification) => {
 
 export function getNotificationInfo(notification) {
   const { type, reference_id: referenceId, actor } = notification
-  const name = actor?.username ?? null
+  // El texto usa el NOMBRE COMPLETO del actor (el enlace va a su perfil, por su username)
+  const name = actor ? displayName(actor) : null
   const actorLink = actor ? profilePath(actor.username) : null
 
   // before + nombre + after. Sin actor se usa "Alguien" (sin enlace).

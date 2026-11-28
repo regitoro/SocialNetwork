@@ -18,6 +18,7 @@ const ADMIN_ACTIONS = Object.freeze({
   SUSPEND: 'suspend',
   REACTIVATE: 'reactivate',
   RESET_PASSWORD: 'reset_password',
+  RENAME: 'rename', // corregir el nombre completo
 });
 
 // Filtro ?status= de la lista de usuarios. Una cuenta está en UNO solo:

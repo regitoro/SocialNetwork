@@ -308,7 +308,7 @@ async function findEvent(user, id) {
     attributes: { include: [addedAttribute(user.id)] },
     include: [
       ...eventIncludes(),
-      { model: User, as: 'creator', attributes: ['id', 'username'], include: usersService.userIncludes() },
+      { model: User, as: 'creator', attributes: ['id', 'username', 'full_name'], include: usersService.userIncludes() },
     ],
   });
   if (!event) throw new HttpError(404, 'Evento no encontrado');

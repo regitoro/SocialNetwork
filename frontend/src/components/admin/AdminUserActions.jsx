@@ -1,5 +1,6 @@
-import { Check, KeyRound, UserCheck, UserX, X } from 'lucide-react'
+import { Check, KeyRound, UserCheck, UserX, X, PencilLine } from 'lucide-react'
 import { ROLES } from '../../constants/roles.js'
+import { displayName } from '../../utils/username.js'
 
 const ROLE_OPTIONS = Object.values(ROLES)
 
@@ -33,7 +34,7 @@ export function ApprovalButtons({ user, onApprove, onReject }) {
         type="button"
         onClick={onApprove}
         title="Aprobar"
-        aria-label={`Aprobar la cuenta de ${user.username}`}
+        aria-label={`Aprobar la cuenta de ${displayName(user)}`}
         className="flex items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-neutral-950 hover:bg-green-500"
       >
         <Check className="size-4" aria-hidden="true" />
@@ -43,13 +44,29 @@ export function ApprovalButtons({ user, onApprove, onReject }) {
         type="button"
         onClick={onReject}
         title="Rechazar"
-        aria-label={`Rechazar la cuenta de ${user.username}`}
+        aria-label={`Rechazar la cuenta de ${displayName(user)}`}
         className="flex items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-red-700 hover:bg-red-50"
       >
         <X className="size-4" aria-hidden="true" />
         <span className={COMPACT_LABEL}>Rechazar</span>
       </button>
     </div>
+  )
+}
+
+// "Corregir nombre": abre el modal para corregir el nombre completo (errores de escritura)
+export function RenameButton({ user, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Corregir nombre"
+      aria-label={`Corregir el nombre de ${displayName(user)}`}
+      className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-gray-700 hover:bg-gray-50"
+    >
+      <PencilLine className="size-4" aria-hidden="true" />
+      <span className={COMPACT_LABEL}>Corregir nombre</span>
+    </button>
   )
 }
 
@@ -60,7 +77,7 @@ export function ResetPasswordButton({ user, onClick }) {
       type="button"
       onClick={onClick}
       title="Restablecer contraseña"
-      aria-label={`Restablecer la contraseña de ${user.username}`}
+      aria-label={`Restablecer la contraseña de ${displayName(user)}`}
       className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-gray-700 hover:bg-gray-50"
     >
       <KeyRound className="size-4" aria-hidden="true" />
@@ -78,7 +95,7 @@ export function RoleSelect({ user, disabled, onChange }) {
       value={user.role}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
-      aria-label={`Rol de ${user.username}`}
+      aria-label={`Rol de ${displayName(user)}`}
       className="w-full rounded-lg border border-gray-300 bg-surface px-2 py-1.5 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 lg:w-40"
     >
       {ROLE_OPTIONS.map((role) => (
@@ -102,7 +119,7 @@ export function StatusButton({ user, isMe, onClick }) {
       type="button"
       onClick={onClick}
       title={user.is_active ? 'Suspender' : 'Reactivar'}
-      aria-label={`${user.is_active ? 'Suspender' : 'Reactivar'} la cuenta de ${user.username}`}
+      aria-label={`${user.is_active ? 'Suspender' : 'Reactivar'} la cuenta de ${displayName(user)}`}
       className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
         user.is_active
           ? 'border-red-200 text-red-700 hover:bg-red-50'

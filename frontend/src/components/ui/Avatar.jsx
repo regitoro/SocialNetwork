@@ -16,7 +16,7 @@ const SIZES = {
 }
 
 // Foto de perfil reutilizable. Si no hay foto (src vacío) o no carga, muestra las iniciales.
-// <Avatar name={user.username} src={user.avatar_url} size="md" />
+// <Avatar name={user.full_name} (las iniciales salen del nombre completo) src={user.avatar_url} size="md" />
 function Avatar({ name, src, size = 'sm' }) {
   const sizeClass = SIZES[size] ?? SIZES.sm
   // Si la imagen falla (archivo borrado, sin conexión...) se cae a las iniciales

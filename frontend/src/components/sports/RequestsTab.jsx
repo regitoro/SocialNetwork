@@ -14,6 +14,7 @@ import ReservationDetailModal from './ReservationDetailModal.jsx'
 import ReservationItem from './ReservationItem.jsx'
 import { INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './styles.js'
 import DelayedSkeleton from '../ui/DelayedSkeleton.jsx'
+import { displayName } from '../../utils/username.js'
 
 // Pestaña "Solicitudes" (solo Administrador y Administrativo): las solicitudes pendientes, filtrables por cancha,
 // con Aprobar y Rechazar (pide el motivo). Al aprobar, el backend rechaza solas las que chocaban, por eso la lista
@@ -150,7 +151,7 @@ function RequestsTab() {
       <ReasonDialog
         open={Boolean(rejecting)}
         title="Rechazar solicitud"
-        message={rejecting ? `${rejecting.court?.name}, ${rejecting.start_time}–${rejecting.end_time}, de @${rejecting.user?.username}.` : ''}
+        message={rejecting ? `${rejecting.court?.name}, ${rejecting.start_time}–${rejecting.end_time}, de ${displayName(rejecting.user)}.` : ''}
         label="Motivo del rechazo"
         confirmLabel="Rechazar"
         onConfirm={async (reason) => {

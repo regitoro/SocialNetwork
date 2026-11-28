@@ -13,6 +13,8 @@ import ReportDialog from '../ui/ReportDialog.jsx'
 import MessageBubble from './MessageBubble.jsx'
 import MessageInput from './MessageInput.jsx'
 import ProductBar from './ProductBar.jsx'
+import { displayName } from '../../utils/username.js'
+import UserName from '../ui/UserName.jsx'
 
 const NEAR_BOTTOM_PX = 80 // "estás al final" si faltan menos de 80 px
 const LOAD_OLDER_PX = 120 // se piden los anteriores al acercarse a menos de 120 px del inicio
@@ -191,9 +193,9 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-gray-200 px-2 sm:px-4">
           <BackToList />
           <Link to={profilePath(other.username)} className="flex min-w-0 items-center gap-3 rounded-lg p-1 hover:bg-gray-50">
-            <Avatar name={other.username} src={other.avatar_url} />
+            <Avatar name={other.full_name || other.username} src={other.avatar_url} />
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-gray-900">{other.username}</p>
+              <UserName user={other} link={false} className="max-w-full" />
               <p className="truncate text-xs text-gray-500">{other.role}</p>
             </div>
           </Link>
@@ -219,7 +221,7 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
           )}
           {!hasOlder && messages.length > 0 && (
             <p className="pb-3 text-center text-xs text-gray-400">
-              {isGroup ? 'Inicio del chat del grupo' : `Inicio de la conversación con ${other.username}`}
+              {isGroup ? 'Inicio del chat del grupo' : `Inicio de la conversación con ${displayName(other)}`}
             </p>
           )}
           {messages.length === 0 &&
@@ -231,10 +233,10 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
               </div>
             ) : (
               <div className="flex h-full flex-col items-center justify-center text-center">
-                <Avatar name={other.username} src={other.avatar_url} size="lg" />
-                <p className="mt-3 font-semibold text-gray-900">{other.username}</p>
+                <Avatar name={other.full_name || other.username} src={other.avatar_url} size="lg" />
+                <UserName user={other} layout="stacked" link={false} size="md" className="mt-3 items-center" />
                 <p className="mt-1 text-sm text-gray-500">
-                  {conversation.can_message ? `Envíale el primer mensaje a ${other.username}.` : 'Aún no hay mensajes.'}
+                  {conversation.can_message ? `Envíale el primer mensaje a ${displayName(other)}.` : 'Aún no hay mensajes.'}
                 </p>
               </div>
             ))}
@@ -290,7 +292,7 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
       {/* Fuera del área con scroll para que aparecer/desaparecer no mueva los mensajes (solo chat privado) */}
       {!isGroup && (
         <p aria-live="polite" className="h-5 shrink-0 px-4 text-xs text-gray-500 italic">
-          {chat.typing ? `${other.username} está escribiendo...` : ''}
+          {chat.typing ? `${displayName(other)} está escribiendo...` : ''}
         </p>
       )}
 

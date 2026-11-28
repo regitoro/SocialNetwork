@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
 import { profilePath } from '../../constants/users.js'
 import Avatar from '../ui/Avatar.jsx'
+import UserName from '../ui/UserName.jsx'
 
-// Una fila de usuario: avatar, username y rol (con enlace al perfil) y, a la derecha, sus acciones.
-// user: { username, role, avatar_url }. children: las acciones (ej. <FriendButton />).
+// Una fila de usuario: avatar, nombre completo, @usuario y rol (con enlace al perfil) y, a la derecha, sus acciones.
+// user: { username, full_name, role, avatar_url }. children: las acciones (ej. <FriendButton />).
 // highlight: fondo resaltado (ej. una solicitud nueva que no habías visto).
 function UserListItem({ user, subtitle, highlight = false, children }) {
   return (
@@ -13,9 +14,9 @@ function UserListItem({ user, subtitle, highlight = false, children }) {
       }`}
     >
       <Link to={profilePath(user.username)} className="flex min-w-0 items-center gap-3 hover:opacity-80">
-        <Avatar name={user.username} src={user.avatar_url} size="md" />
+        <Avatar name={user.full_name || user.username} src={user.avatar_url} size="md" />
         <div className="min-w-0">
-          <p className="truncate font-semibold text-gray-900">{user.username}</p>
+          <UserName user={user} link={false} size="md" className="max-w-full" />
           <p className="truncate text-sm text-gray-500">
             {user.role}
             {subtitle && <span> · {subtitle}</span>}

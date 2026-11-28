@@ -19,7 +19,7 @@ const { accountApprovedEmail, tempPasswordEmail } = require('../libs/emailTempla
 const { emitToUser, disconnectUser, runAfterCommit } = require('../libs/socket');
 const { REPORT_STATUS, excludeOwnReportsSql } = require('../libs/reports');
 const mediaService = require('./media.service');
-const { escapeLike } = require('./users.service');
+const { escapeLike, userSearchQuery } = require('./users.service');
 const notificationsService = require('./notifications.service');
 // auth.service requiere este archivo (register avisa a los administradores): se pide dentro de la función
 const authService = () => require('./auth.service');
@@ -48,7 +48,9 @@ async function assertCanManageUser(admin, target, action, { transaction } = {}) 
       400,
       action.type === ADMIN_ACTIONS.RESET_PASSWORD
         ? 'No puedes restablecer tu propia contraseña desde el panel; cámbiala en tu perfil'
-        : 'No puedes cambiar tu propio rol ni suspender tu propia cuenta'
+        : action.type === ADMIN_ACTIONS.RENAME
+          ? 'No puedes corregir tu propio nombre desde el panel; pídeselo a otro administrador'
+          : 'No puedes cambiar tu propio rol ni suspender tu propia cuenta'
     );
   }
 
@@ -77,6 +79,7 @@ const adminUserQuery = () => ({
   attributes: [
     'id',
     'username',
+    'full_name',
     'email',
     'is_active',
     'is_approved',
@@ -101,6 +104,7 @@ function formatAdminUser(user) {
   return {
     id: user.id,
     username: user.username,
+    full_name: user.full_name,
     email: user.email,
     role: user.role ? user.role.name : null,
     is_active: user.is_active,
@@ -121,7 +125,7 @@ async function getAdminUser(userId) {
 // Usuario a modificar (con su rol), bloqueado hasta el final de la transacción. 404 si no existe.
 async function findTarget(userId, transaction) {
   const target = await User.findByPk(userId, {
-    attributes: ['id', 'username', 'email', 'role_id', 'is_active', 'is_approved'],
+    attributes: ['id', 'username', 'full_name', 'email', 'role_id', 'is_active', 'is_approved'],
     include: [{ model: Role, as: 'role', attributes: ['name'], required: true }],
     lock: { level: transaction.LOCK.UPDATE, of: User }, // FOR UPDATE OF "User": solo bloquea la fila del usuario
     transaction,
@@ -182,14 +186,13 @@ async function getStats(admin) {
 // --- Lista de usuarios ---
 
 // Paginación por PÁGINA (la tabla necesita el total y los números de página).
-// q busca en username o email; role y status filtran. Todo ya viene validado por el controller.
+// q busca en el nombre completo, el username o el email, sin acentos (userSearchQuery: los que empiezan con q
+// primero); role y status filtran. Todo ya viene validado por el controller.
 async function listUsers({ q, role, status, page = 1, limit } = {}) {
   const size = Math.min(limit || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
   const where = {};
-  if (q) {
-    const pattern = `%${escapeLike(q)}%`;
-    where[Op.or] = [{ username: { [Op.iLike]: pattern } }, { email: { [Op.iLike]: pattern } }];
-  }
+  const search = q ? userSearchQuery(q) : null;
+  if (search) where[Op.and] = [search.where];
   if (role) where['$role.name$'] = role;
   if (status === USER_STATUS.PENDING) where.is_approved = false;
   else if (status) Object.assign(where, { is_approved: true, is_active: status === USER_STATUS.ACTIVE });
@@ -198,7 +201,8 @@ async function listUsers({ q, role, status, page = 1, limit } = {}) {
   const { count, rows } = await User.findAndCountAll({
     ...adminUserQuery(),
     where,
-    order: [['createdAt', 'DESC'], ['id', 'DESC']],
+    // Con búsqueda: primero los que empiezan con q; sin búsqueda: los más nuevos primero
+    order: search ? search.order : [['createdAt', 'DESC'], ['id', 'DESC']],
     limit: size,
     offset: (page - 1) * size,
   });
@@ -253,6 +257,17 @@ async function setStatus(admin, userId, isActive) {
   return getAdminUser(userId);
 }
 
+// Corrige el nombre completo (errores de escritura). Solo un Administrador; no el propio (assertCanManageUser).
+// El username y el correo no cambian nunca. fullName ya viene validado (readFullName). → el usuario actualizado
+async function renameUser(admin, userId, fullName) {
+  await sequelize.transaction(async (transaction) => {
+    const target = await findTarget(userId, transaction);
+    await assertCanManageUser(admin, target, { type: ADMIN_ACTIONS.RENAME }, { transaction });
+    await target.update({ full_name: fullName }, { transaction });
+  });
+  return getAdminUser(userId);
+}
+
 // --- Aprobación de cuentas ---
 
 // Ids de los administradores activos y aprobados (a quienes se avisa de una cuenta nueva)
@@ -296,7 +311,7 @@ async function approveUser(admin, userId) {
     runAfterCommit(transaction, emitPendingApprovals);
     return user;
   });
-  await sendMail({ to: target.email, userId: target.id, ...accountApprovedEmail({ username: target.username }) });
+  await sendMail({ to: target.email, userId: target.id, ...accountApprovedEmail({ name: target.full_name }) });
   return getAdminUser(userId);
 }
 
@@ -318,11 +333,11 @@ async function rejectUser(admin, userId) {
 // El Administrador crea una cuenta YA aprobada con una contraseña temporal (debe cambiarla al entrar). La contraseña
 // se devuelve UNA sola vez (no se guarda en ningún lado más que como hash) y se manda como correo simulado.
 // → { user, temp_password }
-async function createUser(admin, { username, email, role }) {
+async function createUser(admin, { fullName, email, role }) {
   const password = generateTempPassword();
   const userId = await sequelize.transaction(async (transaction) => {
     const user = await authService().createAccount(
-      { username, email, password, roleName: role, isApproved: true, mustChangePassword: true },
+      { fullName, email, password, roleName: role, isApproved: true, mustChangePassword: true },
       { transaction }
     );
     return user.id;
@@ -330,7 +345,7 @@ async function createUser(admin, { username, email, role }) {
   await sendMail({
     to: email,
     userId,
-    ...tempPasswordEmail({ username, email, password, isNewAccount: true }),
+    ...tempPasswordEmail({ name: fullName, email, password, isNewAccount: true }),
   });
   return { user: await getAdminUser(userId), temp_password: password };
 }
@@ -351,7 +366,7 @@ async function resetUserPassword(admin, userId) {
   await sendMail({
     to: target.email,
     userId: target.id,
-    ...tempPasswordEmail({ username: target.username, email: target.email, password, isNewAccount: false }),
+    ...tempPasswordEmail({ name: target.full_name, email: target.email, password, isNewAccount: false }),
   });
   return { user: await getAdminUser(userId), temp_password: password };
 }
@@ -406,6 +421,7 @@ module.exports = {
   rejectUser,
   createUser,
   resetUserPassword,
+  renameUser,
   listEmails,
   getEmail,
 };

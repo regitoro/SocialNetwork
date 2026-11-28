@@ -17,7 +17,8 @@ const PREVIEW_REPLIES = 2;
 function extractMentions(text) {
   const names = new Set();
   for (const match of String(text ?? '').matchAll(MENTION_REGEX)) {
-    const name = match[1].replace(/[.-]+$/, '');
+    // Sin la puntuación final ("gracias @regi123." → regi123) y en minúsculas (los usernames siempre lo son)
+    const name = match[1].replace(/[.-]+$/, '').toLowerCase();
     if (name) names.add(name);
   }
   return [...names];
@@ -125,12 +126,12 @@ function createEngagement(config) {
     const namesById = new Map(comments.map((c) => [c.id, extractMentions(c.content)]));
     const allNames = [...new Set([...namesById.values()].flat())];
     const users = allNames.length
-      ? await sequelize.query('SELECT id, username FROM users WHERE is_active = true AND is_approved = true AND username IN (:names)', {
+      ? await sequelize.query('SELECT id, username, full_name FROM users WHERE is_active = true AND is_approved = true AND username IN (:names)', {
           replacements: { names: allNames },
           type: QueryTypes.SELECT,
         })
       : [];
-    const byName = new Map(users.map((u) => [u.username, { id: u.id, username: u.username }]));
+    const byName = new Map(users.map((u) => [u.username, { id: u.id, username: u.username, full_name: u.full_name }]));
     return new Map(
       [...namesById].map(([id, names]) => [id, names.filter((n) => byName.has(n)).map((n) => byName.get(n))])
     );

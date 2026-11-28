@@ -60,8 +60,14 @@ const getUserPosts = asyncHandler(async (req, res) => {
 });
 
 // PATCH /users/me  { bio?, birthdate? } → { user }
+// Datos de identidad que NADIE cambia desde el perfil (el nombre completo solo lo corrige un Administrador)
+const LOCKED_FIELDS = ['full_name', 'username', 'email'];
+
 const updateMe = asyncHandler(async (req, res) => {
   const body = req.body || {};
+  if (LOCKED_FIELDS.some((field) => body[field] !== undefined)) {
+    throw new HttpError(400, 'El nombre completo, el usuario y el correo no se pueden cambiar desde el perfil');
+  }
   const changes = {};
   if (body.bio !== undefined) changes.bio = readBio(body.bio);
   if (body.birthdate !== undefined) changes.birthdate = readBirthdate(body.birthdate);

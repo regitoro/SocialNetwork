@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { HttpError } = require('./errors');
 
 // Constantes y utilidades de cuentas y contraseñas (aprobación, contraseñas temporales y recuperación).
 // El frontend tiene los límites que necesita en src/constants/auth.js.
@@ -86,6 +87,52 @@ function emailDomainsMessage(domains = getAllowedEmailDomains()) {
   return `Solo se permiten correos institucionales (${domains.map((domain) => `@${domain}`).join(', ')})`;
 }
 
+// --- Identidad: nombre de usuario (generado del correo) y nombre completo ---
+
+// El username ya NO lo escribe el usuario: es la parte del correo antes de la @, en minúsculas.
+// Solo a-z, 0-9, punto, guion y guion bajo; sin empezar ni terminar con punto; de 3 a 100 caracteres y sin los
+// nombres reservados (chocarían con /users/me y /users/search).
+const USERNAME_REGEX = /^[a-z0-9_-](?:[a-z0-9._-]*[a-z0-9_-])?$/;
+const MIN_USERNAME = 3;
+const MAX_USERNAME = 100;
+const RESERVED_USERNAMES = Object.freeze(['me', 'search']);
+const EMAIL_NOT_USABLE_MESSAGE = 'Este correo no se puede usar para crear una cuenta';
+
+// ÚNICA regla del username: 'Regi123@uvaq.edu.mx' → 'regi123'. Si la parte antes de la @ tiene otros caracteres
+// (ej. '+'), es muy corta o larga, o es un nombre reservado → 400 EMAIL_NOT_USABLE_MESSAGE.
+// No revisa si ya existe: si otro dominio permitido tiene el mismo nombre, auth.service agrega un sufijo (-2, -3...).
+// El frontend tiene la misma regla en utils/username.js (para la vista previa "Tu usuario será @regi123").
+function usernameFromEmail(email) {
+  const normalized = normalizeEmail(email);
+  const local = normalized.slice(0, normalized.lastIndexOf('@'));
+  const valid =
+    USERNAME_REGEX.test(local) &&
+    local.length >= MIN_USERNAME &&
+    local.length <= MAX_USERNAME &&
+    !RESERVED_USERNAMES.includes(local);
+  if (!valid) throw new HttpError(400, EMAIL_NOT_USABLE_MESSAGE);
+  return local;
+}
+
+// Nombre completo: es el nombre principal en toda la app. Lo escribe el usuario al registrarse (o el Administrador
+// al crear la cuenta) y solo un Administrador lo corrige. trim + espacios dobles → uno; de 3 a 150 caracteres;
+// solo letras (con acentos y ñ), espacios, apóstrofes y guiones.
+const MIN_FULL_NAME = 3;
+const MAX_FULL_NAME = 150;
+const FULL_NAME_REGEX = /^[\p{L}\p{M}][\p{L}\p{M} '’-]*$/u;
+const FULL_NAME_MESSAGE = 'Escribe tu nombre completo usando solo letras';
+
+// ÚNICA regla del nombre completo → el nombre limpio, o 400
+function readFullName(value) {
+  const name = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  if (!name) throw new HttpError(400, 'El nombre completo es obligatorio');
+  if (!FULL_NAME_REGEX.test(name)) throw new HttpError(400, FULL_NAME_MESSAGE);
+  if (name.length < MIN_FULL_NAME || name.length > MAX_FULL_NAME) {
+    throw new HttpError(400, `El nombre completo debe tener entre ${MIN_FULL_NAME} y ${MAX_FULL_NAME} caracteres`);
+  }
+  return name;
+}
+
 // Contraseña temporal aleatoria con crypto.randomInt (seguro; Math.random no lo es)
 function generateTempPassword(length = TEMP_PASSWORD_LENGTH) {
   let password = '';
@@ -117,4 +164,13 @@ module.exports = {
   normalizeEmail,
   isAllowedEmail,
   emailDomainsMessage,
+  MIN_USERNAME,
+  MAX_USERNAME,
+  RESERVED_USERNAMES,
+  EMAIL_NOT_USABLE_MESSAGE,
+  usernameFromEmail,
+  MIN_FULL_NAME,
+  MAX_FULL_NAME,
+  FULL_NAME_MESSAGE,
+  readFullName,
 };
