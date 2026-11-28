@@ -12,8 +12,10 @@ import ReservationBlockModal from './ReservationBlockModal.jsx'
 import ReservationDetailModal from './ReservationDetailModal.jsx'
 import ReservationFormModal from './ReservationFormModal.jsx'
 
-const ROW_HEIGHT = 'h-14' // alto de cada bloque de 1 hora (en el escritorio y en el celular)
-const ROW_PX = 56 // el mismo alto en px, para los apartados de varias horas
+const ROW_HEIGHT = 'h-14' // alto del contenido de cada hora (56 px; en el escritorio y en el celular)
+// Celular: cada hora es un <li> de 56 px + py-0.5 (4 px) + la línea de abajo (1 px). Un apartado de varias horas
+// mide eso por hora (menos su propio relleno y línea) para ocupar exactamente sus horas.
+const MOBILE_SLOT_PX = 61
 
 // ¿Abren las canchas ese día? (COURT_DAYS: de lunes a sábado)
 const isOpenDay = (date) => COURT_DAYS.includes(weekdayOf(date))
@@ -94,15 +96,17 @@ function CourtSchedule({ court }) {
 
   // El propósito NO va en el bloque (no cabe y se cortaba): se ve al tocarlo. Tus bloques (y todos, para los
   // responsables) abren el detalle completo; los ajenos, ReservationBlockModal con los datos del schedule.
-  const renderBlock = (block) => {
+  // fill = true (escritorio): el bloque se estira a toda su celda (position absolute dentro del <td>, que ya mide
+  // las horas que abarca con rowSpan). En el celular se le da el alto de sus horas.
+  const renderBlock = (block, { fill = false } = {}) => {
     const hours = Number(block.end_time.slice(0, 2)) - Number(block.start_time.slice(0, 2))
     const pending = block.status === RESERVATION_STATUS.PENDING
     const past = isPast(block)
     const canOpenDetail = block.is_mine || isManager // el detalle solo lo ven el solicitante y los responsables
     return (
       <div
-        style={{ height: `${hours * ROW_PX - 4}px` }}
-        className={`relative flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs ${
+        style={fill ? undefined : { height: `${hours * MOBILE_SLOT_PX - 5}px` }}
+        className={`${fill ? 'absolute inset-0.5' : 'relative'} flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs ${
           pending
             ? `border-2 border-dashed border-amber-400 bg-amber-50 text-amber-900 ${past ? 'opacity-50' : ''}`
             : past
@@ -222,7 +226,8 @@ function CourtSchedule({ court }) {
             </thead>
             <tbody>
               {COURT_SLOTS.map((slot) => (
-                <tr key={slot} className="border-b border-gray-200 last:border-0">
+                // h-15 (60 px = 56 del contenido + 4 del relleno de las celdas): alto fijo aunque todas sus celdas sean bloques
+                <tr key={slot} className="h-15 border-b border-gray-200 last:border-0">
                   <th scope="row" className="p-1 text-right align-top text-xs font-normal text-gray-500">
                     {slot}
                   </th>
@@ -232,8 +237,8 @@ function CourtSchedule({ court }) {
                     if (cell.kind === 'start') {
                       const hours = Number(cell.block.end_time.slice(0, 2)) - Number(slot.slice(0, 2))
                       return (
-                        <td key={date} rowSpan={hours} className="p-0.5 align-top">
-                          {renderBlock(cell.block)}
+                        <td key={date} rowSpan={hours} className="relative p-0.5 align-top">
+                          {renderBlock(cell.block, { fill: true })}
                         </td>
                       )
                     }
