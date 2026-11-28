@@ -35,6 +35,9 @@ function GameFormModal({ open, ...props }) {
 }
 
 const EDITABLE_STATUS = [GAME_STATUS.SCHEDULED, GAME_STATUS.CANCELLED]
+// La hora de inicio solo puede ser exacta (sin minutos): con cancha, las horas en que se puede apartar (COURT_SLOTS,
+// de 07:00 a 20:00, como exige el backend); sin cancha, cualquier hora del día.
+const ALL_HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
 const isScore = (value) => /^\d+$/.test(value) && Number(value) <= MAX_SCORE
 
 function GameForm({ game = null, courts = [], onClose, onSaved }) {
@@ -60,6 +63,19 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
   const firstRef = useRef(null)
 
   const set = (field) => (event) => setValues((prev) => ({ ...prev, [field]: event.target.value }))
+  // Horas que se ofrecen. Si el partido ya tenía una hora que no está en la lista (de antes de esta regla), se
+  // muestra para no perderla, pero hay que elegir una válida para guardar.
+  const hourOptions = values.court_id ? COURT_SLOTS : ALL_HOURS
+  const timeIsValid = hourOptions.includes(values.time)
+  // Al elegir una cancha, si la hora no está entre las que se pueden apartar, se borra para elegir otra
+  const changeCourt = (event) => {
+    const courtId = event.target.value
+    setValues((prev) => ({
+      ...prev,
+      court_id: courtId,
+      time: (courtId ? COURT_SLOTS : ALL_HOURS).includes(prev.time) ? prev.time : '',
+    }))
+  }
 
   // Fecha pasada: se puede capturar el marcador de una vez (no en uno terminado: ese se corrige con "Corregir
   // resultado"; ni si se va a cancelar)
@@ -112,7 +128,7 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
     payload.away_team &&
     !sameTeams &&
     isValidDate(payload.date) &&
-    Boolean(payload.time) && // la hora de inicio es obligatoria
+    timeIsValid && // la hora de inicio es obligatoria y exacta
     (!canScore || !scoresFilled || scoresValid) // el marcador: los dos o ninguno
   const canSubmit = valid && Object.keys(changes).length > 0 && !saving
 
@@ -210,13 +226,27 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
             <label htmlFor={id('time')} className={LABEL_CLASS}>
               Hora de inicio <span className="text-red-600" aria-hidden="true">*</span>
             </label>
-            <input id={id('time')} type="time" required aria-required="true" value={values.time} onChange={set('time')} className={INPUT_CLASS} />
+            <select id={id('time')} required aria-required="true" value={values.time} onChange={set('time')} className={INPUT_CLASS}>
+              <option value="" disabled>
+                Elige la hora
+              </option>
+              {values.time && !timeIsValid && (
+                <option value={values.time} disabled>
+                  {values.time} (no disponible)
+                </option>
+              )}
+              {hourOptions.map((hour) => (
+                <option key={hour} value={hour}>
+                  {hour}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label htmlFor={id('court')} className={LABEL_CLASS}>
               Cancha (opcional)
             </label>
-            <select id={id('court')} value={values.court_id} onChange={set('court_id')} className={INPUT_CLASS}>
+            <select id={id('court')} value={values.court_id} onChange={changeCourt} className={INPUT_CLASS}>
               <option value="">Sin cancha</option>
               {courts.map((court) => (
                 <option key={court.id} value={court.id}>
@@ -279,7 +309,7 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
           )}
           {values.court_id && !isPastDate && (
             <p className="-mt-2 text-xs text-gray-500 sm:col-span-2">
-              {`La cancha se apartará ${GAME_RESERVATION_HOURS} horas desde la hora del partido (o hasta el cierre, a las ${COURT_HOURS.close}). La hora debe ser exacta, entre las ${COURT_HOURS.open} y las ${COURT_SLOTS.at(-1)}, de lunes a sábado.`}
+              {`La cancha se apartará ${GAME_RESERVATION_HOURS} horas desde la hora del partido (o hasta el cierre, a las ${COURT_HOURS.close}). Solo de lunes a sábado.`}
             </p>
           )}
           <div className="sm:col-span-2">
