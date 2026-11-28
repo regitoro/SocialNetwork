@@ -9,6 +9,7 @@ import { usePageTitle } from '../hooks/usePageTitle.js'
 import ProfileHeader from '../components/users/ProfileHeader.jsx'
 import EditProfileModal from '../components/users/EditProfileModal.jsx'
 import PostList from '../components/posts/PostList.jsx'
+import PostComposer from '../components/posts/PostComposer.jsx'
 import DelayedSkeleton from '../components/ui/DelayedSkeleton.jsx'
 
 // Página /u/:username: perfil público con sus publicaciones.
@@ -67,6 +68,11 @@ function Profile({ username }) {
     setProfile((prev) => ({ ...prev, friendship_status: result.friendship_status, request_id: result.request_id }))
     usersApi.getProfile(username).then(applyProfile, () => {})
     if (wasFriend !== isFriend) setPostsVersion((version) => version + 1)
+  }
+
+  // Al publicar desde tu perfil, sube el contador sin recargar
+  const handlePostCreated = () => {
+    setProfile((prev) => ({ ...prev, posts_count: prev.posts_count + 1 }))
   }
 
   // Al borrar uno de sus posts desde aquí, baja el contador sin recargar
@@ -142,6 +148,8 @@ function Profile({ username }) {
         key={postsVersion}
         username={profile.username}
         empty={emptyStateFor(profile)}
+        canPost={profile.is_me}
+        onCreated={handlePostCreated}
         onDeleted={handlePostDeleted}
       />
 
@@ -160,7 +168,7 @@ function isLockedFor(profile) {
 // Mensaje cuando no hay publicaciones visibles
 function emptyStateFor(profile) {
   if (profile.is_me) {
-    return { icon: FileText, title: 'Aún no has publicado nada', text: 'Tus publicaciones aparecerán aquí.' }
+    return { icon: FileText, title: 'Aún no has publicado nada', text: 'Escribe algo arriba para hacer tu primera publicación.' }
   }
   if (isLockedFor(profile)) {
     return {
@@ -172,11 +180,30 @@ function emptyStateFor(profile) {
   return { icon: FileText, title: 'Aún no hay publicaciones', text: `${profile.username} todavía no ha publicado.` }
 }
 
-// Posts del usuario: el mismo useFeed y la misma PostList que el feed general
-function ProfilePosts({ username, empty, onDeleted }) {
+// Posts del usuario: el mismo useFeed y la misma PostList que el feed general.
+// canPost (solo en tu propio perfil, cualquier rol): el mismo PostComposer del Feed arriba de la lista. Publica con
+// POST /posts igual que el Feed (con el nivel que elijas); el post nuevo entra arriba de tu lista porque todos tus
+// posts se ven en tu perfil, también los Privados.
+function ProfilePosts({ username, empty, canPost, onCreated, onDeleted }) {
   const fetchPage = useCallback((options) => usersApi.getUserPosts(username, options), [username])
   const feed = useFeed(fetchPage)
-  return <PostList feed={feed} empty={empty} onDeleted={onDeleted} />
+
+  const handleCreate = async (data, options) => {
+    const post = await feed.createPost(data, options)
+    onCreated?.(post)
+    return post
+  }
+
+  return (
+    <>
+      {canPost && (
+        <div className="mb-4">
+          <PostComposer onSubmit={handleCreate} />
+        </div>
+      )}
+      <PostList feed={feed} empty={empty} onDeleted={onDeleted} />
+    </>
+  )
 }
 
 export default ProfilePage
