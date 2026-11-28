@@ -150,14 +150,16 @@ async function tests() {
       notification.preview?.date === `${MONTH}-15`,
     JSON.stringify(notification)
   );
-  check('un Alumno admin crea un evento del grupo → 403', (await createEvent(alumno, { title: 'Repaso', event_date: `${MONTH}-16`, group_id: groupId })).status === 403);
+  check('un Alumno admin crea un evento del grupo → 201', (await createEvent(alumno, { title: 'Repaso', event_date: `${MONTH}-16`, group_id: groupId })).status === 201);
+  check('un miembro normal no crea eventos del grupo → 403', (await createEvent(alumno2, { title: 'Otro', event_date: `${MONTH}-16`, group_id: groupId })).status === 403);
   const byAdmvo = await createEvent(admvo, { title: 'Junta de padres', event_date: `${MONTH}-17`, group_id: groupId });
   check('un Administrativo admin crea un evento del grupo → 201', byAdmvo.status === 201);
   check('un no miembro no ve el evento del grupo → 404', (await call('GET', `/calendar/events/${groupEventId}`, outsider.token)).status === 404);
   check('ni la lista de eventos del grupo → 404', (await call('GET', `/calendar/events?group_id=${groupId}`, outsider.token)).status === 404);
   const groupList = await call('GET', `/calendar/events?group_id=${groupId}&${new URLSearchParams(RANGE)}`, alumno2.token);
-  check('un miembro ve la lista de eventos del grupo', groupList.data.events.length === 2 && groupList.data.events.every((e) => e.can_edit === false));
-  check('un Alumno admin no puede editar el evento → 403', (await call('PATCH', `/calendar/events/${groupEventId}`, alumno.token, { title: 'Otro' })).status === 403);
+  check('un miembro ve la lista de eventos del grupo', groupList.data.events.length === 3 && groupList.data.events.every((e) => e.can_edit === false));
+  check('un Alumno admin puede editar el evento', (await call('PATCH', `/calendar/events/${groupEventId}`, alumno.token, { title: 'Examen parcial' })).status === 200);
+  check('un miembro normal no puede editarlo → 403', (await call('PATCH', `/calendar/events/${groupEventId}`, alumno2.token, { title: 'Otro' })).status === 403);
   check('el Administrativo admin sí puede editarlo', (await call('PATCH', `/calendar/events/${groupEventId}`, admvo.token, { location: 'Salón 4' })).data?.event?.location === 'Salón 4');
 
   // --- Calendario personal: los eventos del grupo aparecen solos ---

@@ -8,7 +8,6 @@ const {
   GROUP_ROLES,
   MEMBER_STATUS,
   CLASS_CREATOR_ROLES,
-  EVENT_CREATOR_ROLES,
   DEFAULT_PRIVACY,
   GROUP_EVENTS,
   GROUP_REMOVED_REASONS,
@@ -52,7 +51,8 @@ const isPlatformAdmin = (user) => user.role === ROLES.ADMINISTRADOR;
 // - Miembros normales: ven el contenido, dan like, comentan y usan el chat, pero no publican.
 // - Administrador de la plataforma: todo lo anterior en cualquier grupo, y ve publicaciones y eventos aunque no
 //   sea miembro (como moderador), pero SIN chat y sin publicar.
-// - Eventos: admins del grupo con rol Docente o Administrativo, o el Administrador de la plataforma.
+// - Eventos: cualquier admin del grupo (sin importar su rol en la plataforma) o el Administrador de la plataforma.
+//   Un miembro normal no los crea, aunque sea Docente o Administrativo.
 function getGroupPermissions(user, group, membership) {
   const platformAdmin = isPlatformAdmin(user);
   const isMember = membership?.status === MEMBER_STATUS.ACTIVE;
@@ -70,7 +70,7 @@ function getGroupPermissions(user, group, membership) {
     can_delete_group: isOwner || platformAdmin,
     can_manage_members: isAdmin || platformAdmin,
     can_manage_admins: isOwner || platformAdmin,
-    can_create_events: platformAdmin || (isAdmin && EVENT_CREATOR_ROLES.includes(user.role)),
+    can_create_events: isAdmin || platformAdmin,
     can_leave: isMember && !isOwner,
   };
 }

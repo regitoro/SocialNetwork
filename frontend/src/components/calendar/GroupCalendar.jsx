@@ -6,7 +6,7 @@ import EventDetailModal from './EventDetailModal.jsx'
 import EventFormModal from './EventFormModal.jsx'
 
 // Pestaña "Calendario" de un grupo: sus eventos en CalendarView y "Nuevo evento" si permissions.can_create_events
-// (admins del grupo con rol Docente o Administrativo, y el Administrador; lo calcula el backend).
+// (cualquier admin del grupo y el Administrador; lo calcula el backend).
 // Los eventos del grupo también aparecen solos en "Mi calendario" de cada miembro.
 function GroupCalendar({ groupId, permissions }) {
   const [refreshKey, setRefreshKey] = useState(0)

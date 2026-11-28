@@ -32,10 +32,6 @@ const MEMBER_STATUS = Object.freeze({
 // Roles de la plataforma que pueden crear grupos de Clase
 const CLASS_CREATOR_ROLES = Object.freeze([ROLES.DOCENTE, ROLES.ADMINISTRADOR]);
 
-// Roles de la plataforma que, siendo admins de un grupo, pueden crear sus eventos (el Administrador de la
-// plataforma puede en cualquier grupo). Un Alumno nunca crea eventos, aunque sea admin del grupo.
-const EVENT_CREATOR_ROLES = Object.freeze([ROLES.DOCENTE, ROLES.ADMINISTRATIVO]);
-
 // Privacidad por defecto al crear, si el creador no la elige: Clase → privado, Trabajo → público
 const DEFAULT_PRIVACY = Object.freeze({
   [GROUP_TYPES.WORK]: false,
@@ -90,7 +86,6 @@ module.exports = {
   GROUP_ROLES,
   MEMBER_STATUS,
   CLASS_CREATOR_ROLES,
-  EVENT_CREATOR_ROLES,
   DEFAULT_PRIVACY,
   MIN_GROUP_NAME,
   MAX_GROUP_NAME,

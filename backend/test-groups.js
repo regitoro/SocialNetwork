@@ -142,7 +142,8 @@ async function tests() {
 
   // --- can_create_events ---
   check('Docente admin → can_create_events true', (await permissionsOf(docente, classId)).can_create_events === true);
-  check('Alumno admin → can_create_events false', (await permissionsOf(alumno, classId)).can_create_events === false);
+  check('Alumno admin → can_create_events true', (await permissionsOf(alumno, classId)).can_create_events === true);
+  check('miembro normal → can_create_events false', (await permissionsOf(alumno2, classId)).can_create_events === false);
   check('Administrativo admin → can_create_events true', (await permissionsOf(admvo, classId)).can_create_events === true);
   check('Administrador (no miembro) → can_create_events true', (await permissionsOf(admin, classId)).can_create_events === true);
 

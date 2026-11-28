@@ -41,7 +41,7 @@ async function groupPermissionsFor(user, event) {
 
 // ¿user puede crear (event sin id), editar o borrar este evento? groupPermissions: los del grupo del evento.
 // - Escolar: crear → Administrativo y Administrador; editar y borrar → su creador o un Administrador.
-// - De grupo: can_create_events en ese grupo (admins del grupo con rol Docente o Administrativo, y el Administrador).
+// - De grupo: can_create_events en ese grupo (cualquier admin del grupo y el Administrador).
 function canManageEvent(user, event, groupPermissions) {
   if (event.group_id) return Boolean(groupPermissions?.can_create_events);
   if (!event.id) return SCHOOL_EVENT_CREATOR_ROLES.includes(user.role);
