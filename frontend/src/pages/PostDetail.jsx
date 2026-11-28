@@ -31,8 +31,8 @@ function PostDetail({ id }) {
   const post = feed.posts[0]
 
   // Después de borrarla ya no hay nada que ver aquí
-  const handleDelete = async (postId) => {
-    await feed.deletePost(postId)
+  const handleDelete = async (postId, moderation) => {
+    await feed.deletePost(postId, moderation)
     navigate('/feed', { replace: true })
   }
 

@@ -2,6 +2,7 @@ const marketplaceService = require('../service/marketplace.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
 const { readPositiveInt, readOptionalPositiveInt, readPagination } = require('../libs/validators');
 const { MIN_TITLE, MAX_TITLE, MAX_DESCRIPTION, MAX_PRICE, MAX_COMMENT, PRODUCT_SORTS } = require('../libs/marketplace');
+const { readModeration } = require('../libs/moderation');
 
 // --- Validaciones (lanzan 400 con un mensaje claro) ---
 // POST /marketplace llega como multipart/form-data: todos los campos vienen como TEXTO ('150.50', 'true').
@@ -134,8 +135,9 @@ const updateProduct = asyncHandler(async (req, res) => {
 });
 
 // DELETE /marketplace/:id → 204
+// Body opcional { reason_category, message }: obligatorio el motivo si lo borra un moderador que no es el autor
 const deleteProduct = asyncHandler(async (req, res) => {
-  await marketplaceService.deleteProduct(req.user, readId(req));
+  await marketplaceService.deleteProduct(req.user, readId(req), readModeration(req.body));
   res.status(204).end();
 });
 
@@ -170,9 +172,11 @@ const getReplies = asyncHandler(async (req, res) => {
 });
 
 // DELETE /marketplace/comments/:commentId → { comments_count }
+// Body opcional { reason_category, message }: obligatorio el motivo si lo borra un moderador que no es el autor
+// (Administrador; no el vendedor).
 const deleteComment = asyncHandler(async (req, res) => {
   const commentId = readPositiveInt(req.params.commentId, 'El id del comentario');
-  res.json(await marketplaceService.deleteComment(req.user, commentId));
+  res.json(await marketplaceService.deleteComment(req.user, commentId, readModeration(req.body)));
 });
 
 module.exports = {

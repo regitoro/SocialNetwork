@@ -4,7 +4,9 @@
 // Uso: npm run test:reports
 // Crea usuarios temporales y al final los borra (sus reportes se borran en cascada).
 const { io } = require('socket.io-client');
-const { Report, Message, User } = require('./src/models');
+const { Report, Message, User, ModerationAction } = require('./src/models');
+const { MODERATION_TYPES } = require('./src/libs/moderation');
+const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
 const { ROLES } = require('./src/libs/roles');
 const { LEVELS } = require('./src/libs/levels');
 const { REPORT_TARGETS, REPORT_CATEGORIES, REPORT_STATUS, REPORT_ACTIONS, REPORT_EVENTS } = require('./src/libs/reports');
@@ -40,7 +42,9 @@ function nextEvent(socket, event, ms = WAIT_MS) {
 
 const report = (user, target_type, target_id, category = REPORT_CATEGORIES.SPAM, details) =>
   call('POST', '/reports', user.token, { target_type, target_id, category, details });
-const resolve = (admin, id, action) => call('PATCH', `/admin/reports/${id}`, admin.token, { action });
+// extra: { reason_category, message, also_warn } (warn y delete_content piden el motivo)
+const resolve = (admin, id, action, extra = {}) => call('PATCH', `/admin/reports/${id}`, admin.token, { action, ...extra });
+const REASON = { reason_category: REPORT_CATEGORIES.SPAM };
 const list = (admin, query = {}) => call('GET', `/admin/reports?${new URLSearchParams({ limit: 50, ...query })}`, admin.token);
 const pendingCount = async (admin) => (await call('GET', '/admin/reports/pending-count', admin.token)).data.pending_count;
 // Busca un reporte por id en la lista (con los filtros dados)
@@ -173,7 +177,7 @@ async function tests() {
   // --- Acciones ---
   check('acción inválida → 400', (await resolve(admin, postReport.data.report.id, 'borrar')).status === 400);
   check('reporte inexistente → 404', (await resolve(admin, 999999999, 'dismiss')).status === 404);
-  check('delete_content sobre un usuario → 400', (await resolve(admin, userReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT)).status === 400);
+  check('delete_content sobre un usuario → 400', (await resolve(admin, userReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT, REASON)).status === 400);
 
   // Descartar el comentario (antes de borrar el post: el comentario se borraría en cascada)
   const dismissed = await resolve(admin, commentReport.data.report.id, REPORT_ACTIONS.DISMISS);
@@ -185,8 +189,14 @@ async function tests() {
   check('el comentario sigue existiendo', (await call('GET', `/posts/${postId}/comments`, beto.token)).data.comments.length === 1);
 
   // Eliminar el post: resuelve los DOS reportes del mismo post
+  const noReasonDelete = await resolve(admin, carlaPostReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT);
+  check('delete_content sin reason_category → 400', noReasonDelete.status === 400, noReasonDelete.data?.message);
+  check('y el post no se borró', (await call('GET', `/posts/${postId}`, beto.token)).status === 200);
   const countEvent = nextEvent(adminSocket, REPORT_EVENTS.COUNT);
-  const deleted = await resolve(admin, carlaPostReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT);
+  const deleted = await resolve(admin, carlaPostReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT, {
+    reason_category: REPORT_CATEGORIES.SPAM,
+    message: 'Publicidad no permitida',
+  });
   show('PATCH /admin/reports/:id (delete_content)', deleted);
   check('delete_content → revisado, resolved_count = 2', deleted.status === 200 && deleted.data.report.status === REPORT_STATUS.REVIEWED && deleted.data.resolved_count === 2);
   check(`socket: ${REPORT_EVENTS.COUNT} con el nuevo número`, (await countEvent)?.pending_count === deleted.data.pending_count);
@@ -204,16 +214,150 @@ async function tests() {
   const anaPost2 = await call('POST', '/posts', ana.token, { content: 'Otro post' });
   const goneReport = await report(beto, REPORT_TARGETS.POST, anaPost2.data.post.id);
   await call('DELETE', `/posts/${anaPost2.data.post.id}`, ana.token);
-  const gone = await resolve(admin, goneReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT);
+  const gone = await resolve(admin, goneReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT, REASON);
   check('delete_content de algo ya borrado → 200 revisado', gone.status === 200 && gone.data.report.status === REPORT_STATUS.REVIEWED);
 
   // Eliminar el mensaje (los participantes reciben message:deleted)
   const carlaSocket = await connect(carla);
   const msgDeleted = nextEvent(carlaSocket, 'message:deleted');
-  const delMsg = await resolve(admin, messageReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT);
+  const delMsg = await resolve(admin, messageReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT, REASON);
   check('delete_content de un mensaje → 200', delMsg.status === 200 && delMsg.data.report.status === REPORT_STATUS.REVIEWED);
   check('el mensaje se borró', (await Message.findByPk(messageId)) === null);
   check('socket: message:deleted al participante', (await msgDeleted)?.message_id === messageId);
+
+  // =====================================================================================
+  // Avisos de moderación: advertencias y contenido eliminado
+  // =====================================================================================
+  const anaSocket = await connect(ana);
+  const actionsOf = (user) => ModerationAction.findAll({ where: { user_id: user.user.id }, order: [['id', 'ASC']] });
+  // ¿Aparece algo de quien reportó (Beto o Carla) en esta respuesta?
+  const leaksReporter = (data) => {
+    const text = JSON.stringify(data);
+    return text.includes(beto.user.username) || text.includes(carla.user.username) || text.includes('report_id') || text.includes('reporter');
+  };
+
+  // --- delete_content (arriba): Ana recibió content_removed con el snapshot del post ---
+  const [removedPost] = await actionsOf(ana);
+  check(
+    'delete_content crea el aviso content_removed con el snapshot del post',
+    removedPost?.type === MODERATION_TYPES.CONTENT_REMOVED && removedPost.content_type === 'post' &&
+      removedPost.content_snapshot === 'Post de Ana\n\n[1 imagen]' && removedPost.reason_category === REPORT_CATEGORIES.SPAM &&
+      removedPost.message === 'Publicidad no permitida' && removedPost.report_id === carlaPostReport.data.report.id
+  );
+  const anaNotifications = (await call('GET', '/notifications', ana.token)).data.notifications;
+  const removedNotification = anaNotifications.find((n) => n.type === NOTIFICATION_TYPES.CONTENT_REMOVED && n.reference_id === removedPost?.id);
+  check('Ana recibe la notificación content_removed, sin actor', Boolean(removedNotification) && removedNotification.actor === null);
+  check('la notificación no revela quién reportó', !leaksReporter(removedNotification));
+  const carlaRemoved = (await actionsOf(carla)).find((a) => a.content_type === 'message');
+  check('delete_content de un mensaje: aviso al remitente con el texto', carlaRemoved?.content_snapshot === 'Mensaje ofensivo');
+
+  // --- warn: advertencia sin borrar nada ---
+  const warnPost = await call('POST', '/posts', ana.token, { content: 'Post con insultos' });
+  const warnReport = await report(beto, REPORT_TARGETS.POST, warnPost.data.post.id, REPORT_CATEGORIES.HARASSMENT);
+  check('warn sin reason_category → 400', (await resolve(admin, warnReport.data.report.id, REPORT_ACTIONS.WARN)).status === 400);
+  check('warn con un motivo inválido → 400', (await resolve(admin, warnReport.data.report.id, REPORT_ACTIONS.WARN, { reason_category: 'feo' })).status === 400);
+  const warningEvent = nextEvent(anaSocket, 'notification:new');
+  const warned = await resolve(admin, warnReport.data.report.id, REPORT_ACTIONS.WARN, {
+    reason_category: REPORT_CATEGORIES.HARASSMENT,
+    message: '  Evita los insultos  ',
+  });
+  check('warn → 200 y el reporte queda revisado', warned.status === 200 && warned.data.report.status === REPORT_STATUS.REVIEWED);
+  check('warn no borra el contenido', (await call('GET', `/posts/${warnPost.data.post.id}`, ana.token)).status === 200);
+  const warning = (await actionsOf(ana)).at(-1);
+  check(
+    'warn crea el aviso warning (motivo, mensaje con trim y snapshot del reporte)',
+    warning.type === MODERATION_TYPES.WARNING && warning.reason_category === REPORT_CATEGORIES.HARASSMENT &&
+      warning.message === 'Evita los insultos' && warning.content_snapshot === 'Post con insultos' && warning.content_type === 'post'
+  );
+  const warningPayload = (await warningEvent)?.notification;
+  check(
+    'socket: Ana recibe moderation_warning sin actor ni datos de quien reportó',
+    warningPayload?.type === NOTIFICATION_TYPES.MODERATION_WARNING && warningPayload.reference_id === warning.id &&
+      warningPayload.actor === null && !leaksReporter(warningPayload)
+  );
+
+  // --- delete_content con also_warn: borra y además advierte ---
+  const bothPost = await call('POST', '/posts', ana.token, { content: 'Spam repetido' });
+  const bothReport = await report(beto, REPORT_TARGETS.POST, bothPost.data.post.id);
+  const beforeBoth = (await actionsOf(ana)).length;
+  const both = await resolve(admin, bothReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT, { reason_category: REPORT_CATEGORIES.SPAM, also_warn: true });
+  const bothActions = (await actionsOf(ana)).slice(beforeBoth);
+  check(
+    'delete_content + also_warn → content_removed y warning',
+    both.status === 200 && bothActions.length === 2 && bothActions.some((a) => a.type === MODERATION_TYPES.WARNING) &&
+      bothActions.some((a) => a.type === MODERATION_TYPES.CONTENT_REMOVED)
+  );
+  check('also_warn que no es booleano → 400', (await resolve(admin, warnReport.data.report.id, REPORT_ACTIONS.DELETE_CONTENT, { reason_category: 'spam', also_warn: 'si' })).status === 400);
+
+  // --- Borrado directo como Administrador ---
+  const direct = await call('POST', '/posts', ana.token, { content: 'Post para borrar directo' });
+  const noReason = await call('DELETE', `/posts/${direct.data.post.id}`, admin.token);
+  check('el Administrador borra un post ajeno sin motivo → 400', noReason.status === 400, noReason.data?.message);
+  check('y el post sigue existiendo', (await call('GET', `/posts/${direct.data.post.id}`, ana.token)).status === 200);
+  const beforeDirect = (await actionsOf(ana)).length;
+  const withReason = await call('DELETE', `/posts/${direct.data.post.id}`, admin.token, { reason_category: REPORT_CATEGORIES.INAPPROPRIATE, message: 'No es apropiado' });
+  const directAction = (await actionsOf(ana)).at(-1);
+  check(
+    'con motivo → 204 y aviso content_removed (sin reporte)',
+    withReason.status === 204 && (await actionsOf(ana)).length === beforeDirect + 1 &&
+      directAction.type === MODERATION_TYPES.CONTENT_REMOVED && directAction.report_id === null && directAction.content_snapshot === 'Post para borrar directo'
+  );
+  const adminOwn = await call('POST', '/posts', admin.token, { content: 'Post del admin' });
+  const adminActions = (await actionsOf(admin)).length;
+  check('el Administrador borra su propio post sin motivo → 204', (await call('DELETE', `/posts/${adminOwn.data.post.id}`, admin.token)).status === 204);
+  check('sin aviso al borrar lo propio', (await actionsOf(admin)).length === adminActions);
+
+  // --- El autor borra lo suyo, o el autor del post borra un comentario en su post: sin aviso ---
+  const ownPost2 = await call('POST', '/posts', ana.token, { content: 'Lo borro yo' });
+  const betoComment = await call('POST', `/posts/${warnPost.data.post.id}/comments`, beto.token, { content: 'Comentario de Beto' });
+  const [anaBefore, betoBefore] = [(await actionsOf(ana)).length, (await actionsOf(beto)).length];
+  check('el autor borra su post → 204', (await call('DELETE', `/posts/${ownPost2.data.post.id}`, ana.token)).status === 204);
+  check('el autor del post borra un comentario ajeno en su post → 200', (await call('DELETE', `/posts/comments/${betoComment.data.comment.id}`, ana.token)).status === 200);
+  check('en esos casos no se crea ningún aviso', (await actionsOf(ana)).length === anaBefore && (await actionsOf(beto)).length === betoBefore);
+  const anaComment = await call('POST', `/posts/${warnPost.data.post.id}/comments`, ana.token, { content: 'Comentario a moderar' });
+  check('el Administrador borra un comentario ajeno sin motivo → 400', (await call('DELETE', `/posts/comments/${anaComment.data.comment.id}`, admin.token)).status === 400);
+  await call('DELETE', `/posts/comments/${anaComment.data.comment.id}`, admin.token, { reason_category: REPORT_CATEGORIES.OTHER });
+  check('con motivo → aviso del comentario', (await actionsOf(ana)).at(-1).content_type === 'comment');
+
+  // --- Admin de un grupo borra la publicación de otro miembro (admin) ---
+  const group = await call('POST', '/groups', beto.token, { name: 'Grupo moderación', type: 'work' });
+  const groupId = group.data.group.id;
+  await call('POST', `/groups/${groupId}/members`, beto.token, { user_id: ana.user.id });
+  await call('PATCH', `/groups/${groupId}/members/${ana.user.id}/role`, beto.token, { role: 'admin' });
+  const groupPost = await call('POST', `/groups/${groupId}/posts`, ana.token, { content: 'Post de Ana en el grupo' });
+  check('el admin del grupo borra un post ajeno sin motivo → 400', (await call('DELETE', `/posts/${groupPost.data.post.id}`, beto.token)).status === 400);
+  const groupDelete = await call('DELETE', `/posts/${groupPost.data.post.id}`, beto.token, { reason_category: REPORT_CATEGORIES.OTHER, message: 'Fuera de tema' });
+  const groupAction = (await actionsOf(ana)).at(-1);
+  check(
+    'con motivo → 204 y aviso content_removed para el autor',
+    groupDelete.status === 204 && groupAction.type === MODERATION_TYPES.CONTENT_REMOVED &&
+      groupAction.moderator_id === beto.user.id && groupAction.content_snapshot === 'Post de Ana en el grupo'
+  );
+  await call('DELETE', `/groups/${groupId}`, beto.token); // created_by es RESTRICT: se borra antes que los usuarios
+
+  // --- Endpoints del usuario ---
+  const mine = await call('GET', '/users/me/moderation', ana.token);
+  const total = (await actionsOf(ana)).length;
+  check('GET /users/me/moderation → todos, del más reciente al más antiguo', mine.status === 200 && mine.data.actions.length === total && mine.data.actions[0].id > mine.data.actions.at(-1).id);
+  check('mis avisos no revelan quién reportó ni el reporte', !leaksReporter(mine.data) && !('moderator' in mine.data.actions[0]));
+  const pendingBefore = (await call('GET', '/users/me/moderation/pending', ana.token)).data.actions;
+  check('pending: todos sin confirmar, del más antiguo al más nuevo', pendingBefore.length === total && pendingBefore[0].id < pendingBefore.at(-1).id);
+  check('confirmar un aviso ajeno → 404', (await call('PATCH', `/users/me/moderation/${warning.id}/acknowledge`, beto.token)).status === 404);
+  const ack = await call('PATCH', `/users/me/moderation/${warning.id}/acknowledge`, ana.token);
+  check('confirmar el propio → 200 con acknowledged_at', ack.status === 200 && Boolean(ack.data.action.acknowledged_at));
+  check('ya no está en los pendientes', (await call('GET', '/users/me/moderation/pending', ana.token)).data.actions.length === total - 1);
+
+  // --- Panel del administrador ---
+  const warningsTotal = (await actionsOf(ana)).filter((a) => a.type === MODERATION_TYPES.WARNING).length;
+  const listed = (await call('GET', `/admin/users?q=${encodeURIComponent(ana.user.username)}`, admin.token)).data.users.find((u) => u.id === ana.user.id);
+  check('GET /admin/users trae warnings_count', listed?.warnings_count === warningsTotal, `${listed?.warnings_count} vs ${warningsTotal}`);
+  const history = await call('GET', `/admin/users/${ana.user.id}/moderation`, admin.token);
+  check(
+    'GET /admin/users/:id/moderation → historial con el moderador',
+    history.status === 200 && history.data.actions.length === total && history.data.actions.some((a) => a.moderator?.id === admin.user.id)
+  );
+  check('el historial tampoco trae datos de quien reportó', !JSON.stringify(history.data).includes(carla.user.username));
+  check('un no administrador no ve el historial → 403', (await call('GET', `/admin/users/${ana.user.id}/moderation`, beto.token)).status === 403);
 
   // --- Reportes sobre un administrador: él no los ve ni los resuelve; los revisan los demás ---
   // X = admin2 (el reportado), Y = admin (otro administrador)

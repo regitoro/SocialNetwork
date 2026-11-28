@@ -8,6 +8,8 @@ const { CHAT_EVENTS, canMessage, canMessageSql, formatChatMessage } = require('.
 const { getImageUrl } = require('../libs/storage');
 const { toPrice } = require('../libs/marketplace');
 const usersService = require('./users.service');
+const moderationService = require('./moderation.service');
+const { MODERATION_CONTENT_TYPES } = require('../libs/moderation');
 
 // Chat privado uno a uno. Los mensajes se ENVÍAN por la API (validación, transacción, respuesta con el
 // mensaje real) y llegan en tiempo real por Socket.IO (message:new). "Escribiendo..." va solo por socket
@@ -341,7 +343,8 @@ async function findParticipantMessage(userId, messageId) {
 
 // Borra un mensaje (moderación: solo un Administrador, desde los reportes). Avisa a los dos participantes
 // (message:deleted) y, si el receptor no lo había leído, le manda su nuevo contador de no leídos.
-async function deleteMessage(user, messageId) {
+// moderation: { reasonCategory, message, reportId } (obligatorio el motivo: el remitente recibe content_removed)
+async function deleteMessage(user, messageId, moderation = {}) {
   if (user.role !== ROLES.ADMINISTRADOR) {
     throw new HttpError(403, 'No tienes permiso para eliminar este mensaje');
   }
@@ -352,7 +355,15 @@ async function deleteMessage(user, messageId) {
 
   const { conversation_id, sender_id, is_read } = message;
   const receptorId = otherIdOf(message.conversation, sender_id);
-  await message.destroy();
+  await sequelize.transaction(async (transaction) => {
+    await moderationService.recordContentRemoval(
+      user,
+      { authorId: sender_id, contentType: MODERATION_CONTENT_TYPES.MESSAGE, snapshot: message.content },
+      moderation,
+      { transaction }
+    );
+    await message.destroy({ transaction });
+  });
 
   const payload = { conversation_id, message_id: message.id };
   emitToUser(sender_id, CHAT_EVENTS.MESSAGE_DELETED, payload);

@@ -8,10 +8,10 @@ import { useMentionAutocomplete } from '../../hooks/useMentionAutocomplete.js'
 import { MAX_COMMENT_CONTENT } from '../../constants/posts.js'
 import { mentionPrefix } from '../../constants/mentions.js'
 import { profilePath } from '../../constants/users.js'
-import { canReport } from '../../utils/permissions.js'
+import { canReport, isModeratorDelete } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
-import ConfirmDialog from '../ui/ConfirmDialog.jsx'
+import DeleteContentDialog from '../ui/DeleteContentDialog.jsx'
 import ReportDialog from '../ui/ReportDialog.jsx'
 import RichText from '../ui/RichText.jsx'
 import MentionSuggestions from './MentionSuggestions.jsx'
@@ -73,6 +73,8 @@ function CommentItem({ comment, isReply, authorBadge, actions }) {
 // - api: { list(targetId, { cursor }), add(targetId, content, parentId?), replies(commentId, { cursor }),
 //   remove(commentId) } (postCommentsApi en api/posts.js, productCommentsApi en api/marketplace.js).
 // - canDelete(comment): si se muestra "Eliminar" (el backend es quien valida). reportType: REPORT_TARGETS del comentario.
+// - ownerId: id del autor del post o del vendedor. Si borras un comentario que no es tuyo en algo que no es tuyo
+//   (moderar, como Administrador), se pide el motivo y el autor recibe un aviso (DeleteContentDialog).
 // - onCountChange(total): el número real de comentarios (con respuestas) que devolvió el servidor.
 // - readOnly: solo se leen (sin caja ni "Responder"), p. ej. el Administrador viendo un grupo como moderador.
 // - closedMessage (opcional): en lugar de la caja se muestra este texto (ej. "Este producto ya no acepta preguntas").
@@ -82,6 +84,7 @@ function CommentSection({
   targetId,
   api,
   canDelete,
+  ownerId = null,
   reportType,
   onCountChange,
   readOnly = false,
@@ -229,9 +232,9 @@ function CommentSection({
     else if (event.key === 'Escape' && replyTo) cancelReply()
   }
 
-  // Lo llama ConfirmDialog; si lanza error, el modal lo muestra. Borrar un raíz borra sus respuestas (backend).
-  const confirmDelete = async () => {
-    const { comments_count } = await api.remove(toDelete.id)
+  // Lo llama DeleteContentDialog (moderation: el motivo si lo borra un moderador); si lanza error, el modal lo muestra. Borrar un raíz borra sus respuestas (backend).
+  const confirmDelete = async (moderation) => {
+    const { comments_count } = await api.remove(toDelete.id, moderation)
     if (toDelete.parent_id) {
       updateThread(toDelete.parent_id, (root) => ({
         replies: root.replies.filter((reply) => reply.id !== toDelete.id),
@@ -407,8 +410,9 @@ function CommentSection({
         </form>
       )}
 
-      <ConfirmDialog
+      <DeleteContentDialog
         open={toDelete !== null}
+        moderating={toDelete !== null && isModeratorDelete(user, toDelete.author.id, ownerId)}
         title="¿Eliminar comentario?"
         message={
           toDelete && !toDelete.parent_id && toDelete.replies_count > 0

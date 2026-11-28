@@ -23,6 +23,7 @@ const { escapeLike } = require('./users.service');
 const notificationsService = require('./notifications.service');
 // auth.service requiere este archivo (register avisa a los administradores): se pide dentro de la función
 const authService = () => require('./auth.service');
+const { MODERATION_TYPES } = require('../libs/moderation');
 
 // Panel de administración: estadísticas, lista de usuarios, cambio de rol, suspensión, aprobación de cuentas,
 // creación de usuarios, contraseñas temporales y la bandeja de correos simulados.
@@ -70,7 +71,8 @@ async function assertCanManageUser(admin, target, action, { transaction } = {}) 
 
 // --- Consultas y formato ---
 
-// Rol y avatar en la misma consulta; posts_count como subconsulta (sin una consulta por usuario)
+// Rol y avatar en la misma consulta; posts_count y warnings_count (advertencias de moderación) como subconsultas
+// (sin una consulta por usuario)
 const adminUserQuery = () => ({
   attributes: [
     'id',
@@ -81,6 +83,12 @@ const adminUserQuery = () => ({
     'must_change_password',
     'createdAt',
     [sequelize.literal('(SELECT COUNT(*)::int FROM posts WHERE posts.user_id = "User"."id")'), 'posts_count'],
+    [
+      sequelize.literal(
+        `(SELECT COUNT(*)::int FROM moderation_actions AS ma WHERE ma.user_id = "User"."id" AND ma.type = '${MODERATION_TYPES.WARNING}')`
+      ),
+      'warnings_count',
+    ],
   ],
   include: [
     { model: Role, as: 'role', attributes: ['name'] },
@@ -101,6 +109,7 @@ function formatAdminUser(user) {
     avatar_url: mediaService.getAvatarUrl(user.profile),
     created_at: user.createdAt,
     posts_count: user.get('posts_count'),
+    warnings_count: user.get('warnings_count'),
   };
 }
 

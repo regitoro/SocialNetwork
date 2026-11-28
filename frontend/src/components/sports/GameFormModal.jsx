@@ -11,6 +11,7 @@ import {
   MAX_DESCRIPTION,
   MAX_GAME_TITLE,
   MAX_LOCATION,
+  MAX_SCORE,
   MAX_TEAM,
   MIN_GAME_TITLE,
   SPORT_OPTIONS,
@@ -24,6 +25,9 @@ import { INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON, SECONDARY_BUTTON } from './st
 // aquí se puede cambiar el estado a Programado o Cancelado.
 // Con cancha y hora futura, el backend aparta la cancha solo (GAME_RESERVATION_HOURS) y mueve o cancela ese apartado
 // cuando cambia el partido; si choca con otro apartado responde 409 y el mensaje se muestra aquí.
+// Fecha pasada (y el partido no está cancelado ni terminado): aviso "Esta fecha ya pasó" y los campos del marcador,
+// opcionales: si se llenan los dos, se guarda como Terminado en la misma petición; si no, queda con el resultado
+// pendiente.
 // - Crear: <GameFormModal open courts={courts} onClose={..} onSaved={(game) => ..} />
 // - Editar: <GameFormModal open game={game} courts={courts} ... />
 function GameFormModal({ open, ...props }) {
@@ -31,6 +35,7 @@ function GameFormModal({ open, ...props }) {
 }
 
 const EDITABLE_STATUS = [GAME_STATUS.SCHEDULED, GAME_STATUS.CANCELLED]
+const isScore = (value) => /^\d+$/.test(value) && Number(value) <= MAX_SCORE
 
 function GameForm({ game = null, courts = [], onClose, onSaved }) {
   const isEditing = Boolean(game)
@@ -45,6 +50,8 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
     court_id: game?.court?.id ? String(game.court.id) : '',
     status: game?.status ?? GAME_STATUS.SCHEDULED,
     description: game?.description ?? '',
+    home_score: '',
+    away_score: '',
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -53,6 +60,14 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
   const firstRef = useRef(null)
 
   const set = (field) => (event) => setValues((prev) => ({ ...prev, [field]: event.target.value }))
+
+  // Fecha pasada: se puede capturar el marcador de una vez (no en uno terminado: ese se corrige con "Corregir
+  // resultado"; ni si se va a cancelar)
+  const isPastDate = isValidDate(values.date) && values.date < today()
+  const canScore = isPastDate && game?.status !== GAME_STATUS.FINISHED && values.status !== GAME_STATUS.CANCELLED
+  const scoresFilled = values.home_score !== '' || values.away_score !== ''
+  const scoresValid = isScore(values.home_score) && isScore(values.away_score)
+  const withScore = canScore && scoresValid
 
   // Lo que se manda al backend (los vacíos van como null)
   const payload = {
@@ -66,6 +81,11 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
     court_id: values.court_id ? Number(values.court_id) : null,
     description: values.description.trim() || null,
     ...(isEditing && game.status !== GAME_STATUS.FINISHED && { status: values.status }),
+    ...(withScore && {
+      status: GAME_STATUS.FINISHED,
+      home_score: Number(values.home_score),
+      away_score: Number(values.away_score),
+    }),
   }
   const original = isEditing
     ? {
@@ -92,7 +112,8 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
     payload.away_team &&
     !sameTeams &&
     isValidDate(payload.date) &&
-    Boolean(payload.time) // la hora de inicio es obligatoria
+    Boolean(payload.time) && // la hora de inicio es obligatoria
+    (!canScore || !scoresFilled || scoresValid) // el marcador: los dos o ninguno
   const canSubmit = valid && Object.keys(changes).length > 0 && !saving
 
   const handleSubmit = async (event) => {
@@ -211,7 +232,52 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
             </label>
             <input id={id('location')} value={values.location} onChange={set('location')} maxLength={MAX_LOCATION} className={INPUT_CLASS} />
           </div>
-          {values.court_id && (
+          {isPastDate && (
+            <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 sm:col-span-2">
+              <p className="font-semibold">Esta fecha ya pasó</p>
+              {canScore && <p className="mt-0.5">Si ya se jugó, puedes capturar el marcador ahora (opcional).</p>}
+            </div>
+          )}
+          {canScore && (
+            <>
+              <div>
+                <label htmlFor={id('home_score')} className={LABEL_CLASS}>
+                  Marcador local (opcional)
+                </label>
+                <input
+                  id={id('home_score')}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={MAX_SCORE}
+                  value={values.home_score}
+                  onChange={set('home_score')}
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label htmlFor={id('away_score')} className={LABEL_CLASS}>
+                  Marcador visitante (opcional)
+                </label>
+                <input
+                  id={id('away_score')}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={MAX_SCORE}
+                  value={values.away_score}
+                  onChange={set('away_score')}
+                  className={INPUT_CLASS}
+                />
+              </div>
+              {scoresFilled && !scoresValid && (
+                <p className="-mt-2 text-sm text-red-600 sm:col-span-2">
+                  Escribe el marcador de los dos equipos (de 0 a {MAX_SCORE}) o deja los dos vacíos.
+                </p>
+              )}
+            </>
+          )}
+          {values.court_id && !isPastDate && (
             <p className="-mt-2 text-xs text-gray-500 sm:col-span-2">
               {`La cancha se apartará ${GAME_RESERVATION_HOURS} horas desde la hora del partido (o hasta el cierre, a las ${COURT_HOURS.close}). La hora debe ser exacta, entre las ${COURT_HOURS.open} y las ${COURT_SLOTS.at(-1)}, de lunes a sábado.`}
             </p>

@@ -8,6 +8,7 @@ import { profilePath } from '../constants/users.js'
 import { PENDING_USERS_PATH } from '../constants/admin.js'
 import { SPORTS_TABS, sportsPath } from '../constants/sports.js'
 import { formatDateLabel } from './calendarDates.js'
+import { MODERATION_PATH } from '../constants/moderation.js'
 
 // ÚNICO lugar que convierte una notificación en texto y enlace (campana, página, aviso flotante).
 // Para agregar un tipo nuevo (marketplace, eventos...), agrégalo aquí.
@@ -103,6 +104,13 @@ export function getNotificationInfo(notification) {
       const result = type === NOTIFICATION_TYPES.COURT_APPROVED ? 'aprobado' : 'rechazado'
       const text = `Tu apartado de ${courtWhat(notification)} el ${courtWhen(notification)} fue ${result}`
       return { text, link: sportsPath(SPORTS_TABS.MINE), parts: { before: text, name: null, after: '' }, actorLink }
+    }
+    // Moderación: sin actor (no se revela quién reportó ni quién moderó)
+    case NOTIFICATION_TYPES.MODERATION_WARNING:
+    case NOTIFICATION_TYPES.CONTENT_REMOVED: {
+      const text =
+        type === NOTIFICATION_TYPES.MODERATION_WARNING ? 'Recibiste una advertencia de moderación' : 'Se eliminó contenido tuyo'
+      return { text, link: MODERATION_PATH, parts: { before: text, name: null, after: '' }, actorLink: null }
     }
     default: {
       // TODO: texto del tipo "message" (los mensajes del chat no crean notificaciones por ahora)

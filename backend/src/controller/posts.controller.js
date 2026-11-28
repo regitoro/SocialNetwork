@@ -1,6 +1,7 @@
 const postsService = require('../service/posts.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
 const { readPositiveInt, readOptionalPositiveInt, readPagination } = require('../libs/validators');
+const { readModeration } = require('../libs/moderation');
 
 const { MAX_POST_CONTENT, MAX_COMMENT_CONTENT, FEED_FILTERS } = postsService;
 const FEED_FILTER_VALUES = Object.values(FEED_FILTERS);
@@ -107,8 +108,10 @@ const updatePost = asyncHandler(async (req, res) => {
   res.json({ post });
 });
 
+// Body opcional { reason_category, message }: obligatorio el motivo si lo borra un moderador que no es el autor
+// (Administrador o admin del grupo); el autor recibe el aviso content_removed.
 const deletePost = asyncHandler(async (req, res) => {
-  await postsService.deletePost(req.user, readPositiveInt(req.params.id, 'El id'));
+  await postsService.deletePost(req.user, readPositiveInt(req.params.id, 'El id'), readModeration(req.body));
   res.status(204).end();
 });
 
@@ -148,10 +151,13 @@ const getReplies = asyncHandler(async (req, res) => {
 });
 
 // 200 con el contador real (no 204) para que el frontend lo actualice, igual que toggleLike
+// Body opcional { reason_category, message }: obligatorio el motivo si lo borra un moderador que no es el autor
+// (Administrador; no el autor del post).
 const deleteComment = asyncHandler(async (req, res) => {
   const result = await postsService.deleteComment(
     req.user,
-    readPositiveInt(req.params.commentId, 'El id')
+    readPositiveInt(req.params.commentId, 'El id'),
+    readModeration(req.body)
   );
   res.json(result); // { comments_count }
 });

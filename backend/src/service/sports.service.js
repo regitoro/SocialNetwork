@@ -15,6 +15,7 @@ const {
   MAX_ADVANCE_DAYS,
   MAX_PENDING_PER_USER,
   AUTO_REJECT_REASON,
+  FUTURE_RESULT_MESSAGE,
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
   SPORTS_EVENTS,
@@ -147,6 +148,8 @@ function formatGame(g, viewer) {
     location: g.location,
     court: g.court ? { id: g.court.id, name: g.court.name } : null,
     status: g.status,
+    // Programado con fecha pasada: ya se jugó (o se debió jugar) y nadie cargó el resultado
+    result_pending: g.status === GAME_STATUS.SCHEDULED && g.game_date < today(),
     home_score: g.home_score,
     away_score: g.away_score,
     description: g.description,
@@ -188,15 +191,16 @@ const gameIncludes = () => [
   userInclude('creator'),
 ];
 
-// Lista por página. when: upcoming (desde hoy y sin resultado, fecha ascendente) o results (terminados o con fecha
-// pasada, fecha descendente). Las dos listas no se repiten y juntas cubren todos los partidos.
+// Lista por página. Las dos listas no se repiten y juntas cubren todos los partidos:
+// - upcoming: programados con fecha de hoy en adelante (fecha ascendente).
+// - results: terminados, cancelados y programados con fecha pasada (estos con result_pending), fecha descendente.
 async function listGames(viewer, { sport, when = GAME_WHEN.UPCOMING, page = 1, limit }) {
   const size = pageSize(limit);
   const day = today();
   const where =
     when === GAME_WHEN.RESULTS
-      ? { [Op.or]: [{ status: GAME_STATUS.FINISHED }, { game_date: { [Op.lt]: day } }] }
-      : { status: { [Op.ne]: GAME_STATUS.FINISHED }, game_date: { [Op.gte]: day } };
+      ? { [Op.or]: [{ status: { [Op.ne]: GAME_STATUS.SCHEDULED } }, { game_date: { [Op.lt]: day } }] }
+      : { status: GAME_STATUS.SCHEDULED, game_date: { [Op.gte]: day } };
   if (sport) where.sport = sport;
   const direction = when === GAME_WHEN.RESULTS ? 'DESC' : 'ASC';
 
@@ -232,7 +236,9 @@ async function assertCourtExists(courtId) {
   }
 }
 
-// Marcador según el estado: terminado → los dos marcadores son obligatorios; si no, se borran.
+// Marcador según el estado: terminado → los dos marcadores son obligatorios y la fecha debe ser de hoy o anterior
+// (no se carga el resultado de un partido que no se ha jugado; crear uno con fecha pasada y su marcador sí se
+// permite); si no, se borran. Cancelar se permite siempre.
 // La hora de inicio es obligatoria y los equipos deben ser distintos. data: el partido completo (lo que ya tenía +
 // los cambios).
 function normalizeGame(data) {
@@ -241,6 +247,7 @@ function normalizeGame(data) {
     throw new HttpError(400, 'Los dos equipos deben ser distintos');
   }
   if (data.status === GAME_STATUS.FINISHED) {
+    if (data.game_date > today()) throw new HttpError(400, FUTURE_RESULT_MESSAGE);
     if (data.home_score === null || data.home_score === undefined || data.away_score === null || data.away_score === undefined) {
       throw new HttpError(400, 'Para terminar el partido se necesita el marcador de los dos equipos');
     }

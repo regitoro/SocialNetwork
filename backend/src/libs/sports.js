@@ -59,6 +59,9 @@ const MAX_SCHEDULE_DAYS = 14; // rango máximo de GET /sports/courts/:id/schedul
 // Motivo con que se rechazan solas las solicitudes pendientes que chocan con una que se aprobó
 const AUTO_REJECT_REASON = 'Horario ocupado';
 
+// Cargar el marcador (status = finished) de un partido con fecha futura → 400
+const FUTURE_RESULT_MESSAGE = 'Solo puedes cargar el resultado de partidos que ya se jugaron o son hoy';
+
 // Límites (los valida el controller)
 const MIN_TITLE = 3;
 const MAX_TITLE = 200;
@@ -156,6 +159,7 @@ module.exports = {
   GAME_RESERVATION_HOURS,
   MAX_SCHEDULE_DAYS,
   AUTO_REJECT_REASON,
+  FUTURE_RESULT_MESSAGE,
   MIN_TITLE,
   MAX_TITLE,
   MAX_TEAM,

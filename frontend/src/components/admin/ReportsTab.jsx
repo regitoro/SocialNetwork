@@ -23,6 +23,7 @@ const SUCCESS_MESSAGES = {
   [REPORT_ACTIONS.REVIEW]: 'Reporte marcado como revisado',
   [REPORT_ACTIONS.DELETE_CONTENT]: 'Contenido eliminado',
   [REPORT_ACTIONS.SUSPEND_USER]: 'Usuario suspendido',
+  [REPORT_ACTIONS.WARN]: 'Advertencia enviada',
 }
 
 const SELECT_CLASS =

@@ -96,7 +96,14 @@ export async function getPendingReportsCount() {
 
 // action: REPORT_ACTIONS.* Resuelve también los demás pendientes del mismo contenido.
 // → { report, resolved_count, pending_count }
-export async function resolveReport(reportId, action) {
-  const { data } = await api.patch(`/admin/reports/${reportId}`, { action })
+// extra (warn y delete_content): { reason_category, message?, also_warn? }
+export async function resolveReport(reportId, action, extra = {}) {
+  const { data } = await api.patch(`/admin/reports/${reportId}`, { action, ...extra })
   return data
+}
+
+// Historial de avisos de moderación de un usuario → [action] (con moderator y report_id; nunca quién reportó)
+export async function getUserModeration(userId) {
+  const { data } = await api.get(`/admin/users/${userId}/moderation`)
+  return data.actions
 }

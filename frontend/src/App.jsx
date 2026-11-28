@@ -34,6 +34,8 @@ import Profile from './pages/Profile.jsx'
 import Friends from './pages/Friends.jsx'
 import Notifications from './pages/Notifications.jsx'
 import PostDetail from './pages/PostDetail.jsx'
+import ModerationHistory from './pages/ModerationHistory.jsx'
+import { MODERATION_PATH } from './constants/moderation.js'
 import AdminPanel from './pages/AdminPanel.jsx'
 import NotFound from './pages/NotFound.jsx'
 
@@ -91,6 +93,7 @@ function App() {
             <Route path="/amigos" element={<Friends />} />
             <Route path={NOTIFICATIONS_PATH} element={<Notifications />} />
             <Route path="/posts/:id" element={<PostDetail />} />
+            <Route path={MODERATION_PATH} element={<ModerationHistory />} />
 
             {/* Solo Administrador */}
             <Route element={<ProtectedRoute roles={[ROLES.ADMINISTRADOR]} />}>

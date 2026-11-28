@@ -1,9 +1,10 @@
 import { MapPin } from 'lucide-react'
-import { GAME_STATUS, GAME_STATUS_LABELS, getSport } from '../../constants/sports.js'
+import { GAME_STATUS, GAME_STATUS_LABELS, RESULT_PENDING_LABEL, getSport } from '../../constants/sports.js'
 import { formatDateLabel } from '../../utils/calendarDates.js'
 
 // Tarjeta de un partido: icono del deporte, título, "Equipo A vs Equipo B", fecha y hora (o el marcador grande si ya
-// terminó), lugar y estado ("Cancelado" con el título tachado).
+// terminó), lugar y estado ("Cancelado" con el título tachado; "Resultado pendiente" si ya pasó y nadie cargó el
+// marcador: game.result_pending, lo calcula el backend).
 // actions (opcional): botones de los responsables (Editar, Cargar resultado, Eliminar).
 function GameCard({ game, actions }) {
   const sport = getSport(game.sport)
@@ -25,10 +26,14 @@ function GameCard({ game, actions }) {
         {!finished && (
           <span
             className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-              cancelled ? 'bg-red-100 text-red-700 line-through' : 'bg-blue-100 text-blue-800'
+              cancelled
+                ? 'bg-red-100 text-red-700 line-through'
+                : game.result_pending
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-blue-100 text-blue-800'
             }`}
           >
-            {GAME_STATUS_LABELS[game.status]}
+            {game.result_pending ? RESULT_PENDING_LABEL : GAME_STATUS_LABELS[game.status]}
           </span>
         )}
       </header>

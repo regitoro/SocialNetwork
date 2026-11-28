@@ -61,6 +61,7 @@ export const REPORT_ACTIONS = Object.freeze({
   REVIEW: 'review',
   DELETE_CONTENT: 'delete_content',
   SUSPEND_USER: 'suspend_user',
+  WARN: 'warn', // advertencia al autor (con motivo y mensaje), sin borrar nada
 })
 
 // Eventos de Socket.IO (solo los reciben los administradores)

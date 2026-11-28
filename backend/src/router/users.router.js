@@ -1,5 +1,6 @@
 const express = require('express');
 const usersController = require('../controller/users.controller');
+const moderationController = require('../controller/moderation.controller');
 const { authenticate } = require('../libs/auth.middleware');
 const { uploadImages } = require('../libs/upload');
 
@@ -17,6 +18,11 @@ router.patch('/me', usersController.updateMe);
 router.patch('/me/privacy', usersController.updatePrivacy);
 router.put('/me/avatar', uploadImages('avatar', 1), usersController.setAvatar);
 router.delete('/me/avatar', usersController.removeAvatar);
+
+// Mis avisos de moderación (dominio moderation)
+router.get('/me/moderation', moderationController.getMine);
+router.get('/me/moderation/pending', moderationController.getMyPending);
+router.patch('/me/moderation/:id/acknowledge', moderationController.acknowledge);
 
 // Amistades: primero las rutas fijas (/me/..., /friend-requests/...), después las que llevan :id
 router.get('/me/friends', usersController.getMyFriends); // ?cursor=&limit=

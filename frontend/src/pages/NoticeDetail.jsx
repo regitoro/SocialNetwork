@@ -7,10 +7,10 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { NOTICES_PATH, getPriorityOption } from '../constants/notices.js'
 import { profilePath } from '../constants/users.js'
-import { canManageNotice } from '../utils/permissions.js'
+import { canManageNotice, isModeratorDelete } from '../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../utils/timeAgo.js'
 import Avatar from '../components/ui/Avatar.jsx'
-import ConfirmDialog from '../components/ui/ConfirmDialog.jsx'
+import DeleteContentDialog from '../components/ui/DeleteContentDialog.jsx'
 import DropdownMenu from '../components/ui/DropdownMenu.jsx'
 import FeedbackToast from '../components/ui/FeedbackToast.jsx'
 import NoticePriorityBadge from '../components/notices/NoticePriorityBadge.jsx'
@@ -66,8 +66,8 @@ function NoticeDetail({ id }) {
     setToast({ id: Date.now(), text: 'Noticia actualizada' })
   }
 
-  const handleDelete = async () => {
-    await noticesApi.deleteNotice(notice.id)
+  const handleDelete = async (moderation) => {
+    await noticesApi.deleteNotice(notice.id, moderation)
     navigate(NOTICES_PATH, { replace: true })
   }
 
@@ -172,8 +172,9 @@ function NoticeDetail({ id }) {
       </article>
 
       <NoticeFormModal open={editing} notice={notice} onClose={() => setEditing(false)} onSaved={handleSaved} />
-      <ConfirmDialog
+      <DeleteContentDialog
         open={confirmingDelete}
+        moderating={isModeratorDelete(user, notice.author.id)}
         title="¿Eliminar esta noticia?"
         message="Se borrará para todos los usuarios, junto con sus notificaciones. Esta acción no se puede deshacer."
         onConfirm={handleDelete}

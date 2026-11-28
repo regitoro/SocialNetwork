@@ -127,8 +127,9 @@ export function useFeed(fetchPage, { create = postsApi.createPost, filter, accep
     [patchPost],
   )
 
-  const deletePost = useCallback(async (id) => {
-    await postsApi.deletePost(id)
+  // moderation (opcional): { reason_category, message } cuando lo borra un moderador (ver DeleteContentDialog)
+  const deletePost = useCallback(async (id, moderation) => {
+    await postsApi.deletePost(id, moderation)
     setPosts((prev) => prev.filter((post) => post.id !== id))
   }, [])
 

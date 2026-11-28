@@ -6,6 +6,7 @@ import { GAME_STATUS, GAME_WHEN, GAMES_PAGE_SIZE, SPORT_OPTIONS } from '../../co
 import { useCourts } from '../../hooks/useCourts.js'
 import { usePageQuery } from '../../hooks/usePageQuery.js'
 import { canManageSports } from '../../utils/permissions.js'
+import { today } from '../../utils/calendarDates.js'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
 import Pagination from '../ui/Pagination.jsx'
@@ -22,6 +23,10 @@ function fetchGames(params, options) {
   void version
   return sportsApi.getGames(filters, options)
 }
+
+// El marcador solo se carga si el partido ya se jugó o es hoy (el backend responde 400 si no) y no está cancelado.
+// Las fechas son texto 'YYYY-MM-DD': se comparan como texto.
+const canLoadResult = (game) => game.status !== GAME_STATUS.CANCELLED && game.date <= today()
 
 // Pestaña "Partidos": chips por deporte y dos secciones, "Próximos" y "Resultados", cada una con su paginación.
 // Administrador y Administrativo: "Nuevo partido" y, en cada tarjeta, Editar, Cargar resultado y Eliminar.
@@ -50,8 +55,12 @@ function GamesTab() {
           <Pencil className="size-4" aria-hidden="true" />
           Editar
         </button>
-        {game.status !== GAME_STATUS.CANCELLED && (
-          <button type="button" onClick={() => setScoring(game)} className={SMALL_BUTTON}>
+        {canLoadResult(game) && (
+          <button
+            type="button"
+            onClick={() => setScoring(game)}
+            className={`${SMALL_BUTTON} ${game.result_pending ? 'font-semibold text-amber-700 hover:bg-amber-50' : ''}`}
+          >
             <Trophy className="size-4" aria-hidden="true" />
             {game.status === GAME_STATUS.FINISHED ? 'Corregir resultado' : 'Cargar resultado'}
           </button>

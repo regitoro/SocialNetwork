@@ -17,6 +17,8 @@ const groupsService = require('./groups.service');
 const usersService = require('./users.service');
 const adminService = require('./admin.service');
 const marketplaceService = require('./marketplace.service');
+const moderationService = require('./moderation.service');
+const { MODERATION_TYPES } = require('../libs/moderation');
 
 // Reportes: cualquier usuario reporta lo que puede ver; un Administrador los revisa (rutas en /admin).
 
@@ -25,9 +27,6 @@ const MAX_PAGE_SIZE = 50;
 const NOT_AVAILABLE = 'Este tipo de reporte aún no está disponible';
 
 // --- Objetivo del reporte (ÚNICO lugar con estas reglas) ---
-
-// "3 imágenes" / "1 imagen"
-const imagesLabel = (count) => `${count} ${count === 1 ? 'imagen' : 'imágenes'}`;
 
 // Busca el contenido reportado, valida que user lo puede ver y devuelve su autor y una copia de su texto:
 // → { reportedUserId, snapshot }
@@ -44,8 +43,7 @@ async function resolveReportTarget(user, type, id) {
     case REPORT_TARGETS.POST: {
       const post = await postsService.getViewablePost(user, id);
       const imagesCount = await PostImage.count({ where: { post_id: post.id } });
-      const parts = [post.content, imagesCount > 0 ? `[${imagesLabel(imagesCount)}]` : null].filter(Boolean);
-      target = { reportedUserId: post.user_id, snapshot: parts.join('\n\n') };
+      target = { reportedUserId: post.user_id, snapshot: postsService.postSnapshot(post.content, imagesCount) };
       break;
     }
     case REPORT_TARGETS.COMMENT: {
@@ -288,23 +286,24 @@ async function getFormattedReport(admin, reportId) {
 
 // --- Resolver (administrador) ---
 
-// Borra el contenido reutilizando las funciones de borrado de cada dominio (como Administrador).
-// Si ya no existe (404), no hay nada que borrar: el reporte solo se marca como revisado.
-async function deleteTarget(admin, report) {
+// Borra el contenido reutilizando las funciones de borrado de cada dominio (como Administrador). moderation:
+// { reasonCategory, message, reportId }: cada función crea el aviso content_removed para el autor (con la copia del
+// contenido en ese momento). Si ya no existe (404), no hay nada que borrar: el reporte solo se marca como revisado.
+async function deleteTarget(admin, report, moderation) {
   try {
     switch (report.target_type) {
       case REPORT_TARGETS.POST:
-        return await postsService.deletePost(admin, report.target_id);
+        return await postsService.deletePost(admin, report.target_id, moderation);
       case REPORT_TARGETS.COMMENT:
-        return await postsService.deleteComment(admin, report.target_id);
+        return await postsService.deleteComment(admin, report.target_id, moderation);
       case REPORT_TARGETS.MESSAGE:
-        return await chatService.deleteMessage(admin, report.target_id);
+        return await chatService.deleteMessage(admin, report.target_id, moderation);
       case REPORT_TARGETS.GROUP_MESSAGE:
-        return await groupsService.deleteGroupMessage(admin, report.target_id);
+        return await groupsService.deleteGroupMessage(admin, report.target_id, moderation);
       case REPORT_TARGETS.MARKETPLACE_POST:
-        return await marketplaceService.deleteProduct(admin, report.target_id);
+        return await marketplaceService.deleteProduct(admin, report.target_id, moderation);
       case REPORT_TARGETS.MARKETPLACE_COMMENT:
-        return await marketplaceService.deleteComment(admin, report.target_id);
+        return await marketplaceService.deleteComment(admin, report.target_id, moderation);
       case REPORT_TARGETS.USER:
         throw new HttpError(400, 'A un usuario no se le puede eliminar el contenido: usa "Suspender usuario"');
       default:
@@ -324,18 +323,40 @@ async function suspendTarget(admin, report) {
   await adminService.setStatus(admin, report.reported_user_id, false);
 }
 
+// Advertencia al autor del contenido reportado (aviso warning con la copia que se guardó al reportar).
+// Nunca lleva datos de quien reportó (solo el id del reporte, que el usuario no ve).
+async function warnAuthor(admin, report, { reasonCategory, message }) {
+  if (!report.reported_user_id) throw new HttpError(404, 'El usuario reportado ya no existe');
+  await moderationService.createModerationAction({
+    userId: report.reported_user_id,
+    moderatorId: admin.id,
+    type: MODERATION_TYPES.WARNING,
+    contentType: report.target_type,
+    snapshot: report.target_snapshot,
+    reasonCategory,
+    message,
+    reportId: report.id,
+  });
+}
+
 // Aplica action al reporte y marca como resueltos TODOS los pendientes del mismo contenido
 // (mismo target_type y target_id), con reviewed_by y reviewed_at.
+// moderation: { reasonCategory, message, alsoWarn } para warn y delete_content (ya validados en el controller).
 // → { report (actualizado), resolved_count (cuántos se resolvieron), pending_count }
 // Un reporte sobre el propio admin → 404 (para él no existe).
-async function resolveReport(admin, reportId, action) {
+async function resolveReport(admin, reportId, action, moderation = {}) {
   const report = await Report.findOne({ where: { id: reportId, [Op.and]: [excludeOwnReports(admin)] } });
   if (!report) throw new HttpError(404, 'Reporte no encontrado');
   if (report.status !== REPORT_STATUS.PENDING) {
     throw new HttpError(409, 'Este reporte ya fue resuelto');
   }
 
-  if (action === REPORT_ACTIONS.DELETE_CONTENT) await deleteTarget(admin, report);
+  const { reasonCategory, message, alsoWarn } = moderation;
+  if (action === REPORT_ACTIONS.DELETE_CONTENT) {
+    await deleteTarget(admin, report, { reasonCategory, message, reportId: report.id });
+    if (alsoWarn) await warnAuthor(admin, report, { reasonCategory, message });
+  }
+  if (action === REPORT_ACTIONS.WARN) await warnAuthor(admin, report, { reasonCategory, message });
   if (action === REPORT_ACTIONS.SUSPEND_USER) await suspendTarget(admin, report);
 
   const status = action === REPORT_ACTIONS.DISMISS ? REPORT_STATUS.DISMISSED : REPORT_STATUS.REVIEWED;

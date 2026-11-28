@@ -21,7 +21,14 @@ export const NOTIFICATION_TYPES = Object.freeze({
   COURT_REQUEST: 'court_request', // a los responsables (Administrador y Administrativo)
   COURT_APPROVED: 'court_approved', // al solicitante
   COURT_REJECTED: 'court_rejected', // al solicitante (también si se rechazó solo por "Horario ocupado")
+  // Moderación: reference_id = id del aviso (moderation_actions); sin actor (no se revela quién reportó ni moderó)
+  MODERATION_WARNING: 'moderation_warning',
+  CONTENT_REMOVED: 'content_removed',
 })
+export const MODERATION_NOTIFICATION_TYPES = Object.freeze([
+  NOTIFICATION_TYPES.MODERATION_WARNING,
+  NOTIFICATION_TYPES.CONTENT_REMOVED,
+])
 
 // Eventos de Socket.IO que manda el servidor
 export const NOTIFICATION_EVENTS = Object.freeze({

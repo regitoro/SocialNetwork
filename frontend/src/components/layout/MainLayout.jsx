@@ -14,6 +14,7 @@ import { SportsProvider } from '../../context/SportsContext.jsx'
 import { SPORTS_PATH } from '../../constants/sports.js'
 import NotificationToast from '../notifications/NotificationToast.jsx'
 import ChatToast from '../chat/ChatToast.jsx'
+import ModerationNotices from '../moderation/ModerationNotices.jsx'
 import Navbar from './Navbar.jsx'
 import Sidebar from './Sidebar.jsx'
 
@@ -72,6 +73,8 @@ function MainLayout() {
                   {/* Avisos flotantes: notificación nueva y mensaje nuevo */}
                   <NotificationToast />
                   <ChatToast />
+                  {/* Avisos de moderación sin confirmar: modal que solo se cierra con "Entendido" */}
+                  <ModerationNotices />
                 </div>
                 </SportsProvider>
               </GroupsProvider>

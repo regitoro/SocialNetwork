@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, LogOut, UserRound } from 'lucide-react'
+import { ChevronDown, LogOut, ShieldAlert, UserRound } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useClickOutside } from '../../hooks/useClickOutside.js'
 import { profilePath } from '../../constants/users.js'
+import { MODERATION_PATH } from '../../constants/moderation.js'
 import Avatar from '../ui/Avatar.jsx'
 
 const ITEM_CLASS =
@@ -61,6 +62,10 @@ function UserMenu() {
           <Link to={profilePath(user.username)} role="menuitem" onClick={close} className={ITEM_CLASS}>
             <UserRound className="size-4" aria-hidden="true" />
             Mi perfil
+          </Link>
+          <Link to={MODERATION_PATH} role="menuitem" onClick={close} className={ITEM_CLASS}>
+            <ShieldAlert className="size-4" aria-hidden="true" />
+            Avisos de moderación
           </Link>
           <button
             type="button"

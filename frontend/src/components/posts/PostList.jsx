@@ -28,8 +28,8 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
   const EmptyIcon = empty.icon ?? DEFAULT_EMPTY.icon
   const ActionIcon = empty.action?.icon
 
-  const handleDelete = async (id) => {
-    await feed.deletePost(id)
+  const handleDelete = async (id, moderation) => {
+    await feed.deletePost(id, moderation)
     onDeleted?.(id)
   }
 

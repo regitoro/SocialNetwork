@@ -23,6 +23,9 @@ const NOTIFICATION_TYPES = Object.freeze({
   COURT_REQUEST: 'court_request', // reference_id = id del apartado (a los responsables: Administrador y Administrativo)
   COURT_APPROVED: 'court_approved', // reference_id = id del apartado (al solicitante)
   COURT_REJECTED: 'court_rejected', // reference_id = id del apartado (al solicitante; también si se rechazó solo)
+  // reference_id = id de moderation_actions. actor_id = null (los avisos de moderación no revelan a nadie)
+  MODERATION_WARNING: 'moderation_warning', // recibiste una advertencia
+  CONTENT_REMOVED: 'content_removed', // se eliminó contenido tuyo
 });
 
 // Tipos cuyo reference_id es el id de un post (al borrar el post se borran todos)
@@ -55,6 +58,12 @@ const COURT_NOTIFICATION_TYPES = Object.freeze([
   NOTIFICATION_TYPES.COURT_REJECTED,
 ]);
 
+// Tipos cuyo reference_id es el id de un aviso de moderación (moderation_actions)
+const MODERATION_NOTIFICATION_TYPES = Object.freeze([
+  NOTIFICATION_TYPES.MODERATION_WARNING,
+  NOTIFICATION_TYPES.CONTENT_REMOVED,
+]);
+
 // Eventos de Socket.IO que el servidor emite al usuario (sala user:<id>)
 const NOTIFICATION_EVENTS = Object.freeze({
   // unread_count: null cuando es un aviso masivo (notifyMany): el frontend suma 1
@@ -70,5 +79,6 @@ module.exports = {
   GROUP_NOTIFICATION_TYPES,
   MARKETPLACE_NOTIFICATION_TYPES,
   COURT_NOTIFICATION_TYPES,
+  MODERATION_NOTIFICATION_TYPES,
   NOTIFICATION_EVENTS,
 };

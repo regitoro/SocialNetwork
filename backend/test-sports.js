@@ -109,15 +109,68 @@ async function tests() {
 
   const noScore = await call('PATCH', `/sports/games/${game.id}`, carla.token, { status: 'finished' });
   check('terminar sin marcador → 400', noScore.status === 400, noScore.data.message);
-  const scored = await call('PATCH', `/sports/games/${game.id}`, carla.token, { status: 'finished', home_score: 3, away_score: 1 });
-  show('PATCH /sports/games/:id (cargar marcador)', scored);
-  check('cargar el marcador → finished 3-1', scored.status === 200 && scored.data.game.status === 'finished' && scored.data.game.home_score === 3 && scored.data.game.away_score === 1);
+  const futureScore = await call('PATCH', `/sports/games/${game.id}`, carla.token, { status: 'finished', home_score: 3, away_score: 1 });
+  check(
+    'cargar el resultado de un partido futuro → 400',
+    futureScore.status === 400 && futureScore.data.message === 'Solo puedes cargar el resultado de partidos que ya se jugaron o son hoy',
+    futureScore.data.message
+  );
   check('un Alumno no edita partidos → 403', (await call('PATCH', `/sports/games/${game.id}`, ana.token, { title: 'Hackeado' })).status === 403);
+
+  // Partidos con fecha pasada: se pueden crear (sin cancha: no se aparta nada), incluso con su marcador
+  const yesterday = addDays(day, -1);
+  const pastData = { ...gameData, title: 'Amistoso de la semana pasada', date: addDays(day, -7), court_id: null };
+  const pastGame = await call('POST', '/sports/games', carla.token, pastData);
+  if (pastGame.data.game) createdGames.push(pastGame.data.game.id);
+  check(
+    'crear un partido con fecha pasada → 201 con result_pending',
+    pastGame.status === 201 && pastGame.data.game.status === 'scheduled' && pastGame.data.game.result_pending === true
+  );
+  const pastScored = await call('POST', '/sports/games', carla.token, { ...pastData, title: 'Partido ya jugado', status: 'finished', home_score: 2, away_score: 2 });
+  if (pastScored.data.game) createdGames.push(pastScored.data.game.id);
+  check(
+    'crear un partido pasado con su marcador en la misma petición → finished 2-2',
+    pastScored.status === 201 && pastScored.data.game.status === 'finished' && pastScored.data.game.home_score === 2 && pastScored.data.game.result_pending === false
+  );
+  check(
+    'crear un partido futuro con marcador → 400',
+    (await call('POST', '/sports/games', carla.token, { ...gameData, court_id: null, status: 'finished', home_score: 1, away_score: 0 })).status === 400
+  );
+  const scored = await call('PATCH', `/sports/games/${pastGame.data.game.id}`, carla.token, { status: 'finished', home_score: 3, away_score: 1 });
+  show('PATCH /sports/games/:id (cargar marcador)', scored);
+  check(
+    'cargar el marcador de un partido pasado → finished 3-1, sin result_pending',
+    scored.status === 200 && scored.data.game.status === 'finished' && scored.data.game.home_score === 3 && scored.data.game.away_score === 1 && scored.data.game.result_pending === false
+  );
+  const todayGame = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Partido de hoy', date: day, time: '07:00', court_id: null });
+  if (todayGame.data.game) createdGames.push(todayGame.data.game.id);
+  check(
+    'un partido de hoy acepta el resultado',
+    (await call('PATCH', `/sports/games/${todayGame.data.game.id}`, carla.token, { status: 'finished', home_score: 0, away_score: 1 })).status === 200
+  );
+  check('pasar a terminado con una fecha futura → 400', (await call('PATCH', `/sports/games/${todayGame.data.game.id}`, carla.token, { date: addDays(day, 3) })).status === 400);
+  const pendingGame = await call('POST', '/sports/games', carla.token, { ...pastData, title: 'Sin resultado', date: yesterday });
+  if (pendingGame.data.game) createdGames.push(pendingGame.data.game.id);
+  const futureCancelled = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Cancelado a futuro', date: D2, court_id: null });
+  if (futureCancelled.data.game) createdGames.push(futureCancelled.data.game.id);
+  check(
+    'cancelar un partido futuro se permite',
+    (await call('PATCH', `/sports/games/${futureCancelled.data.game.id}`, carla.token, { status: 'cancelled' })).data?.game?.status === 'cancelled'
+  );
 
   const results = await call('GET', '/sports/games?when=results&sport=futbol&limit=50', ana.token);
   const upcoming = await call('GET', '/sports/games?when=upcoming&limit=50', ana.token);
-  check('terminado: aparece en Resultados y no en Próximos', results.data.games.some((g) => g.id === game.id) && !upcoming.data.games.some((g) => g.id === game.id));
-  check('el Alumno ve el partido con can_edit false', results.data.games.find((g) => g.id === game.id)?.can_edit === false);
+  const inResults = (id) => results.data.games.some((g) => g.id === id);
+  const inUpcoming = (id) => upcoming.data.games.some((g) => g.id === id);
+  const finishedId = pastGame.data.game.id;
+  check('terminado: aparece en Resultados y no en Próximos', inResults(finishedId) && !inUpcoming(finishedId));
+  check(
+    'programado con fecha pasada: en Resultados con result_pending',
+    inResults(pendingGame.data.game.id) && !inUpcoming(pendingGame.data.game.id) && results.data.games.find((g) => g.id === pendingGame.data.game.id).result_pending === true
+  );
+  check('cancelado (aunque sea futuro): en Resultados y no en Próximos', inResults(futureCancelled.data.game.id) && !inUpcoming(futureCancelled.data.game.id));
+  check('programado futuro: en Próximos con result_pending false', inUpcoming(game.id) && upcoming.data.games.find((g) => g.id === game.id).result_pending === false);
+  check('el Alumno ve el partido con can_edit false', results.data.games.find((g) => g.id === finishedId)?.can_edit === false);
 
   const nextGame = await call('POST', '/sports/games', admin.token, { ...gameData, title: 'Semifinal', date: D2, time: '12:00', court_id: null });
   createdGames.push(nextGame.data.game.id);
@@ -129,7 +182,7 @@ async function tests() {
     up.includes(nextGame.data.game.id) && up.indexOf(laterGame.data.game.id) < up.indexOf(nextGame.data.game.id)
   );
   check('when inválido → 400', (await call('GET', '/sports/games?when=ayer', ana.token)).status === 400);
-  check('reabrir un partido (scheduled) borra el marcador', (await call('PATCH', `/sports/games/${game.id}`, carla.token, { status: 'scheduled' })).data.game.home_score === null);
+  check('reabrir un partido (scheduled) borra el marcador', (await call('PATCH', `/sports/games/${finishedId}`, carla.token, { status: 'scheduled' })).data.game.home_score === null);
   check('borrar partido (Administrativo) → 204', (await call('DELETE', `/sports/games/${laterGame.data.game.id}`, carla.token)).status === 204);
   check('el partido borrado → 404', (await call('GET', `/sports/games/${laterGame.data.game.id}`, ana.token)).status === 404);
 

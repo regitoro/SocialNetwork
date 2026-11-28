@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Ban, CircleCheck, ExternalLink, Trash2, X, XCircle } from 'lucide-react'
+import { Ban, CircleCheck, ExternalLink, ShieldAlert, Trash2, X, XCircle } from 'lucide-react'
 import * as adminApi from '../../api/admin.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { REPORT_ACTIONS, REPORT_STATUS, REPORT_TARGETS } from '../../constants/reports.js'
@@ -8,6 +8,7 @@ import { profilePath } from '../../constants/users.js'
 import { formatDateTime } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
+import ModerationDialog from '../ui/ModerationDialog.jsx'
 import Modal from '../ui/Modal.jsx'
 import { CategoryBadge, DeletedBadge, ReportStatusBadge, SameTargetBadge, TargetTypeLabel } from './ReportBadges.jsx'
 
@@ -17,6 +18,35 @@ const DELETE_MESSAGES = {
   [REPORT_TARGETS.COMMENT]: 'Se borrará el comentario.',
   [REPORT_TARGETS.MESSAGE]: 'Se borrará el mensaje de la conversación.',
   [REPORT_TARGETS.GROUP_MESSAGE]: 'Se borrará el mensaje del chat del grupo.',
+  [REPORT_TARGETS.MARKETPLACE_POST]: 'Se borrará el producto con sus imágenes y preguntas.',
+  [REPORT_TARGETS.MARKETPLACE_COMMENT]: 'Se borrará la pregunta.',
+}
+
+// Acciones que piden el motivo (ModerationDialog en lugar de ConfirmDialog): el autor recibe un aviso
+const MODERATION_ACTIONS = [REPORT_ACTIONS.WARN, REPORT_ACTIONS.DELETE_CONTENT]
+
+// Texto del ModerationDialog de cada acción con motivo
+function getModerationProps(action, report) {
+  const others =
+    report.same_target_count > 1 ? ' También se resolverán los demás reportes pendientes de este contenido.' : ''
+  const author = report.reported_user?.username ?? 'el autor'
+  if (action === REPORT_ACTIONS.WARN) {
+    return {
+      title: `¿Enviar una advertencia a ${author}?`,
+      description: `El contenido no se borra. ${author} verá el aviso la próxima vez que entre y el reporte quedará revisado.${others}`,
+      confirmLabel: 'Enviar advertencia',
+      loadingLabel: 'Enviando...',
+      danger: false,
+    }
+  }
+  return {
+    title: '¿Eliminar el contenido?',
+    description: `${DELETE_MESSAGES[report.target_type] ?? ''} Esta acción no se puede deshacer.${others}`,
+    confirmLabel: 'Eliminar',
+    loadingLabel: 'Eliminando...',
+    danger: true,
+    alsoWarnOption: true,
+  }
 }
 
 // Texto del diálogo de confirmación de cada acción
@@ -39,14 +69,6 @@ function getConfirmProps(action, report) {
         confirmLabel: 'Marcar como revisado',
         loadingLabel: 'Guardando...',
         danger: false,
-      }
-    case REPORT_ACTIONS.DELETE_CONTENT:
-      return {
-        title: '¿Eliminar el contenido?',
-        message: `${DELETE_MESSAGES[report.target_type] ?? ''} Esta acción no se puede deshacer.${others}`,
-        confirmLabel: 'Eliminar',
-        loadingLabel: 'Eliminando...',
-        danger: true,
       }
     default:
       return {
@@ -78,7 +100,9 @@ function Field({ label, children }) {
   )
 }
 
-// Panel con un reporte completo y, si está pendiente, sus acciones (cada una con ConfirmDialog).
+// Panel con un reporte completo y, si está pendiente, sus acciones: Descartar, Marcar como revisado y Suspender con
+// ConfirmDialog; Enviar advertencia y Eliminar contenido con ModerationDialog (motivo obligatorio, mensaje opcional y,
+// al eliminar, "Enviar también una advertencia").
 // onResolved(result, action): result = { report, resolved_count, pending_count } de la API.
 function ReportDetail({ report, onClose, onResolved }) {
   const { user: me } = useAuth()
@@ -88,10 +112,12 @@ function ReportDetail({ report, onClose, onResolved }) {
 
   const canDelete = report.target_type !== REPORT_TARGETS.USER && report.target_exists
   const canSuspend = Boolean(report.reported_user) && report.reported_user.id !== me.id
+  const canWarn = Boolean(report.reported_user)
+  const needsReason = MODERATION_ACTIONS.includes(action)
 
-  // Si falla, ConfirmDialog muestra el error y se queda abierto
-  const confirm = async () => {
-    const result = await adminApi.resolveReport(report.id, action)
+  // Si falla, el diálogo muestra el error y se queda abierto. extra: { reason_category, message, also_warn? }
+  const confirm = async (extra) => {
+    const result = await adminApi.resolveReport(report.id, action, extra)
     onResolved(result, action)
   }
 
@@ -206,6 +232,16 @@ function ReportDetail({ report, onClose, onResolved }) {
               Eliminar contenido
             </button>
           )}
+          {canWarn && (
+            <button
+              type="button"
+              onClick={() => setAction(REPORT_ACTIONS.WARN)}
+              className={`${actionButton} border border-amber-300 text-amber-700 hover:bg-amber-50`}
+            >
+              <ShieldAlert className="size-4" aria-hidden="true" />
+              Enviar advertencia
+            </button>
+          )}
           {canSuspend && (
             <button
               type="button"
@@ -220,8 +256,14 @@ function ReportDetail({ report, onClose, onResolved }) {
       )}
 
       <ConfirmDialog
-        open={action !== null}
-        {...(action ? getConfirmProps(action, report) : {})}
+        open={action !== null && !needsReason}
+        {...(action && !needsReason ? getConfirmProps(action, report) : {})}
+        onConfirm={() => confirm()}
+        onClose={() => setAction(null)}
+      />
+      <ModerationDialog
+        open={needsReason}
+        {...(needsReason ? getModerationProps(action, report) : {})}
         onConfirm={confirm}
         onClose={() => setAction(null)}
       />

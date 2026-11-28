@@ -1,4 +1,5 @@
 import api from './axios.js'
+import { moderationBody } from './moderation.js'
 
 // Una función por endpoint de /api/marketplace.
 // product: { id, title, description, price (número; 0 = gratis), is_free, is_available, category: { id, name },
@@ -60,8 +61,9 @@ export async function updateProduct(id, changes) {
   return data.product
 }
 
-export async function deleteProduct(id) {
-  await api.delete(`/marketplace/${id}`)
+// moderation (opcional): { reason_category, message } cuando lo borra un moderador que no es el autor
+export async function deleteProduct(id, moderation) {
+  await api.delete(`/marketplace/${id}`, moderationBody(moderation))
 }
 
 // Crea o reutiliza la conversación con el vendedor → conversation_id
@@ -99,8 +101,9 @@ export async function getReplies(commentId, { cursor, limit } = {}) {
 }
 
 // → { comments_count }
-export async function deleteComment(commentId) {
-  const { data } = await api.delete(`/marketplace/comments/${commentId}`)
+// moderation (opcional): { reason_category, message } cuando lo borra un moderador que no es el autor
+export async function deleteComment(commentId, moderation) {
+  const { data } = await api.delete(`/marketplace/comments/${commentId}`, moderationBody(moderation))
   return data
 }
 

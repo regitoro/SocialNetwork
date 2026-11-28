@@ -1,6 +1,7 @@
 const reportsService = require('../service/reports.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
 const { readPositiveInt, readOptionalPositiveInt } = require('../libs/validators');
+const { readModeration } = require('../libs/moderation');
 const {
   REPORT_TARGETS,
   REPORT_CATEGORIES,
@@ -73,11 +74,23 @@ const getPendingCount = asyncHandler(async (req, res) => {
   res.json({ pending_count: await reportsService.countPending(req.user) });
 });
 
-// PATCH /admin/reports/:id { action } → { report, resolved_count, pending_count }
+// Acciones que piden el motivo (reason_category) y aceptan un mensaje para el autor
+const ACTIONS_WITH_REASON = [REPORT_ACTIONS.WARN, REPORT_ACTIONS.DELETE_CONTENT];
+
+// PATCH /admin/reports/:id { action, reason_category?, message?, also_warn? } → { report, resolved_count, pending_count }
+// warn y delete_content: reason_category obligatoria y message opcional. also_warn (solo delete_content): true
+// para registrar también una advertencia.
 const resolveReport = asyncHandler(async (req, res) => {
+  const body = req.body || {};
   const reportId = readPositiveInt(req.params.id, 'El id del reporte');
-  const action = readEnum((req.body || {}).action, ACTION_VALUES, 'La acción');
-  res.json(await reportsService.resolveReport(req.user, reportId, action));
+  const action = readEnum(body.action, ACTION_VALUES, 'La acción');
+  const needsReason = ACTIONS_WITH_REASON.includes(action);
+  const moderation = needsReason ? readModeration(body, { required: true }) : {};
+  if (body.also_warn !== undefined && typeof body.also_warn !== 'boolean') {
+    throw new HttpError(400, 'also_warn debe ser true o false');
+  }
+  const alsoWarn = action === REPORT_ACTIONS.DELETE_CONTENT && body.also_warn === true;
+  res.json(await reportsService.resolveReport(req.user, reportId, action, { ...moderation, alsoWarn }));
 });
 
 module.exports = { createReport, listReports, getPendingCount, resolveReport };

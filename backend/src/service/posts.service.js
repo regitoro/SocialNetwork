@@ -12,6 +12,8 @@ const { getImageUrl } = require('../libs/storage');
 const mediaService = require('./media.service');
 const notificationsService = require('./notifications.service');
 const groupsService = require('./groups.service');
+const moderationService = require('./moderation.service');
+const { MODERATION_CONTENT_TYPES } = require('../libs/moderation');
 
 // Límites que también usa el controller para validar
 const MAX_POST_CONTENT = 5000;
@@ -494,7 +496,17 @@ async function updatePost(user, postId, { content, level_id }) {
 }
 
 // Pueden borrar: el autor, un Administrador y, en un post de grupo, los admins del grupo
-async function deletePost(user, postId) {
+// "3 imágenes" / "1 imagen"
+const imagesLabel = (count) => `${count} ${count === 1 ? 'imagen' : 'imágenes'}`;
+
+// Copia de un post para los reportes y los avisos de moderación: su texto + "[N imágenes]"
+function postSnapshot(content, imagesCount) {
+  return [content, imagesCount > 0 ? `[${imagesLabel(imagesCount)}]` : null].filter(Boolean).join('\n\n');
+}
+
+// moderation: { reasonCategory, message, reportId }. Si la borra alguien que no es el autor (un Administrador o un
+// admin del grupo), el motivo es obligatorio y el autor recibe el aviso content_removed (moderation.service).
+async function deletePost(user, postId, moderation = {}) {
   const post = await findPostToDelete(user, postId);
   if (!(await canDeletePost(user, post))) {
     throw new HttpError(403, 'No tienes permiso para eliminar esta publicación');
@@ -503,6 +515,12 @@ async function deletePost(user, postId) {
     (row) => row.image_id
   );
   await sequelize.transaction(async (transaction) => {
+    await moderationService.recordContentRemoval(
+      user,
+      { authorId: post.user_id, contentType: MODERATION_CONTENT_TYPES.POST, snapshot: postSnapshot(post.content, imageIds.length) },
+      moderation,
+      { transaction }
+    );
     await post.destroy({ transaction }); // likes, comentarios y post_images se borran en cascada
     // reference_id no es FK (no hay cascada): se quitan a mano los avisos que apuntaban a este post
     await notificationsService.removeNotificationsByReference(
@@ -544,6 +562,8 @@ const engagement = createEngagement({
   assertCanComment: (viewer, post) => assertCanInteract(post),
   findCommentToDelete,
   commentOwnerIdOf: (comment) => comment.post.user_id,
+  moderation: moderationService,
+  commentContentType: MODERATION_CONTENT_TYPES.COMMENT,
   pageSize,
 });
 
@@ -557,9 +577,11 @@ const getReplies = (viewer, commentId, pagination) => engagement.getReplies(view
 // content ya validado (máximo MAX_COMMENT_CONTENT); parentId opcional (responder) → { comment, comments_count }
 const addComment = (viewer, postId, content, parentId) => engagement.addComment(viewer, postId, content, parentId);
 // Lo borran su autor, el autor del post o un Administrador → { comments_count }
-const deleteComment = (user, commentId) => engagement.deleteComment(user, commentId);
+// moderation: { reasonCategory, message, reportId } (obligatorio el motivo si lo borra un Administrador ajeno)
+const deleteComment = (user, commentId, moderation) => engagement.deleteComment(user, commentId, moderation);
 
 module.exports = {
+  postSnapshot,
   FEED_FILTERS,
   MAX_POST_CONTENT,
   MAX_POST_IMAGES,

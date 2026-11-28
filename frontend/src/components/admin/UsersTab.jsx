@@ -14,6 +14,7 @@ import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import Pagination from '../ui/Pagination.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
 import { ApprovalButtons, ResetPasswordButton, RoleSelect, StatusButton, UserStatusBadge } from './AdminUserActions.jsx'
+import { UserModerationModal, WarningsButton } from './UserModeration.jsx'
 import CreateUserModal from './CreateUserModal.jsx'
 import { TempPasswordModal } from './TempPassword.jsx'
 
@@ -151,6 +152,7 @@ function UsersTab() {
   const [pending, setPending] = useState(null)
   // Aviso flotante: { id, ok, text }. id nuevo en cada aviso para que su tiempo empiece de cero.
   const [toast, setToast] = useState(null)
+  const [historyUser, setHistoryUser] = useState(null) // usuario cuyo historial de avisos se está viendo
   const closeToast = useCallback(() => setToast(null), [])
   const showToast = (ok, text) => setToast({ id: Date.now(), ok, text })
 
@@ -195,6 +197,7 @@ function UsersTab() {
     onApprove: () => setPending({ type: 'approve', user }),
     onReject: () => setPending({ type: 'reject', user }),
     onResetPassword: () => setPending({ type: 'reset', user }),
+    onShowWarnings: () => setHistoryUser(user),
   })
 
   const users = data?.users ?? []
@@ -306,6 +309,7 @@ function UsersTab() {
                   <th scope="col" className="px-4 py-3">Email</th>
                   <th scope="col" className="px-4 py-3">Rol</th>
                   <th scope="col" className="px-4 py-3">Estado</th>
+                  <th scope="col" className="px-4 py-3 text-center">Advertencias</th>
                   {/* Registro y Posts solo en pantallas muy anchas: así caben las acciones (en celular van en la tarjeta) */}
                   <th scope="col" className="hidden px-4 py-3 2xl:table-cell">Registro</th>
                   <th scope="col" className="hidden px-4 py-3 text-right 2xl:table-cell">Posts</th>
@@ -341,6 +345,7 @@ function UsersTab() {
       />
 
       <CreateUserModal open={creating} onClose={() => setCreating(false)} onCreated={retry} />
+      <UserModerationModal user={historyUser} onClose={() => setHistoryUser(null)} />
       <TempPasswordModal result={tempPassword} onClose={() => setTempPassword(null)} />
 
       {toast && (
@@ -378,7 +383,7 @@ function UserActions({ user, isMe, onToggleStatus, onApprove, onReject, onResetP
   )
 }
 
-function UserRow({ user, isMe, onChangeRole, ...actions }) {
+function UserRow({ user, isMe, onChangeRole, onShowWarnings, ...actions }) {
   return (
     <tr className={isMe ? 'bg-primary-light/40' : undefined}>
       <td className="max-w-48 px-4 py-3">
@@ -393,6 +398,9 @@ function UserRow({ user, isMe, onChangeRole, ...actions }) {
       <td className="px-4 py-3">
         <UserStatusBadge user={user} />
       </td>
+      <td className="px-4 py-3 text-center">
+        <WarningsButton user={user} onClick={onShowWarnings} />
+      </td>
       <td className="hidden px-4 py-3 whitespace-nowrap text-gray-600 2xl:table-cell">{formatDate(user.created_at)}</td>
       <td className="hidden px-4 py-3 text-right text-gray-600 tabular-nums 2xl:table-cell">{user.posts_count}</td>
       <td className="px-4 py-3">
@@ -402,7 +410,7 @@ function UserRow({ user, isMe, onChangeRole, ...actions }) {
   )
 }
 
-function UserCard({ user, isMe, onChangeRole, ...actions }) {
+function UserCard({ user, isMe, onChangeRole, onShowWarnings, ...actions }) {
   return (
     <li className={`rounded-xl border border-gray-200 p-4 shadow-sm ${isMe ? 'bg-primary-light/40' : 'bg-surface'}`}>
       <div className="flex items-center justify-between gap-3">
@@ -414,6 +422,9 @@ function UserCard({ user, isMe, onChangeRole, ...actions }) {
       </p>
       <p className="mt-0.5 text-xs text-gray-500">
         Registro: {formatDate(user.created_at)} · {user.posts_count === 1 ? '1 publicación' : `${user.posts_count} publicaciones`}
+      </p>
+      <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-500">
+        Advertencias: <WarningsButton user={user} onClick={onShowWarnings} />
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="min-w-40 flex-1">

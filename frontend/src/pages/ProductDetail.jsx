@@ -23,10 +23,10 @@ import { profilePath } from '../constants/users.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { formatPrice } from '../utils/formatPrice.js'
-import { canDeleteProduct, canDeleteProductComment, canEditProduct } from '../utils/permissions.js'
+import { canDeleteProduct, canDeleteProductComment, canEditProduct, isModeratorDelete } from '../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../utils/timeAgo.js'
 import Avatar from '../components/ui/Avatar.jsx'
-import ConfirmDialog from '../components/ui/ConfirmDialog.jsx'
+import DeleteContentDialog from '../components/ui/DeleteContentDialog.jsx'
 import DropdownMenu from '../components/ui/DropdownMenu.jsx'
 import FeedbackToast from '../components/ui/FeedbackToast.jsx'
 import ImageCarousel from '../components/ui/ImageCarousel.jsx'
@@ -178,8 +178,8 @@ function ProductDetail({ id }) {
     }
   }
 
-  const handleDelete = async () => {
-    await marketplaceApi.deleteProduct(product.id)
+  const handleDelete = async (moderation) => {
+    await marketplaceApi.deleteProduct(product.id, moderation)
     navigate(MARKETPLACE_PATH, { replace: true })
   }
 
@@ -346,6 +346,7 @@ function ProductDetail({ id }) {
             targetId={product.id}
             api={marketplaceApi.productCommentsApi}
             canDelete={(comment) => canDeleteProductComment(user, comment, product)}
+            ownerId={product.seller.id}
             reportType={REPORT_TARGETS.MARKETPLACE_COMMENT}
             onCountChange={(comments_count) => patchProduct({ comments_count })}
             closedMessage={product.is_available ? null : 'Este producto ya no acepta preguntas'}
@@ -370,8 +371,9 @@ function ProductDetail({ id }) {
           notify('success', 'Producto actualizado')
         }}
       />
-      <ConfirmDialog
+      <DeleteContentDialog
         open={confirmingDelete}
+        moderating={isModeratorDelete(user, product.seller.id)}
         title="¿Eliminar este producto?"
         message={
           isSeller

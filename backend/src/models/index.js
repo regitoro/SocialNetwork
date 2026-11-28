@@ -15,6 +15,7 @@ const { Message, MessageSchema } = require('./message.model');
 const { Report, ReportSchema } = require('./report.model');
 const { Notice, NoticeSchema } = require('./notice.model');
 const { SimulatedEmail, SimulatedEmailSchema } = require('./simulated_email.model');
+const { ModerationAction, ModerationActionSchema } = require('./moderation_action.model');
 const { UserGroup, UserGroupSchema } = require('./user_group.model');
 const { GroupMember, GroupMemberSchema } = require('./group_member.model');
 const { GroupMessage, GroupMessageSchema } = require('./group_message.model');
@@ -50,6 +51,7 @@ function setupModels(sequelize) {
   Report.init(ReportSchema, Report.config(sequelize));
   Notice.init(NoticeSchema, Notice.config(sequelize));
   SimulatedEmail.init(SimulatedEmailSchema, SimulatedEmail.config(sequelize));
+  ModerationAction.init(ModerationActionSchema, ModerationAction.config(sequelize));
   UserGroup.init(UserGroupSchema, UserGroup.config(sequelize));
   GroupMember.init(GroupMemberSchema, GroupMember.config(sequelize));
   GroupMessage.init(GroupMessageSchema, GroupMessage.config(sequelize));
@@ -156,6 +158,12 @@ function setupModels(sequelize) {
   // users 1 ─ N simulated_emails (destinatario; al borrar el usuario el correo se conserva)
   User.hasMany(SimulatedEmail, { as: 'simulatedEmails', foreignKey: 'user_id', onDelete: 'SET NULL' });
   SimulatedEmail.belongsTo(User, { as: 'user', foreignKey: 'user_id', onDelete: 'SET NULL' });
+
+  // Avisos de moderación: los recibe user_id; los envía moderator_id; report_id es el reporte que los originó
+  User.hasMany(ModerationAction, { as: 'moderationActions', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  ModerationAction.belongsTo(User, { as: 'user', foreignKey: 'user_id', onDelete: 'CASCADE' });
+  ModerationAction.belongsTo(User, { as: 'moderator', foreignKey: 'moderator_id', onDelete: 'SET NULL' });
+  ModerationAction.belongsTo(Report, { as: 'report', foreignKey: 'report_id', onDelete: 'SET NULL' });
 
   // users 1 ─ N user_groups (el creador = admin principal). RESTRICT: no se puede borrar un usuario que creó grupos.
   User.hasMany(UserGroup, { as: 'ownedGroups', foreignKey: 'created_by', onDelete: 'RESTRICT' });
@@ -288,6 +296,7 @@ module.exports = {
   Report,
   Notice,
   SimulatedEmail,
+  ModerationAction,
   UserGroup,
   GroupMember,
   GroupMessage,

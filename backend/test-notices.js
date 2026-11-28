@@ -124,7 +124,7 @@ async function tests() {
   check('autor suspendido → la noticia se sigue viendo', (await call('GET', `/notices/${notice.id}`, alumno.token)).status === 200);
   await User.update({ is_active: true }, { where: { id: admvo.user.id } });
 
-  const adminDelete = await call('DELETE', `/notices/${notice.id}`, admin.token);
+  const adminDelete = await call('DELETE', `/notices/${notice.id}`, admin.token, { reason_category: 'other' });
   check('un Administrador borra la noticia de otro → 204', adminDelete.status === 204);
   check('después de borrarla → 404', (await call('GET', `/notices/${notice.id}`, alumno.token)).status === 404);
 
@@ -210,7 +210,7 @@ async function tests() {
     sequelize.options.logging = previousLogging;
   }
   check(`notifyMany: ${activeOthers} notificaciones con UNA sola consulta INSERT`, inserts.length === 1 && (await noticeRows(direct.id)).length === activeOthers, `${inserts.length} INSERT`);
-  await noticesService.deleteNotice({ id: admin.user.id, role: ROLES.ADMINISTRADOR }, direct.id);
+  await noticesService.deleteNotice({ id: admin.user.id, role: ROLES.ADMINISTRADOR }, direct.id, { reasonCategory: 'other' });
 
   // --- Filtros, búsqueda y paginación ---
   const tag = `zq${suffix}`; // texto único para aislar las noticias de esta prueba

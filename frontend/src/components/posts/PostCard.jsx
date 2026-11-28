@@ -7,10 +7,10 @@ import { groupPath } from '../../constants/groups.js'
 import { getLevelDisplay } from '../../constants/levels.js'
 import { REPORT_TARGETS } from '../../constants/reports.js'
 import { profilePath } from '../../constants/users.js'
-import { canDeleteComment, canDeletePost, canEditPost, canReport } from '../../utils/permissions.js'
+import { canDeleteComment, canDeletePost, canEditPost, canReport, isModeratorDelete } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
-import ConfirmDialog from '../ui/ConfirmDialog.jsx'
+import DeleteContentDialog from '../ui/DeleteContentDialog.jsx'
 import DropdownMenu from '../ui/DropdownMenu.jsx'
 import ReportDialog from '../ui/ReportDialog.jsx'
 import CommentSection from './CommentSection.jsx'
@@ -189,17 +189,20 @@ function PostCard({
           targetId={post.id}
           api={postCommentsApi}
           canDelete={(comment) => canDeleteComment(user, comment, post)}
+          ownerId={post.author.id}
           reportType={REPORT_TARGETS.COMMENT}
           onCountChange={handleCommentsCount}
           readOnly={readOnly}
         />
       )}
 
-      <ConfirmDialog
+      {/* Si la borra un Administrador o un admin del grupo (no el autor), pide el motivo y el autor recibe un aviso */}
+      <DeleteContentDialog
         open={confirmingDelete}
+        moderating={isModeratorDelete(user, post.author.id)}
         title="¿Eliminar publicación?"
         message="También se borrarán sus likes y comentarios. Esta acción no se puede deshacer."
-        onConfirm={() => onDelete(post.id)}
+        onConfirm={(moderation) => onDelete(post.id, moderation)}
         onClose={() => setConfirmingDelete(false)}
       />
       <ReportDialog

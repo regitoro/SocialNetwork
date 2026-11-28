@@ -1,4 +1,5 @@
 import api from './axios.js'
+import { moderationBody } from './moderation.js'
 
 // Una función por endpoint de /api/posts. Cada una devuelve el JSON del backend ya "desempacado".
 
@@ -36,8 +37,9 @@ export async function updatePost(id, changes) {
   return data.post
 }
 
-export async function deletePost(id) {
-  await api.delete(`/posts/${id}`)
+// moderation (opcional): { reason_category, message } cuando lo borra un moderador que no es el autor
+export async function deletePost(id, moderation) {
+  await api.delete(`/posts/${id}`, moderationBody(moderation))
 }
 
 // → { liked, likes_count }
@@ -67,8 +69,9 @@ export async function getReplies(commentId, { cursor, limit } = {}) {
 }
 
 // → { comments_count }
-export async function deleteComment(commentId) {
-  const { data } = await api.delete(`/posts/comments/${commentId}`)
+// moderation (opcional): { reason_category, message } cuando lo borra un moderador que no es el autor
+export async function deleteComment(commentId, moderation) {
+  const { data } = await api.delete(`/posts/comments/${commentId}`, moderationBody(moderation))
   return data
 }
 

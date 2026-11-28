@@ -19,6 +19,8 @@ const { formatChatMessage } = require('../libs/chat');
 const { emitToUser, emitToRoom, addUserToRoom, removeUserFromRoom, closeRoom, runAfterCommit } = require('../libs/socket');
 const mediaService = require('./media.service');
 const notificationsService = require('./notifications.service');
+const moderationService = require('./moderation.service');
+const { MODERATION_CONTENT_TYPES } = require('../libs/moderation');
 
 // Se requiere dentro de las funciones (y no arriba) para evitar una dependencia circular: posts.service
 // usa loadGroupContext (publicaciones de grupo) y users.service requiere posts.service.
@@ -776,7 +778,8 @@ async function findMemberMessage(user, messageId) {
 
 // Borra un mensaje de grupo (moderación: solo el Administrador de la plataforma, desde los reportes).
 // Avisa a la sala (group:message:deleted) y manda a los demás miembros su contador (podía estar sin leer).
-async function deleteGroupMessage(user, messageId) {
+// moderation: { reasonCategory, message, reportId } (obligatorio el motivo: el autor recibe content_removed)
+async function deleteGroupMessage(user, messageId, moderation = {}) {
   if (!isPlatformAdmin(user)) {
     throw new HttpError(403, 'No tienes permiso para eliminar este mensaje');
   }
@@ -784,7 +787,15 @@ async function deleteGroupMessage(user, messageId) {
   if (!message) throw new HttpError(404, 'Mensaje no encontrado');
 
   const { group_id, user_id } = message;
-  await message.destroy();
+  await sequelize.transaction(async (transaction) => {
+    await moderationService.recordContentRemoval(
+      user,
+      { authorId: user_id, contentType: MODERATION_CONTENT_TYPES.GROUP_MESSAGE, snapshot: message.content },
+      moderation,
+      { transaction }
+    );
+    await message.destroy({ transaction });
+  });
   emitToRoom(groupRoom(group_id), GROUP_EVENTS.MESSAGE_DELETED, { group_id, message_id: message.id });
   findActiveMemberIds(group_id, user_id)
     .then(emitUnreadCounts)

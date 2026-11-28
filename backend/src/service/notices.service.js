@@ -7,6 +7,8 @@ const { NOTIFICATION_TYPES } = require('../libs/notificationTypes');
 const mediaService = require('./media.service');
 const usersService = require('./users.service');
 const notificationsService = require('./notifications.service');
+const moderationService = require('./moderation.service');
+const { MODERATION_CONTENT_TYPES } = require('../libs/moderation');
 
 // Noticias: avisos oficiales. Las leen todos los usuarios con sesión (también las de autores suspendidos:
 // son comunicados de la institución). Los permisos para crear, editar y borrar están SOLO en
@@ -125,10 +127,18 @@ async function updateNotice(user, id, changes) {
 }
 
 // Borra la noticia y sus notificaciones (una sola consulta; reference_id no es FK)
-async function deleteNotice(user, id) {
+// moderation: { reasonCategory, message }. Si la borra un Administrador que no es el autor, el motivo es obligatorio
+// y el autor recibe el aviso content_removed (con el título y el texto de la noticia).
+async function deleteNotice(user, id, moderation = {}) {
   const notice = await findNotice(id);
   assertCanManageNotice(user, notice);
   await sequelize.transaction(async (transaction) => {
+    await moderationService.recordContentRemoval(
+      user,
+      { authorId: notice.user_id, contentType: MODERATION_CONTENT_TYPES.NOTICE, snapshot: `${notice.title}\n\n${notice.content}` },
+      moderation,
+      { transaction }
+    );
     await notificationsService.removeManyByReference(
       { types: [NOTIFICATION_TYPES.NOTICE], referenceId: notice.id },
       { transaction }

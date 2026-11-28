@@ -27,6 +27,8 @@ const mediaService = require('./media.service');
 const usersService = require('./users.service');
 const chatService = require('./chat.service');
 const notificationsService = require('./notifications.service');
+const moderationService = require('./moderation.service');
+const { MODERATION_CONTENT_TYPES } = require('../libs/moderation');
 
 // Marketplace: productos (y servicios) que publica cualquier rol, con de 1 a 4 imágenes.
 // - Ver: todos los usuarios con sesión; los productos de vendedores suspendidos no los ve nadie (quedan en la BD).
@@ -265,7 +267,21 @@ async function updateProduct(user, id, changes) {
 
 // El vendedor lo borra si lo ve; un Administrador, cualquiera (aunque el vendedor esté suspendido: ej. uno
 // reportado). Después se limpian sus imágenes si ya nadie las usa.
-async function deleteProduct(user, id) {
+// Copia de un producto para los reportes y los avisos de moderación: título, precio, descripción e imágenes
+function productSnapshot(product, imagesCount) {
+  return [
+    `Producto: ${product.title}`,
+    `Precio: ${formatPriceText(toPrice(product.price))}`,
+    product.description,
+    `[${imagesCount} ${imagesCount === 1 ? 'imagen' : 'imágenes'}]`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+// moderation: { reasonCategory, message, reportId }. Si lo borra un Administrador que no es el vendedor, el motivo
+// es obligatorio y el vendedor recibe el aviso content_removed.
+async function deleteProduct(user, id, moderation = {}) {
   const product = await MarketplacePost.findByPk(id, { include: [sellerInclude({ visibleOnly: false })] });
   const isAdmin = user.role === ROLES.ADMINISTRADOR;
   if (!product || (!isAdmin && !product.seller.is_active)) throw new HttpError(404, 'Producto no encontrado');
@@ -275,6 +291,12 @@ async function deleteProduct(user, id) {
     await MarketplaceImage.findAll({ where: { marketplace_post_id: product.id }, attributes: ['image_id'] })
   ).map((row) => row.image_id);
   await sequelize.transaction(async (transaction) => {
+    await moderationService.recordContentRemoval(
+      user,
+      { authorId: product.user_id, contentType: MODERATION_CONTENT_TYPES.MARKETPLACE_POST, snapshot: productSnapshot(product, imageIds.length) },
+      moderation,
+      { transaction }
+    );
     // marketplace_images, likes y preguntas en cascada; conversations.marketplace_post_id → null
     await product.destroy({ transaction });
     // reference_id no es FK (no hay cascada): se quitan a mano los avisos que apuntaban a este producto
@@ -358,6 +380,8 @@ const engagement = createEngagement({
   },
   findCommentToDelete,
   commentOwnerIdOf: (comment) => comment.product.user_id,
+  moderation: moderationService,
+  commentContentType: MODERATION_CONTENT_TYPES.MARKETPLACE_COMMENT,
   pageSize: (limit) => Math.min(limit || DEFAULT_COMMENTS_PAGE_SIZE, MAX_COMMENTS_PAGE_SIZE),
 });
 
@@ -371,7 +395,7 @@ const getReplies = (user, commentId, pagination) => engagement.getReplies(user, 
 // content ya validado (1 a MAX_COMMENT); parentId opcional (responder) → { comment, comments_count }
 const addComment = (user, id, content, parentId) => engagement.addComment(user, id, content, parentId);
 // Su autor, el vendedor o un Administrador → { comments_count }
-const deleteComment = (user, commentId) => engagement.deleteComment(user, commentId);
+const deleteComment = (user, commentId, moderation) => engagement.deleteComment(user, commentId, moderation);
 
 // --- Reportes ---
 
@@ -380,15 +404,7 @@ const deleteComment = (user, commentId) => engagement.deleteComment(user, commen
 async function getReportTarget(user, id) {
   const product = await getViewableProduct(user, id);
   const imagesCount = await MarketplaceImage.count({ where: { marketplace_post_id: product.id } });
-  const snapshot = [
-    `Producto: ${product.title}`,
-    `Precio: ${formatPriceText(toPrice(product.price))}`,
-    product.description,
-    `[${imagesCount} ${imagesCount === 1 ? 'imagen' : 'imágenes'}]`,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-  return { reportedUserId: product.user_id, snapshot };
+  return { reportedUserId: product.user_id, snapshot: productSnapshot(product, imagesCount) };
 }
 
 // Para reports.service: la pregunta que user puede ver → { reportedUserId, snapshot }

@@ -44,8 +44,12 @@ const REPORT_STATUS = Object.freeze({
 const REPORT_ACTIONS = Object.freeze({
   DISMISS: 'dismiss', // → dismissed: el contenido no infringe nada
   REVIEW: 'review', // → reviewed, sin más acciones
-  DELETE_CONTENT: 'delete_content', // borra el post, comentario, mensaje, producto o pregunta → reviewed
+  // borra el post, comentario, mensaje, producto o pregunta → reviewed. Requiere reason_category (y acepta message):
+  // el autor recibe el aviso content_removed. Con also_warn: true, además una advertencia.
+  DELETE_CONTENT: 'delete_content',
   SUSPEND_USER: 'suspend_user', // suspende al autor → reviewed
+  // advertencia al autor (aviso warning con reason_category obligatoria y message opcional) → reviewed. No borra nada.
+  WARN: 'warn',
 });
 
 // Eventos de Socket.IO para los administradores activos

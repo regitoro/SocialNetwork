@@ -1,6 +1,7 @@
 const noticesService = require('../service/notices.service');
 const { HttpError, asyncHandler } = require('../libs/errors');
 const { readPositiveInt, readPagination } = require('../libs/validators');
+const { readModeration } = require('../libs/moderation');
 const {
   NOTICE_PRIORITIES,
   NOTICE_PRIORITY_LABELS,
@@ -109,8 +110,9 @@ const updateNotice = asyncHandler(async (req, res) => {
 });
 
 // DELETE /notices/:id → 204
+// Body opcional { reason_category, message }: obligatorio el motivo si lo borra un moderador que no es el autor
 const deleteNotice = asyncHandler(async (req, res) => {
-  await noticesService.deleteNotice(req.user, readId(req));
+  await noticesService.deleteNotice(req.user, readId(req), readModeration(req.body));
   res.status(204).end();
 });
 

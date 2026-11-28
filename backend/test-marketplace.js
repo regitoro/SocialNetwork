@@ -156,13 +156,13 @@ async function main() {
   const listed = reports.find((r) => r.id === report.data.report.id);
   check('el administrador lo ve con target_link /marketplace/:id', listed?.target_link === `/marketplace/${p3.id}` && listed.target_exists === true);
   check('el snapshot trae título y precio', listed?.target_snapshot.includes(`Apuntes de física ${TOKEN}`) && listed.target_snapshot.includes('Gratis'), listed?.target_snapshot);
-  const resolved = await call('PATCH', `/admin/reports/${report.data.report.id}`, admin.token, { action: REPORT_ACTIONS.DELETE_CONTENT });
+  const resolved = await call('PATCH', `/admin/reports/${report.data.report.id}`, admin.token, { action: REPORT_ACTIONS.DELETE_CONTENT, reason_category: 'other' });
   check('delete_content → revisado', resolved.status === 200, resolved.data?.message);
   check('el producto ya no existe → 404', (await call('GET', `/marketplace/${p3.id}`, buyer.token)).status === 404);
   check('y se borraron sus archivos', !fileExists(p3.images[0].url));
 
   // --- El Administrador borra cualquier producto ---
-  check('un Administrador borra un producto ajeno → 204', (await call('DELETE', `/marketplace/${p4.id}`, admin.token)).status === 204);
+  check('un Administrador borra un producto ajeno → 204', (await call('DELETE', `/marketplace/${p4.id}`, admin.token, { reason_category: 'other' })).status === 204);
   check('y se borraron sus archivos', !fileExists(p4.images[0].url));
 
   await engagementTests({ seller, buyer, other, admin, byName });
@@ -226,7 +226,7 @@ async function engagementTests({ seller, buyer, other, admin, byName }) {
   const byAuthor = await call('DELETE', `/marketplace/comments/${idOf(c4)}`, buyer.token);
   check('su autor la borra → 200 { comments_count: 3 }', byAuthor.status === 200 && byAuthor.data.comments_count === 3);
   check('el vendedor borra una pregunta ajena → 200', (await call('DELETE', `/marketplace/comments/${idOf(c3)}`, seller.token)).data?.comments_count === 2);
-  check('un Administrador borra cualquiera → 200', (await call('DELETE', `/marketplace/comments/${idOf(c2)}`, admin.token)).data?.comments_count === 1);
+  check('un Administrador borra cualquiera → 200', (await call('DELETE', `/marketplace/comments/${idOf(c2)}`, admin.token, { reason_category: 'other' })).data?.comments_count === 1);
 
   // --- Respuestas y menciones (misma lógica que los posts: libs/engagement.js) ---
   // Todos los usuarios con sesión ven un producto disponible, así que aquí no hay "mencionado que no lo ve"
@@ -289,7 +289,7 @@ async function engagementTests({ seller, buyer, other, admin, byName }) {
   check('reportar tu propia pregunta → 400', (await call('POST', '/reports', buyer.token, { target_type: REPORT_TARGETS.MARKETPLACE_COMMENT, target_id: idOf(c1), category: 'spam' })).status === 400);
   const pending = (await call('GET', '/admin/reports?type=marketplace_comment', admin.token)).data.reports.find((r) => r.id === report.data.report.id);
   check('el reporte lleva a /marketplace/:id y guarda el texto', pending?.target_link === `/marketplace/${product.id}` && pending.target_snapshot === '¿Todavía funciona bien?');
-  const resolved = await call('PATCH', `/admin/reports/${report.data.report.id}`, admin.token, { action: REPORT_ACTIONS.DELETE_CONTENT });
+  const resolved = await call('PATCH', `/admin/reports/${report.data.report.id}`, admin.token, { action: REPORT_ACTIONS.DELETE_CONTENT, reason_category: 'other' });
   check('delete_content borra la pregunta', resolved.status === 200 && (await comments(buyer)).length === 0);
 
   // --- Likes y preguntas de una cuenta suspendida no se ven ---

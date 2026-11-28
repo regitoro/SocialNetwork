@@ -203,7 +203,7 @@ async function main() {
     anaBorraDeAdmin.status === 200 && anaBorraDeAdmin.data.comments_count === 4
   );
   const c3 = await call('POST', `/posts/${inst.data.post.id}/comments`, ana.token, { content: 'comentario de Ana' });
-  const tercero = await call('DELETE', `/posts/comments/${c3.data.comment.id}`, admin.token);
+  const tercero = await call('DELETE', `/posts/comments/${c3.data.comment.id}`, admin.token, { reason_category: 'other' });
   check(
     'Administrador borra un comentario ajeno → 200 con comments_count 0',
     tercero.status === 200 && tercero.data.comments_count === 0
@@ -305,7 +305,7 @@ async function main() {
   const betoBorra = await call('DELETE', `/posts/${pubId}`, beto.token);
   show('DELETE /posts/:id (Alumno Beto borra el post de Ana)', betoBorra);
   check('Alumno borra post ajeno → 403', betoBorra.status === 403);
-  const adminBorra = await call('DELETE', `/posts/${pubId}`, admin.token);
+  const adminBorra = await call('DELETE', `/posts/${pubId}`, admin.token, { reason_category: 'other' });
   show('DELETE /posts/:id (Administrador borra el post de Ana)', adminBorra);
   check('Administrador borra post ajeno → 204', adminBorra.status === 204);
   const yaNoExiste = await call('GET', `/posts/${pubId}/comments`, ana.token);

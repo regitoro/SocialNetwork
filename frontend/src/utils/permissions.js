@@ -72,3 +72,10 @@ export function canManageCategories(user) {
 export function canManageSports(user) {
   return SPORTS_MANAGER_ROLES.includes(user.role)
 }
+
+// ¿Borrar este contenido es moderar? La misma regla que recordContentRemoval (backend/moderation.service): quien borra
+// no es el autor, ni el dueño del post o producto donde está el comentario (ownerId). En ese caso se pide el motivo
+// (ModerationDialog en lugar de ConfirmDialog) y el autor recibe un aviso de moderación.
+export function isModeratorDelete(user, authorId, ownerId = null) {
+  return authorId !== user.id && ownerId !== user.id
+}

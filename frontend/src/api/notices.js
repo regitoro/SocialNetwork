@@ -1,4 +1,5 @@
 import api from './axios.js'
+import { moderationBody } from './moderation.js'
 
 // Una función por endpoint de /api/notices.
 // notice: { id, title, content, priority, author: { id, username, role, avatar_url }, is_edited, created_at, updated_at }
@@ -38,6 +39,7 @@ export async function updateNotice(id, changes) {
 }
 
 // → nada (204)
-export async function deleteNotice(id) {
-  await api.delete(`/notices/${id}`)
+// moderation (opcional): { reason_category, message } cuando lo borra un moderador que no es el autor
+export async function deleteNotice(id, moderation) {
+  await api.delete(`/notices/${id}`, moderationBody(moderation))
 }

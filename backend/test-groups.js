@@ -195,7 +195,7 @@ async function tests() {
   const classPost = await groupPost(docente, classId, { content: 'Post en la clase' });
   const otherPost = await groupPost(admvo, classId, { content: 'Otro post' });
   check('un miembro normal no borra posts ajenos → 403', (await call('DELETE', `/posts/${otherPost.data.post.id}`, alumno2.token)).status === 403);
-  check('un admin del grupo borra un post ajeno → 204', (await call('DELETE', `/posts/${classPost.data.post.id}`, alumno.token)).status === 204);
+  check('un admin del grupo borra un post ajeno → 204', (await call('DELETE', `/posts/${classPost.data.post.id}`, alumno.token, { reason_category: 'other' })).status === 204);
   check('el autor edita su post de grupo', (await call('PATCH', `/posts/${otherPost.data.post.id}`, admvo.token, { content: 'Editado' })).data?.post?.content === 'Editado');
 
   // --- Chat del grupo ---
@@ -231,7 +231,7 @@ async function tests() {
   const groupReport = adminList.data.reports?.find((r) => r.target_id === sent.data.message.id);
   check('el Administrador ve solo el mensaje reportado (sin enlace)', groupReport?.target_snapshot === 'Hola equipo' && groupReport.target_link === null, JSON.stringify(groupReport));
   const deletedEvent = nextEvent(alumno2Socket, GROUP_EVENTS.MESSAGE_DELETED);
-  const resolved = await call('PATCH', `/admin/reports/${groupReport.id}`, admin.token, { action: 'delete_content' });
+  const resolved = await call('PATCH', `/admin/reports/${groupReport.id}`, admin.token, { action: 'delete_content', reason_category: 'other' });
   check('delete_content borra el mensaje de grupo', resolved.status === 200 && (await GroupMessage.findByPk(sent.data.message.id)) === null);
   check('y emite group:message:deleted', (await deletedEvent)?.message_id === sent.data.message.id);
 

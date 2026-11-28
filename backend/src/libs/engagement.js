@@ -317,12 +317,23 @@ function createEngagement(config) {
 
   // Lo borran su autor, el dueño del contenido o un Administrador (borrar un raíz borra sus respuestas: cascade)
   // → { comments_count } después de borrar
-  async function deleteComment(user, commentId) {
+  // moderation: { reasonCategory, message, reportId }. Si lo borra un Administrador que no es el autor ni el dueño
+  // del contenido, el motivo es obligatorio y el autor recibe el aviso content_removed (config.moderation =
+  // moderation.service, config.commentContentType = 'comment' o 'marketplace_comment').
+  async function deleteComment(user, commentId, moderation = {}) {
     const comment = await config.findCommentToDelete(user, commentId);
-    const allowed =
-      comment.user_id === user.id || config.commentOwnerIdOf(comment) === user.id || user.role === ROLES.ADMINISTRADOR;
+    const ownerId = config.commentOwnerIdOf(comment);
+    const allowed = comment.user_id === user.id || ownerId === user.id || user.role === ROLES.ADMINISTRADOR;
     if (!allowed) throw new HttpError(403, 'No tienes permiso para eliminar este comentario');
-    await comment.destroy();
+    await sequelize.transaction(async (transaction) => {
+      await config.moderation.recordContentRemoval(
+        user,
+        { authorId: comment.user_id, ownerId, contentType: config.commentContentType, snapshot: comment.content },
+        moderation,
+        { transaction }
+      );
+      await comment.destroy({ transaction });
+    });
     return { comments_count: await countComments(comment[foreignKey]) };
   }
 

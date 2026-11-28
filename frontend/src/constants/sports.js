@@ -41,6 +41,8 @@ export const GAME_STATUS_LABELS = Object.freeze({
   [GAME_STATUS.FINISHED]: 'Terminado',
   [GAME_STATUS.CANCELLED]: 'Cancelado',
 })
+// Etiqueta de un partido programado con fecha pasada (game.result_pending, lo calcula el backend)
+export const RESULT_PENDING_LABEL = 'Resultado pendiente'
 
 export const GAME_WHEN = Object.freeze({ UPCOMING: 'upcoming', RESULTS: 'results' })
 
