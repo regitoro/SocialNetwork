@@ -34,12 +34,12 @@ function NotificationBell() {
         title={label}
         aria-haspopup="true"
         aria-expanded={open}
-        className={`relative rounded-full p-2 hover:bg-gray-100 hover:text-gray-900 ${open ? 'bg-gray-100 text-gray-900' : 'text-gray-600'}`}
+        className={`relative rounded-full p-2 transition-colors hover:bg-white/[0.06] hover:text-gray-900 ${open ? 'bg-white/[0.08] text-gray-900' : 'text-gray-600'}`}
       >
         <Bell className="size-5" aria-hidden="true" />
-        {/* El globo rojo solo aparece cuando hay notificaciones sin leer */}
+        {/* El globo azul solo aparece cuando hay notificaciones sin leer (borde del color de la barra para separarlo) */}
         {unreadCount > 0 && (
-          <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] leading-none font-bold text-white">
+          <span className="absolute top-0 right-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[#111318] bg-primary px-1 text-[10px] leading-none font-bold text-white tabular-nums">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -47,14 +47,14 @@ function NotificationBell() {
 
       {open && (
         // En celular ocupa casi todo el ancho debajo del Navbar; desde sm, un panel bajo la campana
-        <div className="fixed inset-x-2 top-16 z-40 overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96">
-          <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
-            <h2 className="font-semibold text-gray-900">Notificaciones</h2>
+        <div className="fixed inset-x-2 top-16 z-40 overflow-hidden rounded-[var(--radius-card)] border border-line-strong bg-elevated shadow-[var(--shadow-float)] motion-safe:animate-modal-in sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+            <h2 className="font-semibold tracking-title text-gray-900">Notificaciones</h2>
             <button
               type="button"
               onClick={markAllAsRead}
               disabled={unreadCount === 0}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-link hover:bg-primary-light disabled:cursor-default disabled:text-gray-400 disabled:hover:bg-transparent"
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-link hover:bg-white/[0.05] disabled:cursor-default disabled:text-gray-400 disabled:hover:bg-transparent"
             >
               <CheckCheck className="size-4" aria-hidden="true" />
               Marcar todas como leídas
@@ -81,7 +81,7 @@ function NotificationBell() {
           <Link
             to={NOTIFICATIONS_PATH}
             onClick={close}
-            className="block border-t border-gray-100 px-4 py-3 text-center text-sm font-semibold text-link hover:bg-gray-50"
+            className="block border-t border-line px-4 py-3 text-center text-sm font-semibold text-link hover:bg-white/[0.04]"
           >
             Ver todas
           </Link>

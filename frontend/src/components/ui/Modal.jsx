@@ -5,7 +5,7 @@ import { useLockBodyScroll } from '../../hooks/useLockBodyScroll.js'
 
 const SIZES = { sm: 'max-w-sm', md: 'max-w-lg' }
 
-// Base de todos los modales (ConfirmDialog, EditProfileModal...): fondo oscuro, panel centrado,
+// Base de todos los modales (ConfirmDialog, EditProfileModal...): fondo oscuro y desenfocado, panel elevado centrado,
 // cierre con Escape o tocando fuera, scroll del fondo bloqueado y foco inicial.
 // Solo se monta cuando está abierto, así el contenido empieza limpio cada vez.
 //
@@ -35,14 +35,15 @@ function ModalPanel({ onClose, closeDisabled = false, labelledBy, initialFocusRe
   }, [])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    // Fondo: la página se oscurece y se desenfoca (blur de 12px); el panel entra con scale 0.97 → 1 + fade.
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-md motion-safe:animate-overlay-in">
       <div
         ref={panelRef}
         role={role}
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`flex max-h-[90vh] w-full ${SIZES[size] ?? SIZES.md} flex-col overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-2xl shadow-black/50 outline-none`}
+        className={`flex max-h-[90vh] w-full ${SIZES[size] ?? SIZES.md} flex-col overflow-hidden rounded-[var(--radius-panel)] border border-line-strong bg-elevated shadow-[var(--shadow-modal)] outline-none motion-safe:animate-modal-in`}
       >
         {children}
       </div>

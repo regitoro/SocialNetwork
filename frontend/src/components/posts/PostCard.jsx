@@ -10,6 +10,7 @@ import { profilePath } from '../../constants/users.js'
 import { canDeleteComment, canDeletePost, canEditPost, canReport, isModeratorDelete } from '../../utils/permissions.js'
 import { formatDateTime, timeAgo } from '../../utils/timeAgo.js'
 import Avatar from '../ui/Avatar.jsx'
+import Badge from '../ui/Badge.jsx'
 import DeleteContentDialog from '../ui/DeleteContentDialog.jsx'
 import DropdownMenu from '../ui/DropdownMenu.jsx'
 import ReportDialog from '../ui/ReportDialog.jsx'
@@ -70,8 +71,8 @@ function PostCard({
   )
 
   return (
-    <article className="rounded-xl border border-gray-200 bg-surface shadow-sm">
-      <header className="flex items-start gap-3 px-4 pt-4">
+    <article className="rounded-[var(--radius-card)] border border-line bg-surface">
+      <header className="flex items-start gap-3 px-4 pt-4 sm:px-5">
         {/* El avatar no se anuncia aparte: el nombre de al lado ya lleva al mismo perfil */}
         <Link to={authorPath} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-full">
           <Avatar name={post.author.full_name || post.author.username} src={post.author.avatar_url} size="md" />
@@ -88,17 +89,14 @@ function PostCard({
                 </Link>
               </span>
             )}
+            {/* Dorado UVAQ: reservado para lo institucional */}
             {post.is_official && (
-              <span
-                title="Publicación oficial de la institución"
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white"
-              >
-                <BadgeCheck className="size-3.5 text-accent" aria-hidden="true" />
+              <Badge accent="gold" icon={BadgeCheck} title="Publicación oficial de la institución">
                 Oficial
-              </span>
+              </Badge>
             )}
           </div>
-          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500">
             <span>{post.author.role}</span>
             <span aria-hidden="true">·</span>
             <time dateTime={post.created_at} title={formatDateTime(post.created_at)}>
@@ -131,7 +129,7 @@ function PostCard({
       </header>
 
       {/* space-y-3 solo separa los elementos que existen: si no hay texto, las imágenes quedan pegadas al encabezado */}
-      <div className="space-y-3 px-4 pt-3 pb-3">
+      <div className="space-y-3 px-4 pt-3 pb-3 sm:px-5">
         {editing ? (
           <PostComposer
             initialContent={post.content ?? ''}
@@ -145,12 +143,12 @@ function PostCard({
           />
         ) : (
           // whitespace-pre-wrap respeta los saltos de línea; break-words evita que un link largo rompa el diseño
-          post.content && <p className="break-words whitespace-pre-wrap text-gray-800">{post.content}</p>
+          post.content && <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-gray-800">{post.content}</p>
         )}
         <PostImages images={images} />
       </div>
 
-      <footer className="flex items-center gap-1 border-t border-gray-100 px-2 py-1">
+      <footer className="flex items-center gap-1 border-t border-line px-2 py-1.5 sm:px-3">
         <button
           type="button"
           onClick={handleLike}
@@ -158,12 +156,12 @@ function PostCard({
           title={readOnly ? 'Solo los miembros del grupo pueden reaccionar' : undefined}
           aria-pressed={post.liked_by_me}
           aria-label={post.liked_by_me ? 'Quitar me gusta' : 'Me gusta'}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:hover:bg-transparent ${
-            post.liked_by_me ? 'text-red-600' : 'text-gray-600'
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 disabled:cursor-not-allowed disabled:hover:bg-transparent ${
+            post.liked_by_me ? 'bg-red-500/10 text-red-400 hover:bg-red-500/15' : 'text-gray-500 hover:bg-white/[0.05] hover:text-gray-800'
           }`}
         >
           <Heart
-            className={`size-5 transition-transform active:scale-125 ${post.liked_by_me ? 'fill-current' : ''}`}
+            className={`size-[18px] transition-transform active:scale-125 ${post.liked_by_me ? 'fill-current' : ''}`}
             aria-hidden="true"
           />
           {post.likes_count}
@@ -173,11 +171,11 @@ function PostCard({
           onClick={() => setShowComments((prev) => !prev)}
           aria-expanded={showComments}
           aria-label="Comentarios"
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-gray-100 ${
-            showComments ? 'text-link' : 'text-gray-600'
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 ${
+            showComments ? 'bg-primary/10 text-link' : 'text-gray-500 hover:bg-white/[0.05] hover:text-gray-800'
           }`}
         >
-          <MessageCircle className="size-5" aria-hidden="true" />
+          <MessageCircle className="size-[18px]" aria-hidden="true" />
           {post.comments_count}
         </button>
         {likeError && <p className="ml-2 text-xs text-red-600">{likeError}</p>}

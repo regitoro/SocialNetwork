@@ -17,8 +17,17 @@ import PostComposer from '../components/posts/PostComposer.jsx'
 import PostList from '../components/posts/PostList.jsx'
 import HighlightedNotice from '../components/notices/HighlightedNotice.jsx'
 import UpcomingEvents from '../components/calendar/UpcomingEvents.jsx'
-import Tabs from '../components/ui/Tabs.jsx'
+import RecentNoticesWidget from '../components/feed/RecentNoticesWidget.jsx'
+import FriendsWidget from '../components/feed/FriendsWidget.jsx'
+import QuickLinksWidget from '../components/feed/QuickLinksWidget.jsx'
+import SegmentedControl from '../components/ui/SegmentedControl.jsx'
 import Toast from '../components/ui/Toast.jsx'
+import { useMediaQuery } from '../hooks/useMediaQuery.js'
+
+// Desde xl el Feed tiene columna de widgets a la derecha (antes, los widgets extra no se cargan)
+const WIDE_QUERY = '(min-width: 80rem)'
+// Filtros del Feed como texto solo (en el control segmentado los íconos sobran)
+const FILTER_OPTIONS = FEED_FILTER_OPTIONS.map(({ id, label }) => ({ id, label }))
 
 // Estado vacío de cada filtro (el de "Todos" es el que trae PostList por defecto)
 const EMPTY_NO_FRIENDS = {
@@ -29,8 +38,13 @@ const EMPTY_NO_FRIENDS = {
 const EMPTY_FRIENDS = { icon: UsersRound, title: 'Tus amigos aún no han publicado nada.' }
 const EMPTY_OFFICIAL = { icon: BadgeCheck, title: 'No hay publicaciones oficiales por ahora.' }
 
-// Feed general: aviso importante (si hay), próximos eventos (si hay), composer, filtros (Todos · Amigos · Oficial)
-// y publicaciones debajo con scroll infinito.
+// Feed general. Layout (ver DESIGN.md → Feed):
+// - xl+: dos columnas. A la izquierda (máx. 680px, para que el texto se lea bien) el composer, los filtros
+//   (Todos · Amigos · Oficial) y las publicaciones con scroll infinito; a la derecha los widgets (aviso importante,
+//   próximos eventos, noticias, amigos y accesos rápidos). En pantallas muy anchas los widgets van en dos
+//   columnas (bento) para no dejar huecos.
+// - Menos de xl: el aviso importante y los próximos eventos van ARRIBA del composer (abajo no se verían nunca: la
+//   lista no termina) y los demás widgets no se muestran (sus secciones están en el menú).
 // - El filtro vive en la URL (?filtro=amigos | oficial), así se conserva al recargar o al volver atrás.
 // - Toda la lógica de la lista vive en useFeed (que reinicia la lista y cancela la petición anterior al cambiar de
 //   filtro); la lista (tarjetas, carga, error, vacío) en PostList.
@@ -87,15 +101,45 @@ function Feed() {
   // Mientras no se sabe si tiene amigos, no se muestra ningún mensaje (así no cambia de uno a otro)
   const listFeed = needsFriendsCheck && hasFriends === null ? { ...feed, isEmpty: false } : feed
 
+  const isWide = useMediaQuery(WIDE_QUERY)
+
   return (
     <>
-      <PageHeader title="Feed" />
-      <HighlightedNotice />
-      <UpcomingEvents />
-      <PostComposer onSubmit={handleCreate} />
-      <div className="mt-6">
-        <Tabs tabs={FEED_FILTER_OPTIONS} active={filter} onChange={changeFilter} label="Filtrar publicaciones" />
-        <PostList feed={listFeed} empty={empty} />
+      <PageHeader title="Feed" description="Lo más reciente de tu comunidad universitaria." />
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,680px)_minmax(300px,1fr)] xl:items-start">
+        {/* Widgets: arriba del feed en celular y tablet, columna derecha desde xl */}
+        {isWide ? (
+          // Columnas CSS: se balancean solas aunque falte algún widget (p. ej. sin eventos próximos), sin huecos
+          <aside
+            aria-label="Resumen"
+            className="order-last gap-4 min-[1700px]:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid"
+          >
+            <HighlightedNotice />
+            <UpcomingEvents />
+            <RecentNoticesWidget />
+            <FriendsWidget />
+            <QuickLinksWidget />
+          </aside>
+        ) : (
+          // Celular y tablet: solo lo urgente, arriba (en tablet, lado a lado; si hay uno solo, ocupa todo)
+          <aside aria-label="Resumen" className="grid gap-4 empty:hidden md:auto-cols-fr md:grid-flow-col">
+            <HighlightedNotice />
+            <UpcomingEvents />
+          </aside>
+        )}
+
+        <div className="min-w-0">
+          <PostComposer onSubmit={handleCreate} />
+          <SegmentedControl
+            options={FILTER_OPTIONS}
+            value={filter}
+            onChange={changeFilter}
+            label="Filtrar publicaciones"
+            className="mt-6 mb-4"
+          />
+          <PostList feed={listFeed} empty={empty} />
+        </div>
       </div>
 
       {hiddenPostToast && (

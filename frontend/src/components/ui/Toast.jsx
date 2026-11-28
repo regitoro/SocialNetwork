@@ -20,9 +20,9 @@ function Toast({ children, onClose, onClick, duration = 5000 }) {
   )
 
   return (
-    // En celular ocupa todo el ancho abajo; en pantallas grandes, la esquina inferior derecha
-    <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-4 z-50 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-96">
-      <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-surface p-3 shadow-lg">
+    // En celular ocupa todo el ancho, arriba de la barra de navegación inferior; desde md, la esquina inferior derecha
+    <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 sm:inset-x-auto sm:right-6 sm:w-96 md:bottom-6">
+      <div className="glass flex items-center gap-2 rounded-[var(--radius-card)] border p-3 shadow-[var(--shadow-float)] motion-safe:animate-modal-in">
         {content}
         <button
           type="button"

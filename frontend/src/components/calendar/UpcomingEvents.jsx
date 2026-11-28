@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CalendarDays } from 'lucide-react'
+import Card, { CardHeader } from '../ui/Card.jsx'
 import * as calendarApi from '../../api/calendar.js'
 import { CALENDAR_PATH, UPCOMING_DAYS, calendarPath } from '../../constants/calendar.js'
 import UpcomingList from './UpcomingList.jsx'
@@ -30,20 +31,20 @@ function UpcomingEvents() {
   return (
     <div className="reveal">
       <div>
-        <div className="pb-4">
-    <section className="rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-semibold text-gray-900">
-          <CalendarDays className="size-4 text-link" aria-hidden="true" />
-          Próximos eventos
-        </h2>
-        <Link to={CALENDAR_PATH} className="text-sm font-medium text-link hover:underline">
-          Ver calendario
-        </Link>
-      </div>
-      <UpcomingList items={items} onItemClick={(item) => navigate(calendarPath(item.date))} />
-    </section>
-        </div>
+        <Card as="section" aria-labelledby="upcoming-events-title">
+          <CardHeader
+            icon={CalendarDays}
+            accent="calendar"
+            title="Próximos eventos"
+            titleId="upcoming-events-title"
+            action={
+              <Link to={CALENDAR_PATH} className="shrink-0 text-[13px] font-medium text-link hover:underline">
+                Ver calendario
+              </Link>
+            }
+          />
+          <UpcomingList items={items} onItemClick={(item) => navigate(calendarPath(item.date))} />
+        </Card>
       </div>
     </div>
   )

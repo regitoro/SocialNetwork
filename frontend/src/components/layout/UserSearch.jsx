@@ -16,7 +16,9 @@ import UserName from '../ui/UserName.jsx'
 // onSelect(user) (opcional): qué hacer al elegir a alguien. Por defecto abre su perfil (Navbar); en un grupo,
 // "Agregar miembro" lo usa para agregarlo. placeholder (opcional): texto de la caja.
 // focusRequest (opcional): número; cada vez que sube, la caja se enfoca (Navbar, con requestUserSearchFocus).
+// shortcut (opcional): texto del atajo de teclado que se muestra dentro de la caja (ej. "Ctrl K"; el Navbar lo escucha).
 function UserSearch({
+  shortcut,
   autoFocus = false,
   focusRequest = 0,
   onDone,
@@ -101,7 +103,7 @@ function UserSearch({
         <label className="relative block">
           <span className="sr-only">Buscar usuarios</span>
           <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-gray-500"
             aria-hidden="true"
           />
           <input
@@ -123,13 +125,22 @@ function UserSearch({
             onFocus={() => setOpen(true)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="w-full rounded-full border border-gray-200 bg-gray-50 py-2 pr-4 pl-9 text-sm outline-none focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20"
+            aria-keyshortcuts={shortcut ? 'Control+K Meta+K' : undefined}
+            className={`peer h-10 w-full rounded-full border border-line-strong bg-white/[0.04] pl-10 text-sm text-gray-900 outline-none transition-[background-color,border-color,box-shadow] duration-200 placeholder:text-gray-500 hover:bg-white/[0.06] focus:border-primary/60 focus:bg-surface focus:ring-4 focus:ring-primary/15 [&::-webkit-search-cancel-button]:hidden ${
+              shortcut ? 'pr-20' : 'pr-4'
+            }`}
           />
+          {/* Atajo visible mientras la caja está vacía y sin foco */}
+          {shortcut && !query && (
+            <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md border border-line-strong bg-white/[0.04] px-1.5 py-0.5 font-sans text-[11px] font-medium text-gray-500 peer-focus:opacity-0">
+              {shortcut}
+            </kbd>
+          )}
         </label>
       </form>
 
       {showDropdown && (
-        <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-lg">
+        <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-[var(--radius-card)] border border-line-strong bg-elevated shadow-[var(--shadow-float)]">
           {searching && (
             <p className="flex items-center gap-2 px-4 py-3 text-sm text-gray-500" aria-live="polite">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -157,7 +168,7 @@ function UserSearch({
                   }}
                   onMouseEnter={() => setActiveIndex(index)}
                   className={`flex cursor-pointer items-center gap-3 px-4 py-2 ${
-                    index === activeIndex ? 'bg-primary-light' : 'hover:bg-gray-50'
+                    index === activeIndex ? 'bg-white/[0.06]' : 'hover:bg-white/[0.04]'
                   }`}
                 >
                   <Avatar name={user.full_name || user.username} src={user.avatar_url} />

@@ -18,27 +18,58 @@
   Tailwind genera las clases automáticamente: bg-primary, text-primary, hover:bg-primary-dark, bg-primary-light...
 */
 @theme {
-  --color-primary: #3a76e8;       /* color principal (botones, enlaces, enlace activo) */
-  --color-primary-dark: #2f63c9;  /* hover de botones */
-  --color-primary-light: #1a2540; /* fondos suaves (enlace activo del menú) */
-  --color-link: #7ba4f4;          /* texto en el color principal (enlaces, menú activo, iconos): más claro que
-                                     primary para leerse bien sobre gris oscuro; text-link en lugar de text-primary */
-  --color-accent: #d4af37;        /* detalles (logo, insignias) */
+  /* Sistema de diseño (documentado en frontend/DESIGN.md). */
+  --color-primary: #3b82f6;       /* azul principal: botones primarios, foco, estado activo general */
+  --color-primary-dark: #2f6fdb;  /* hover/pressed de botones primarios */
+  --color-primary-light: #16233d; /* tinte azul opaco (fila seleccionada, chips) */
+  --color-link: #7cacf8;          /* texto en azul sobre fondo oscuro (AA sobre surface) */
+  --color-accent: #e3a72f;        /* dorado UVAQ: SOLO lo institucional (insignia "Oficial", avisos de la universidad) */
+  --color-gold: #e3a72f;
 
-  --color-page: #0f1113;          /* fondo de la página */
-  --color-surface: #181b1f;       /* tarjetas, menús, modales, campos */
+  /* Fondos en capas (de más profundo a más elevado) */
+  --color-page: #0a0b0f;          /* base de la página */
+  --color-surface: #111318;       /* cards, campos, menús */
+  --color-elevated: #171a21;      /* superficie elevada: modales, popovers, píldora activa */
+  --color-pill: #2a2d35;          /* píldora activa del control segmentado */
 
-  --color-gray-50: #1f2227;       /* fondos sutiles dentro de una tarjeta, hover suave */
-  --color-gray-100: #262a30;      /* hover, chips, separadores suaves */
-  --color-gray-200: #31363c;      /* bordes, skeletons */
-  --color-gray-300: #434950;      /* bordes de campos y botones secundarios */
-  --color-gray-400: #7d848c;      /* iconos, placeholders */
-  --color-gray-500: #9aa1a9;      /* texto secundario */
-  --color-gray-600: #b2b8bf;
-  --color-gray-700: #c8cdd2;
-  --color-gray-800: #dde1e5;
-  --color-gray-900: #eef0f2;      /* texto principal */
-  --color-gray-950: #f8f9fa;
+  /* gray: 50-300 = fondos y bordes oscuros (opacos, equivalen a blanco al 4-16 % sobre surface);
+     400-950 = textos claros. text-gray-900 = texto principal; text-gray-500 = secundario (AA sobre surface). */
+  --color-gray-50: #171a21;       /* fondos sutiles dentro de una card, hover suave */
+  --color-gray-100: #1d2027;      /* hover, chips, separadores suaves */
+  --color-gray-200: #252931;      /* bordes de cards, skeletons (~blanco 8 %) */
+  --color-gray-300: #343943;      /* bordes de campos y botones secundarios */
+  --color-gray-400: #7a808c;      /* iconos, placeholders */
+  --color-gray-500: #9298a4;      /* texto secundario */
+  --color-gray-600: #adb2bc;
+  --color-gray-700: #c6cad2;
+  --color-gray-800: #dcdfe5;
+  --color-gray-900: #eceef2;      /* texto principal */
+  --color-gray-950: #f7f8fa;
+
+  /* Acentos por sección (el layout pone el de la sección actual en --accent; ver .accent-* abajo) */
+  --color-sec-feed: #3b82f6;
+  --color-sec-news: #22d3ee;
+  --color-sec-market: #f5a524;
+  --color-sec-calendar: #22c55e;
+  --color-sec-groups: #8b5cf6;
+  --color-sec-sports: #f97316;
+  --color-sec-chat: #ec4899;
+  --color-sec-friends: #14b8a6;
+  --color-sec-admin: #f43f5e;
+
+  /* Radios: controles, cards y paneles grandes */
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
+
+  /* Sombras oscuras y difusas (solo lo que flota: menús, popovers, modales, toasts) */
+  --shadow-float: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
+  --shadow-modal: 0 40px 80px -20px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.06);
+
+  /* Movimiento: 150-250 ms con ease-out */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 180ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 
   --color-red-50: #322023;
   --color-red-100: #432326;
@@ -134,6 +165,16 @@
 
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-ui: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+
+  /* Entrada de modales: scale 0.97 → 1 + fade */
+  --animate-modal-in: modal-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-overlay-in: fade-in 0.2s ease-out;
+
+  @keyframes modal-in {
+    from { opacity: 0; transform: scale(0.97) translateY(4px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
 
   /* Entrada del login: la foto se asienta (zoom-out) y la tarjeta aparece 12px más abajo */
   --animate-photo-settle: photo-settle 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -153,6 +194,79 @@
   @keyframes form-rise {
     from { opacity: 0; transform: translateY(12px); }
     to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+/*
+  Acento de sección. Cualquier elemento con data-accent="news" (y todo lo que tenga dentro) usa ese color en
+  --accent. MainLayout lo pone en <main> según la ruta; el Sidebar, en cada opción (cada una con su color).
+  Variantes (DESIGN.md): accent-solid (texto/ícono), accent-soft (fondo ~12 %), accent-line (borde ~30 %).
+*/
+:root { --accent: var(--color-sec-feed); }
+[data-accent="feed"] { --accent: var(--color-sec-feed); }
+[data-accent="news"] { --accent: var(--color-sec-news); }
+[data-accent="market"] { --accent: var(--color-sec-market); }
+[data-accent="calendar"] { --accent: var(--color-sec-calendar); }
+[data-accent="groups"] { --accent: var(--color-sec-groups); }
+[data-accent="sports"] { --accent: var(--color-sec-sports); }
+[data-accent="chat"] { --accent: var(--color-sec-chat); }
+[data-accent="friends"] { --accent: var(--color-sec-friends); }
+[data-accent="admin"] { --accent: var(--color-sec-admin); }
+[data-accent="gold"] { --accent: var(--color-gold); }
+
+@utility accent-solid {
+  color: var(--accent);
+}
+@utility accent-soft {
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+@utility accent-line {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+@utility accent-fill {
+  background-color: var(--accent);
+}
+/* Texto pequeño en el color de acento sobre su fondo tenue: aclarado para pasar AA (4.5:1) */
+@utility accent-text {
+  color: color-mix(in srgb, var(--accent) 72%, white);
+}
+
+/*
+  Vidrio (sidebar, topbar, barra inferior y toasts): translúcido con desenfoque del contenido de atrás.
+  Sin backdrop-filter (navegadores viejos) queda casi opaco para que el texto se siga leyendo.
+*/
+@utility glass {
+  background-color: rgb(17 19 24 / 0.94);
+  border-color: rgb(255 255 255 / 0.08);
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: rgb(17 19 24 / 0.6);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+  }
+}
+
+/* Línea sutil (bordes de 1px en blanco al 6-10 %) */
+@utility border-line {
+  border-color: rgb(255 255 255 / 0.07);
+}
+@utility border-line-strong {
+  border-color: rgb(255 255 255 / 0.1);
+}
+
+/* Títulos: tracking negativo para la jerarquía */
+@utility tracking-title {
+  letter-spacing: -0.022em;
+}
+
+/* Respeta "reducir movimiento" del sistema en todo (transiciones, animaciones y scroll suave) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -237,6 +351,15 @@ html {
 body {
   background-color: var(--color-page);
   color: var(--color-gray-900);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+/* Foco visible y consistente para teclado en toda la app */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-primary) 80%, transparent);
+  outline-offset: 2px;
 }
 ::selection {
   background-color: color-mix(in srgb, var(--color-primary) 45%, transparent);

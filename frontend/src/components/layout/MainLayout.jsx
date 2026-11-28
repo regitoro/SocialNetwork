@@ -1,5 +1,8 @@
 import { useCallback, useState } from 'react'
-import { Outlet, useMatch } from 'react-router-dom'
+import { Outlet, useLocation, useMatch } from 'react-router-dom'
+import { MotionConfig } from 'framer-motion'
+import { SIDEBAR_COLLAPSED_KEY, getSectionAccent } from '../../constants/navigation.js'
+import { MEDIA, useMediaQuery } from '../../hooks/useMediaQuery.js'
 import { CHAT_PATH } from '../../constants/chat.js'
 import { GROUPS_PATH } from '../../constants/groups.js'
 import { CALENDAR_PATH } from '../../constants/calendar.js'
@@ -17,9 +20,27 @@ import ChatToast from '../chat/ChatToast.jsx'
 import ModerationNotices from '../moderation/ModerationNotices.jsx'
 import Navbar from './Navbar.jsx'
 import Sidebar from './Sidebar.jsx'
+import MobileNav from './MobileNav.jsx'
 
-// Marco de todas las páginas con sesión: Navbar arriba, Sidebar a la izquierda
-// y la página actual en <Outlet /> (React Router pone ahí la ruta hija que coincida).
+// localStorage puede fallar (modo privado): entonces simplemente no se recuerda
+function readCollapsed() {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+function saveCollapsed(value) {
+  try {
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(value))
+  } catch {
+    // sin almacenamiento: solo dura esta visita
+  }
+}
+
+// Marco de todas las páginas con sesión: Sidebar de vidrio a la izquierda (en celular, barra inferior + "Más"),
+// barra superior de vidrio y la página actual en <Outlet /> (React Router pone ahí la ruta hija que coincida).
+// MotionConfig reducedMotion="user": las animaciones de framer-motion respetan "reducir movimiento".
 // NotificationsProvider: notificaciones (campana, /notificaciones, aviso flotante y título de la pestaña).
 // FriendRequestsProvider: el contador de solicitudes se carga al entrar con sesión (lo usan el menú y /amigos).
 // ChatProvider: contador de conversaciones sin leer (menú) y aviso flotante de mensajes nuevos.
@@ -29,22 +50,41 @@ import Sidebar from './Sidebar.jsx'
 // SportsProvider: solicitudes de canchas pendientes (menú y pestaña Solicitudes; solo Administrador y Administrativo).
 // Todos se cargan al entrar con sesión y se actualizan en tiempo real por Socket.IO.
 function MainLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const closeSidebar = useCallback(() => setSidebarOpen(false), [])
-  // El chat ocupa todo el alto disponible y es más ancho (dos paneles); las demás páginas, una columna centrada
+  const { pathname } = useLocation()
+  // Celular: el menú completo ("Más") se abre como panel desde la izquierda
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), [])
+  const openMobileMenu = useCallback(() => setMobileMenuOpen(true), [])
+
+  // Sidebar colapsado (solo íconos): de md a lg siempre; desde lg, lo decide el usuario y se recuerda
+  const isDesktop = useMediaQuery(MEDIA.LG)
+  const [userCollapsed, setUserCollapsed] = useState(readCollapsed)
+  const collapsed = !isDesktop || userCollapsed
+  const toggleCollapsed = useCallback(() => {
+    setUserCollapsed((prev) => {
+      saveCollapsed(!prev)
+      return !prev
+    })
+  }, [])
+
+  // Acento de la sección actual (data-accent → --accent): iconos, chips y estados vacíos de la página
+  const accent = getSectionAccent(pathname)
+
+  // El chat ocupa todo el alto disponible y es más ancho (dos paneles)
   const isChat = Boolean(useMatch(`${CHAT_PATH}/*`))
-  // El panel de administración (tabla de usuarios) y el calendario (mes + panel lateral) necesitan más ancho.
+  // El Feed ya usa todo el ancho (feed + columna de widgets). Las demás páginas conservan su ancho anterior
+  // hasta su rediseño (fases 2 y 3): panel, calendario, marketplace y deportes más anchos; un grupo, un poco más.
+  const isFeed = Boolean(useMatch('/feed'))
   const isAdmin = Boolean(useMatch('/admin'))
   const isCalendar = Boolean(useMatch(CALENDAR_PATH))
-  // El Marketplace (cuadrícula de productos y detalle con galería) también
   const isMarketplace = Boolean(useMatch(`${MARKETPLACE_PATH}/*`))
-  // Deportes (cuadrícula semanal de las canchas) también
   const isSports = Boolean(useMatch(SPORTS_PATH))
   const isWide = isAdmin || isCalendar || isMarketplace || isSports
-  // La página de un grupo es un poco más ancha (pestañas y chat)
   const isGroup = Boolean(useMatch(`${GROUPS_PATH}/:id`))
+  const contentWidth = isFeed ? 'max-w-[1600px]' : isWide ? 'max-w-6xl' : isGroup ? 'max-w-3xl' : 'max-w-2xl'
 
   return (
+    <MotionConfig reducedMotion="user">
     <NotificationsProvider>
       <FriendRequestsProvider>
         <ChatProvider>
@@ -53,22 +93,33 @@ function MainLayout() {
               <GroupsProvider>
                 <SportsProvider>
                 <div className="min-h-screen bg-page">
-                  <Navbar onMenuClick={() => setSidebarOpen(true)} />
-                  <Sidebar open={sidebarOpen} onClose={closeSidebar} />
+                  <Sidebar
+                    collapsed={collapsed}
+                    canToggle={isDesktop}
+                    onToggleCollapsed={toggleCollapsed}
+                    mobileOpen={mobileMenuOpen}
+                    onMobileClose={closeMobileMenu}
+                  />
 
-                  {/* En escritorio se deja el espacio del Sidebar fijo (w-64) */}
-                  <main className="lg:pl-64">
-                    {isChat ? (
-                      // 100dvh - 4rem: todo el alto menos el Navbar (h-16). dvh respeta la barra del navegador en celular.
-                      <div className="mx-auto h-[calc(100dvh-4rem)] w-full max-w-5xl">
-                        <Outlet />
-                      </div>
-                    ) : (
-                      <div className={`mx-auto w-full px-4 py-6 sm:px-6 ${isWide ? 'max-w-6xl' : isGroup ? 'max-w-3xl' : 'max-w-2xl'}`}>
-                        <Outlet />
-                      </div>
-                    )}
-                  </main>
+                  {/* Columna principal: deja el espacio del Sidebar fijo (72px colapsado, 256px expandido) */}
+                  <div className={`transition-[padding] duration-250 ease-out ${collapsed ? 'md:pl-[72px]' : 'md:pl-64'}`}>
+                    <Navbar />
+                    <main data-accent={accent}>
+                      {isChat ? (
+                        // Todo el alto menos la barra superior (4rem) y, en celular, la inferior (4rem + zona segura)
+                        <div className="mx-auto h-[calc(100dvh-8rem-env(safe-area-inset-bottom))] w-full max-w-5xl md:h-[calc(100dvh-4rem)]">
+                          <Outlet />
+                        </div>
+                      ) : (
+                        // pb-24 en celular: espacio para la barra inferior
+                        <div className={`mx-auto w-full px-4 pt-6 pb-24 sm:px-6 md:pb-10 lg:px-8 lg:pt-8 ${contentWidth}`}>
+                          <Outlet />
+                        </div>
+                      )}
+                    </main>
+                  </div>
+
+                  <MobileNav onMore={openMobileMenu} />
 
                   {/* Avisos flotantes: notificación nueva y mensaje nuevo */}
                   <NotificationToast />
@@ -83,6 +134,7 @@ function MainLayout() {
         </ChatProvider>
       </FriendRequestsProvider>
     </NotificationsProvider>
+    </MotionConfig>
   )
 }
 

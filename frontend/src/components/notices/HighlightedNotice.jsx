@@ -26,7 +26,8 @@ function saveDismissed(id) {
   }
 }
 
-// Aviso arriba del composer del Feed con la noticia de prioridad alta más reciente (GET /notices/highlighted).
+// Aviso del Feed con la noticia de prioridad alta más reciente (GET /notices/highlighted). Es un comunicado de la
+// universidad: va en dorado UVAQ (borde izquierdo e ícono), sin fondo de color.
 // La ✕ lo oculta y recuerda ese id para que esa noticia no vuelva a aparecer.
 // Si no hay noticia destacada, la petición falla o ya la cerraste, no pinta nada.
 function HighlightedNotice() {
@@ -52,33 +53,35 @@ function HighlightedNotice() {
     setNotice(null)
   }
 
-  // .reveal (index.css): crece y aparece suave en lugar de empujar el Feed de golpe
+  // .reveal (index.css): crece y aparece suave en lugar de empujar el contenido de golpe
   return (
     <div className="reveal">
       <div>
-        <div className="pb-4">
     <aside
       aria-label="Aviso importante"
-      className="flex items-start gap-3 rounded-xl border border-red-200 border-l-4 border-l-red-500 bg-red-50 p-4"
+      data-accent="gold"
+      className="relative flex items-start gap-3 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface p-4 pl-5"
     >
-      <Megaphone className="mt-0.5 size-5 shrink-0 text-red-600" aria-hidden="true" />
+      <span className="absolute inset-y-0 left-0 w-[3px] accent-fill" aria-hidden="true" />
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg accent-soft accent-solid">
+        <Megaphone className="size-4" aria-hidden="true" />
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold tracking-wide text-red-700 uppercase">Aviso importante</p>
-        <p className="mt-0.5 font-semibold break-words text-gray-900">{notice.title}</p>
-        <Link to={noticePath(notice.id)} className="mt-1 inline-block text-sm font-semibold text-link hover:underline">
-          Leer más
+        <p className="text-xs font-medium accent-text">Aviso importante de la universidad</p>
+        <p className="mt-0.5 font-semibold tracking-title break-words text-gray-950">{notice.title}</p>
+        <Link to={noticePath(notice.id)} className="mt-1.5 inline-block text-sm font-medium text-link hover:underline">
+          Leer el aviso
         </Link>
       </div>
       <button
         type="button"
         onClick={dismiss}
         aria-label="Ocultar aviso"
-        className="shrink-0 rounded-full p-1.5 text-gray-500 hover:bg-red-100 hover:text-gray-900"
+        className="-mt-1 -mr-1 shrink-0 rounded-full p-1.5 text-gray-500 transition-colors hover:bg-white/[0.06] hover:text-gray-900"
       >
         <X className="size-4" aria-hidden="true" />
       </button>
     </aside>
-        </div>
       </div>
     </div>
   )

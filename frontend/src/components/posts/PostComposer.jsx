@@ -7,6 +7,7 @@ import { useImageSelection } from '../../hooks/useImageSelection.js'
 import { useLevels } from '../../hooks/useLevels.js'
 import { MAX_POST_CONTENT, MAX_POST_IMAGES } from '../../constants/posts.js'
 import Avatar from '../ui/Avatar.jsx'
+import { buttonClasses } from '../ui/buttonStyles.js'
 import LevelSelect from './LevelSelect.jsx'
 import { ImagePicker, ImagePreviews } from './ImagePicker.jsx'
 import { displayName } from '../../utils/username.js'
@@ -135,14 +136,21 @@ function PostComposer({
                 : ''
               : (placeholder ?? `¿Qué quieres compartir, ${displayName(user)}?`)
           }
-          className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50 disabled:text-gray-500"
+          // Al crear: sin caja (el texto se escribe directo en la card); al editar, un campo normal
+          className={`w-full resize-none text-[15px] leading-relaxed text-gray-900 outline-none placeholder:text-gray-500 disabled:text-gray-500 ${
+            isEditing
+              ? 'rounded-[var(--radius-control)] border border-line-strong bg-white/[0.03] px-3 py-2 focus:border-primary/60 focus:ring-4 focus:ring-primary/15'
+              : 'min-h-12 bg-transparent px-0 pt-2'
+          }`}
         />
 
         {!isEditing && <ImagePreviews selection={selection} disabled={submitting} />}
 
-        {error && <p className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        {error && (
+          <p className="mt-2 rounded-[var(--radius-control)] border border-red-500/30 bg-red-500/10 p-2.5 text-sm text-red-700">{error}</p>
+        )}
 
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 ${isEditing ? 'mt-2' : 'mt-3 border-t border-line pt-3'}`}>
           {!isEditing && <ImagePicker selection={selection} max={MAX_POST_IMAGES} disabled={submitting} />}
           {showLevel && <LevelSelect value={levelName} onChange={setChosenLevel} disabled={submitting} />}
           <span
@@ -152,19 +160,11 @@ function PostComposer({
             {content.length}/{MAX_POST_CONTENT}
           </span>
           {isEditing && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-60"
-            >
+            <button type="button" onClick={onCancel} className={buttonClasses({ variant: 'ghost', size: 'sm' })}>
               Cancelar
             </button>
           )}
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
-          >
+          <button type="submit" disabled={!canSubmit} className={buttonClasses({ size: 'sm', className: 'rounded-full px-4' })}>
             {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
             {submitting ? busyLabel : submitLabel}
           </button>
@@ -177,7 +177,7 @@ function PostComposer({
   if (isEditing) return form
 
   return (
-    <section className="flex gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
+    <section className="flex gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 sm:p-5">
       <Avatar name={user.full_name || user.username} src={user.avatar_url} size="md" />
       {form}
     </section>

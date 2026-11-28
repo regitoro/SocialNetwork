@@ -19,6 +19,7 @@ Módulos: Feed, Perfil, Amistades, Notificaciones y Chat en tiempo real, Equipos
 | Tiempo real | Socket.IO (`libs/socket.js` en el backend, `socket.io-client` en el frontend; misma conexión y puerto que la API) |
 | Frontend (`frontend/`) | React + Vite + React Router + Axios + Tailwind CSS (`@tailwindcss/vite`) |
 | Iconos | `lucide-react` |
+| Animaciones | `framer-motion` (solo los indicadores que se deslizan: menú, barra inferior y `SegmentedControl`) |
 | Calendario | FullCalendar 6.1 (`@fullcalendar/react`, `core`, `daygrid`, `list`, `interaction`; todos en la misma versión) |
 | Linter | oxlint (`npm run lint` en `frontend/`, configuración en `.oxlintrc.json`) |
 | Despliegue previsto | Frontend en Vercel, backend en Railway o Render, imágenes en Cloudinary, PostgreSQL en la nube |
@@ -89,6 +90,7 @@ frontend/src/
 - El menú se genera desde `constants/navigation.js` con `getNavItems(role)`.
 - Las rutas protegidas se anidan en `ProtectedRoute` → `MainLayout` (`<Outlet />`).
 - El frontend oculta botones según los permisos, pero **el backend es quien valida**.
+- **Sistema de diseño (rediseño, fase 1):** documentado en `frontend/DESIGN.md` (tokens, acentos por sección con `data-accent` → `--accent` y las utilidades `accent-solid`/`accent-text`/`accent-soft`/`accent-line`/`accent-fill`, `glass`, `border-line`, radios, layout y componentes compartidos: `PageHeader`, `ui/SegmentedControl`, `ui/Card`, `ui/Badge`, `ui/Button`, `ui/EmptyState`). Léelo antes de rediseñar una página.
 - **Tema oscuro (gris):** toda la paleta vive en el `@theme` de `src/index.css`. Las escalas `gray`, `red`, `amber`, `green`, `blue`, `sky`, `violet` y `fuchsia` están **invertidas** para fondo oscuro (gray 50-300 = fondos y bordes, 400-950 = textos; en los colores, 50-300 = tintes oscuros, 400-600 = el color vivo, 700-950 = el color claro para texto sobre su tinte), así que las clases de siempre (`text-gray-900`, `bg-red-50 text-red-700`...) siguen funcionando. Reglas al escribir componentes nuevos:
   - Tarjetas, menús, modales y campos: `bg-surface` (**no** `bg-white`); fondo de la página: `bg-page`.
   - Texto o iconos en el color principal: `text-link` (más claro); `bg-primary` / `border-primary` / `ring-primary` para botones y bordes.
@@ -948,6 +950,10 @@ Ref: moderation_actions.report_id > reports.id [delete: set null]
 - Cuentas (parte C): aprobación de cuentas, usuarios creados por el Administrador con contraseña temporal, cambio obligatorio, recuperar contraseña y cerrar sesiones al cambiarla, todo con **correos simulados** (`libs/mailer.js`, tabla `simulated_emails`, pestaña "Correos simulados"); columnas nuevas en `users` (requirió `npm run db:reset`) y `test-auth.js`.
 - Correcciones de la revisión general: ids más grandes que un `integer` → 400 (antes 500), body de más de 100 KB → 413 (antes 500), rutas inexistentes de `/api` → 404 en JSON, `deleteImagesIfUnused` sin consultas simultáneas en la transacción (advertencia de `pg`), usernames únicos sin distinguir mayúsculas, límite de intentos fallidos del login y límite de 5 registros por hora por IP. Pruebas nuevas en `test-auth.js`. Sin cambios en la BD.
 - `npm run db:reset` (solo `NODE_ENV=development`) y scripts de prueba `npm run test:posts` / `npm run test:users` / `npm run test:friends` / `npm run test:notifications` / `npm run test:chat` / `npm run test:admin` / `npm run test:reports` / `npm run test:notices` / `npm run test:groups` / `npm run test:calendar` / `npm run test:marketplace` / `npm run test:auth` / `npm run test:sports` (con `test-helpers.js`, cuyo `createUser` registra y aprueba la cuenta en la BD; de `test:notifications` a `test:calendar` usan `socket.io-client`).
+
+- **Rediseño de la interfaz, fase 1** (solo frontend; sin cambios en la lógica ni en el backend): sistema de diseño en `index.css` + `frontend/DESIGN.md`; layout a todo el ancho con sidebar de vidrio fijo y colapsable (`SIDEBAR_COLLAPSED_KEY`; de md a lg siempre colapsado), píldora activa con la barra del acento de la sección que se desliza (framer-motion), barra superior de vidrio con buscador ⌘K / Ctrl K, barra de navegación inferior en celular (`layout/MobileNav`, opciones con `mobile: true` y "Más"); `NAV_ITEMS` con `accent` y `getSectionAccent`; `hooks/useMediaQuery` y `hooks/useNavBadges`; `ui/Tabs` ahora es un `SegmentedControl` (afecta a todas las pestañas); `Modal` con fondo desenfocado y entrada con escala; `Toast` de vidrio; `APP_NAME` = "TataNet". Feed en dos columnas con widgets (`components/feed/`: `RecentNoticesWidget`, `FriendsWidget`, `QuickLinksWidget`, más el aviso importante en dorado y los próximos eventos). Revisado con Chrome headless (1920, 1366, tablet y celular).
+  - Pendiente: **fase 2** (Calendario, Marketplace y Noticias) y **fase 3** (Equipos, Deportes, Mensajes, Amigos, Mi perfil y Panel). Mientras tanto esas páginas conservan su ancho anterior (`contentWidth` en `MainLayout`) y heredan los tokens nuevos.
+  - TODO: "Amigos sugeridos" en el Feed necesita un endpoint de sugerencias; por ahora el widget muestra tus amigos y el aviso de solicitudes nuevas (no se pide la lista de recibidas porque ese endpoint las marca como leídas).
 
 ### Orden de los siguientes pasos
 Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mientras tanto se sigue con `sync()` y `npm run db:reset`.

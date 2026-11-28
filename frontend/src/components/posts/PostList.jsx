@@ -3,6 +3,9 @@ import { useInfiniteScroll } from '../../hooks/useInfiniteScroll.js'
 import PostCard from './PostCard.jsx'
 import PostSkeleton from './PostSkeleton.jsx'
 import DelayedSkeleton from '../ui/DelayedSkeleton.jsx'
+import Button from '../ui/Button.jsx'
+import { buttonClasses } from '../ui/buttonStyles.js'
+import EmptyState from '../ui/EmptyState.jsx'
 
 // Lista de posts con scroll infinito, tarjetas de carga, error con "Reintentar" y estado vacío.
 // La usan el feed y el perfil. feed: lo que devuelve useFeed(...).
@@ -65,7 +68,7 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
       {feed.error && (
         <div
           role="alert"
-          className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center"
+          className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center"
         >
           <p className="text-sm text-red-700">
             {feed.posts.length === 0
@@ -75,7 +78,7 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
           <button
             type="button"
             onClick={feed.loadMore}
-            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -84,25 +87,22 @@ function PostList({ feed, empty = DEFAULT_EMPTY, onDeleted, cardProps }) {
       )}
 
       {feed.isEmpty && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
-          <EmptyIcon className="size-10 text-gray-400" aria-hidden="true" />
-          <p className="mt-3 font-semibold text-gray-900">{empty.title}</p>
-          {empty.text && <p className="mt-1 text-sm text-gray-500">{empty.text}</p>}
-          {empty.action && (
-            <button
-              type="button"
-              onClick={empty.action.onClick}
-              className="mt-4 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
-            >
-              {ActionIcon && <ActionIcon className="size-4" aria-hidden="true" />}
-              {empty.action.label}
-            </button>
-          )}
-        </div>
+        <EmptyState
+          icon={EmptyIcon}
+          title={empty.title}
+          text={empty.text}
+          action={
+            empty.action && (
+              <Button icon={ActionIcon} onClick={empty.action.onClick}>
+                {empty.action.label}
+              </Button>
+            )
+          }
+        />
       )}
 
       {!feed.hasMore && feed.posts.length > 0 && (
-        <p className="py-4 text-center text-sm text-gray-400">Ya viste todas las publicaciones</p>
+        <p className="py-6 text-center text-sm text-gray-500">Ya viste todas las publicaciones</p>
       )}
 
       {/* Centinela: cuando entra en pantalla se pide la siguiente página */}
