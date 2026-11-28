@@ -4,7 +4,7 @@ import { CalendarDays, ListChecks, Palette, Plus, School, Square } from 'lucide-
 import * as calendarApi from '../api/calendar.js'
 import { getErrorMessage } from '../api/axios.js'
 import { useAuth } from '../context/AuthContext.jsx'
-import { CALENDAR_FILTERS_KEY, EVENT_KINDS, KIND_OPTIONS, UPCOMING_DAYS } from '../constants/calendar.js'
+import { CALENDAR_FILTERS_KEY, EVENT_KINDS, KIND_OPTIONS, UPCOMING_DAYS, CALENDAR_TABS } from '../constants/calendar.js'
 import { useCalendarColors } from '../hooks/useCalendarColors.js'
 import { canManageCategories } from '../utils/permissions.js'
 import { isValidDate } from '../utils/calendarDates.js'
@@ -17,7 +17,7 @@ import InstitutionalCalendar from '../components/calendar/InstitutionalCalendar.
 import TaskFormModal from '../components/calendar/TaskFormModal.jsx'
 import UpcomingList from '../components/calendar/UpcomingList.jsx'
 
-const TAB_IDS = Object.freeze({ MINE: 'mi', INSTITUTIONAL: 'institucional', CATEGORIES: 'categorias' })
+const TAB_IDS = CALENDAR_TABS
 
 // Página /calendario (acepta ?date=YYYY-MM-DD para abrir en esa fecha y ?tab=).
 // - Mi calendario: eventos escolares agregados + eventos de mis grupos + mis tareas, con filtros, leyenda y

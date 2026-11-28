@@ -310,3 +310,62 @@ option {
     text-align: center;
   }
 }
+
+/*
+  Vista de impresión del calendario institucional (pages/InstitutionalCalendarPrint.jsx).
+  Hoja carta horizontal: 27.94 × 21.59 cm con márgenes de 1 cm → área útil de 25.94 × 19.59 cm.
+  - .print-sheet: la hoja. En pantalla se ve como papel blanco (con los márgenes como relleno); al imprimir el
+    navegador pone los márgenes de @page.
+  - .print-page: la hoja 1 (encabezado, cuadrícula, leyenda y pie) con alto FIJO un poco menor que el área útil, para
+    que la cuadrícula quepa completa y nunca se corte.
+  - .print-list: la lista detallada, desde una hoja nueva; .print-day: cada día de la lista no se parte entre hojas.
+  - print-color-adjust: exact para que se impriman los colores de las categorías (se hereda a todo lo de adentro).
+  Colores fijos (white, black y neutral, que no cambian con el tema oscuro).
+*/
+@page {
+  size: letter landscape;
+  margin: 1cm;
+}
+.print-sheet {
+  box-sizing: content-box;
+  width: 25.94cm;
+  margin: 0 auto;
+  padding: 1cm;
+  background-color: #fff;
+  color: #000;
+  color-scheme: light;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.35);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.print-page {
+  height: 19.3cm;
+  overflow: hidden;
+}
+.print-list {
+  margin-top: 2cm;
+  padding-top: 1cm;
+  border-top: 2px dashed #a3a3a3; /* en pantalla: dónde empieza la siguiente hoja */
+}
+@media print {
+  html,
+  body {
+    background-color: #fff !important;
+    color-scheme: light;
+  }
+  .print-sheet {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  .print-list {
+    break-before: page;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .print-day {
+    break-inside: avoid;
+  }
+}

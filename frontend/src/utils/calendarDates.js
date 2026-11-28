@@ -83,3 +83,38 @@ export function formatDayParts(date) {
 export function weekdayOf(date) {
   return toUtc(date).getUTCDay()
 }
+
+// --- Meses (texto 'YYYY-MM'), para la vista de impresión del calendario institucional ---
+
+const MONTH_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/
+
+// ¿Es un mes válido 'YYYY-MM'?
+export function isValidMonth(value) {
+  return typeof value === 'string' && MONTH_REGEX.test(value)
+}
+
+// Mes de una fecha: '2026-12-25' → '2026-12'
+export function monthOf(date) {
+  return date.slice(0, 7)
+}
+
+// Primer y último día del mes → { first: '2026-12-01', last: '2026-12-31' }
+export function monthRange(month) {
+  const first = `${month}-01`
+  const [year, monthNumber] = month.split('-').map(Number)
+  const nextFirst = monthNumber === 12 ? `${year + 1}-01-01` : `${year}-${String(monthNumber + 1).padStart(2, '0')}-01`
+  return { first, last: addDays(nextFirst, -1) }
+}
+
+// Mes + delta meses: addMonths('2026-12', 1) → '2027-01'
+export function addMonths(month, delta) {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const index = year * 12 + (monthNumber - 1) + delta
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+}
+
+// '2026-12' → "Diciembre 2026" (en UTC para que el mes no se mueva)
+export function formatMonthLabel(month) {
+  const name = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', month: 'long' }).format(toUtc(`${month}-01`))
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${month.slice(0, 4)}`
+}

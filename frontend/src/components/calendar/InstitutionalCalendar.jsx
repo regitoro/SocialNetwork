@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Plus } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Check, Plus, Printer } from 'lucide-react'
 import * as calendarApi from '../../api/calendar.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { canCreateSchoolEvent } from '../../utils/permissions.js'
+import { institutionalPrintPath } from '../../constants/calendar.js'
+import { monthOf, today } from '../../utils/calendarDates.js'
 import CalendarView from './CalendarView.jsx'
 import EventDetailModal from './EventDetailModal.jsx'
 import EventFormModal from './EventFormModal.jsx'
@@ -24,6 +27,8 @@ function InstitutionalCalendar({ initialDate, onChanged }) {
   const [refreshKey, setRefreshKey] = useState(0)
   const [selected, setSelected] = useState(null)
   const [newEventDate, setNewEventDate] = useState(null) // fecha del evento nuevo ('' = hoy); null = cerrado
+  // Mes visible en el calendario ('YYYY-MM'): "Descargar / Imprimir" abre la vista de impresión de ese mes
+  const [visibleMonth, setVisibleMonth] = useState(() => monthOf(initialDate ?? today()))
 
   useEffect(() => {
     calendarApi.getCategories().then(setCategories, () => {})
@@ -66,16 +71,26 @@ function InstitutionalCalendar({ initialDate, onChanged }) {
             </button>
           ))}
         </div>
-        {canCreate && (
-          <button
-            type="button"
-            onClick={() => setNewEventDate(initialDate ?? '')}
-            className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {/* Para todos: hoja tamaño carta del mes visible, para imprimir o guardar como PDF */}
+          <Link
+            to={institutionalPrintPath(visibleMonth)}
+            className="flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-surface px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
           >
-            <Plus className="size-4" aria-hidden="true" />
-            Nuevo evento
-          </button>
-        )}
+            <Printer className="size-4" aria-hidden="true" />
+            Descargar / Imprimir
+          </Link>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => setNewEventDate(initialDate ?? '')}
+              className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Nuevo evento
+            </button>
+          )}
+        </div>
       </div>
       <p className="mb-3 flex flex-wrap items-center gap-x-1 text-xs text-gray-500">
         Toca un evento para agregarlo a tu calendario. Los que ya agregaste llevan
@@ -90,6 +105,7 @@ function InstitutionalCalendar({ initialDate, onChanged }) {
         initialDate={initialDate}
         onItemClick={setSelected}
         onDateClick={canCreate ? setNewEventDate : undefined}
+        onMonthChange={setVisibleMonth}
       />
 
       <EventDetailModal item={selected} onClose={() => setSelected(null)} onChanged={reload} onUpdated={updated} />

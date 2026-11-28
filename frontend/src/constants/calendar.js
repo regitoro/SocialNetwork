@@ -42,3 +42,11 @@ export const CALENDAR_PATH = '/calendario'
 export function calendarPath(date) {
   return date ? `${CALENDAR_PATH}?date=${date}` : CALENDAR_PATH
 }
+// Pestañas de /calendario (?tab=)
+export const CALENDAR_TABS = Object.freeze({ MINE: 'mi', INSTITUTIONAL: 'institucional', CATEGORIES: 'categorias' })
+// Calendario institucional en un mes ('YYYY-MM'): para volver desde la vista de impresión
+export const institutionalCalendarPath = (month) => `${CALENDAR_PATH}?tab=${CALENDAR_TABS.INSTITUTIONAL}&date=${month}-01`
+
+// Vista de impresión del calendario institucional (sin el layout de la app): ?mes=YYYY-MM
+export const INSTITUTIONAL_PRINT_PATH = `${CALENDAR_PATH}/institucional/imprimir`
+export const institutionalPrintPath = (month) => `${INSTITUTIONAL_PRINT_PATH}?mes=${month}`

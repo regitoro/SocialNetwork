@@ -6,7 +6,7 @@ import { NOTIFICATIONS_PATH } from './constants/notifications.js'
 import { CHAT_PATH } from './constants/chat.js'
 import { NOTICES_PATH } from './constants/notices.js'
 import { GROUPS_PATH } from './constants/groups.js'
-import { CALENDAR_PATH } from './constants/calendar.js'
+import { CALENDAR_PATH, INSTITUTIONAL_PRINT_PATH } from './constants/calendar.js'
 import { MARKETPLACE_PATH } from './constants/marketplace.js'
 import { SPORTS_PATH } from './constants/sports.js'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
@@ -25,6 +25,7 @@ import ProductDetail from './pages/ProductDetail.jsx'
 import Notices from './pages/Notices.jsx'
 import NoticeDetail from './pages/NoticeDetail.jsx'
 import Calendar from './pages/Calendar.jsx'
+import InstitutionalCalendarPrint from './pages/InstitutionalCalendarPrint.jsx'
 import Sports from './pages/Sports.jsx'
 import Groups from './pages/Groups.jsx'
 import GroupPage from './pages/GroupPage.jsx'
@@ -71,6 +72,8 @@ function App() {
         {/* Protegidas: ProtectedRoute revisa la sesión → MainLayout pinta el marco
             → la página hija se dibuja dentro del <Outlet /> de MainLayout */}
         <Route element={<ProtectedRoute />}>
+          {/* Vista de impresión del calendario institucional: con sesión pero SIN el layout (es una hoja para imprimir) */}
+          <Route path={INSTITUTIONAL_PRINT_PATH} element={<InstitutionalCalendarPrint />} />
           <Route element={<MainLayout />}>
             <Route path="/feed" element={<Feed />} />
             <Route path={MARKETPLACE_PATH} element={<Marketplace />} />

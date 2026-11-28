@@ -79,9 +79,10 @@ function renderContent(arg) {
 // - onItemClick(item): al tocar un elemento. onDateClick('YYYY-MM-DD') (opcional): al tocar un día.
 // - refreshKey: al cambiar, vuelve a pedir lo visible (después de crear, editar o borrar algo).
 // - initialDate (opcional): 'YYYY-MM-DD' donde abre.
+// - onMonthChange (opcional): onMonthChange('YYYY-MM') con el mes que se está viendo (al abrir y al cambiar de mes).
 // - ref (opcional): { updateItem({ kind, id, ...cambios }) } cambia UN elemento ya pintado sin volver a pedir nada
 //   (ej. added después de agregarlo a mi calendario).
-function CalendarView({ ref, fetchItems, filter, onItemClick, onDateClick, refreshKey = 0, initialDate }) {
+function CalendarView({ ref, fetchItems, filter, onItemClick, onDateClick, refreshKey = 0, initialDate, onMonthChange }) {
   const calendarRef = useRef(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -159,6 +160,8 @@ function CalendarView({ ref, fetchItems, filter, onItemClick, onDateClick, refre
         eventContent={renderContent}
         events={loadEvents}
         loading={setLoading}
+        // currentStart = el día 1 del mes visible; formatIso lo da como texto (sin cálculos de zona horaria aquí)
+        datesSet={onMonthChange ? (info) => onMonthChange(info.view.calendar.formatIso(info.view.currentStart, true).slice(0, 7)) : undefined}
         eventClick={(info) => {
           info.jsEvent.preventDefault()
           onItemClick(info.event.extendedProps.item)
