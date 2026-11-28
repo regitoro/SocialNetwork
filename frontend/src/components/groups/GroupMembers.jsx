@@ -238,7 +238,8 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
 
       <section>
         <h2 className="mb-2 text-sm font-semibold text-gray-900">Miembros ({members.length})</h2>
-        <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface">
+        {/* Sin overflow-hidden: recortaba el menú "⋯" del último miembro (Hacer admin, Expulsar) */}
+        <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-surface">
           {members.map((member) => (
             <UserListItem key={member.user.id} user={member.user}>
               <div className="flex items-center gap-2 self-end sm:self-auto">

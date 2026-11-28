@@ -3,13 +3,17 @@ import { MoreHorizontal } from 'lucide-react'
 import { useClickOutside } from '../../hooks/useClickOutside.js'
 
 const ITEM_CLASS = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-100'
+const ITEM_PX = 36 // alto aproximado de cada opción (py-2 + texto), para saber si el menú cabe abajo
+const MENU_PADDING_PX = 16 // py-1 del menú + mt-1 + un pequeño margen
 
 // Botón "⋯" con un menú de opciones (se cierra al elegir, al tocar fuera o con Escape).
 // items: [{ label, icon?, onClick, danger? }] (los null/false se ignoran). Si no queda ninguna, no se pinta.
 // label: texto del botón para lectores de pantalla. icon (opcional): icono del botón (por defecto "⋯").
 // <DropdownMenu label="Opciones de la publicación" items={[{ label: 'Editar', icon: Pencil, onClick: edit }]} />
+// Si no cabe debajo del botón (p. ej. el último elemento de una lista al final de la pantalla), se abre hacia arriba.
 function DropdownMenu({ items, label, icon: ButtonIcon = MoreHorizontal, buttonClassName = '' }) {
   const [open, setOpen] = useState(false)
+  const [openUp, setOpenUp] = useState(false)
   const containerRef = useRef(null)
   const close = useCallback(() => setOpen(false), [])
   useClickOutside(containerRef, close, open)
@@ -21,7 +25,16 @@ function DropdownMenu({ items, label, icon: ButtonIcon = MoreHorizontal, buttonC
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={(event) => {
+          if (!open) {
+            // ¿Cabe el menú entre el botón y el borde de abajo de la pantalla? Si no, y arriba hay más espacio, sube
+            const rect = event.currentTarget.getBoundingClientRect()
+            const menuHeight = options.length * ITEM_PX + MENU_PADDING_PX
+            const spaceBelow = window.innerHeight - rect.bottom
+            setOpenUp(spaceBelow < menuHeight && rect.top > spaceBelow)
+          }
+          setOpen((prev) => !prev)
+        }}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
@@ -32,7 +45,7 @@ function DropdownMenu({ items, label, icon: ButtonIcon = MoreHorizontal, buttonC
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-lg border border-gray-200 bg-surface py-1 text-left shadow-lg"
+          className={`absolute right-0 z-20 w-48 ${openUp ? 'bottom-full mb-1' : 'mt-1'} overflow-hidden rounded-lg border border-gray-200 bg-surface py-1 text-left shadow-lg`}
         >
           {options.map(({ label: itemLabel, icon: Icon, onClick, danger }) => (
             <button
