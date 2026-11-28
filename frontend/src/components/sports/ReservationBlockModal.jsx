@@ -2,11 +2,13 @@ import { useId } from 'react'
 import { X } from 'lucide-react'
 import { formatDateLabel } from '../../utils/calendarDates.js'
 import Modal from '../ui/Modal.jsx'
+import GameLink from './GameLink.jsx'
 import RequesterLink from './RequesterLink.jsx'
 
 // Lo que ve cualquier usuario al tocar un bloque APROBADO ajeno en la cuadrícula de una cancha (el detalle completo,
 // ReservationDetailModal, solo lo ven el solicitante y los responsables). Usa los datos que ya trae el schedule:
-// cancha, fecha, horario, propósito y quién lo apartó (o "Partido programado"). No pide nada al backend.
+// cancha, fecha, horario, propósito y quién lo apartó (o el enlace al partido oficial; aunque los bloques de partidos
+// ya enlazan directo al partido desde la cuadrícula). No pide nada al backend.
 // <ReservationBlockModal block={block | null} courtName="Cancha de fútbol" onClose={..} />
 function ReservationBlockModal({ block, courtName, onClose }) {
   const titleId = useId()
@@ -34,7 +36,7 @@ function ReservationBlockModal({ block, courtName, onClose }) {
             <dt className="text-gray-500">Propósito</dt>
             <dd className="break-words whitespace-pre-line text-gray-900">{block.purpose}</dd>
             <dt className="text-gray-500">Apartado por</dt>
-            <dd>{block.game ? <span className="text-gray-900">Partido programado</span> : <RequesterLink user={block.user} />}</dd>
+            <dd>{block.game ? <GameLink game={block.game} onNavigate={onClose} /> : <RequesterLink user={block.user} />}</dd>
           </dl>
         </div>
       )}

@@ -4,6 +4,7 @@ const { readPositiveInt, readOptionalPositiveInt, readBoolean } = require('../li
 const { TIME_REGEX, isValidDate, daysBetween } = require('../libs/calendar');
 const {
   SPORT_TYPES,
+  VENUE_TYPE_VALUES,
   GAME_STATUS,
   RESERVATION_STATUS,
   GAME_WHEN,
@@ -79,6 +80,12 @@ function readGameTime(value) {
   return `${readTime(value, 'La hora de inicio')}:00`;
 }
 
+// Hora de fin de un partido (solo en cancha; el service decide si es obligatoria): vacía o null → null
+function readOptionalGameEndTime(value) {
+  if (value === null || value === '') return null;
+  return `${readTime(value, 'La hora de fin')}:00`;
+}
+
 // Marcador: entero de 0 a MAX_SCORE; vacío o null → null
 function readScore(value, label) {
   if (value === undefined || value === null || value === '') return null;
@@ -105,6 +112,8 @@ const GAME_READERS = {
   away_team: (v) => readText(v, 1, MAX_TEAM, 'El equipo visitante'),
   game_date: (v) => readDate(v, 'La fecha'),
   game_time: (v) => readGameTime(v),
+  end_time: (v) => readOptionalGameEndTime(v),
+  venue_type: (v) => readOneOf(v, VENUE_TYPE_VALUES, 'El lugar (venue_type)'),
   location: (v) => readOptionalText(v, MAX_LOCATION, 'El lugar'),
   court_id: (v) => readOptionalCourtId(v),
   status: (v) => readOneOf(v, GAME_STATUS_VALUES, 'El estado'),
@@ -165,8 +174,9 @@ const getGame = asyncHandler(async (req, res) => {
   res.json({ game: await sportsService.getGame(req.user, readId(req)) });
 });
 
-// POST /sports/games { sport, title, home_team, away_team, date, time, location?, court_id?, status?, home_score?,
-// away_score?, description? } → 201 { game }
+// POST /sports/games { sport, title, home_team, away_team, date, time, venue_type?, court_id?, end_time?, location?,
+// status?, home_score?, away_score?, description? } → 201 { game }. venue_type por defecto: court (con court_id y
+// end_time obligatorios); las reglas de cada lugar las revisa el service (normalizeVenue).
 const createGame = asyncHandler(async (req, res) => {
   res.status(201).json({ game: await sportsService.createGame(req.user, readGame(req.body || {})) });
 });

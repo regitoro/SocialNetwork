@@ -107,6 +107,10 @@ export function getNotificationInfo(notification) {
       const text = `Tu apartado de ${courtWhat(notification)} el ${courtWhen(notification)} fue ${result}`
       return { text, link: sportsPath(SPORTS_TABS.MINE), parts: { before: text, name: null, after: '' }, actorLink }
     }
+    case NOTIFICATION_TYPES.COURT_CANCELLED_BY_GAME: {
+      const text = `Tu apartado de ${courtWhat(notification)} el ${courtWhen(notification)} se canceló por un partido oficial. Lo sentimos`
+      return { text, link: sportsPath(SPORTS_TABS.MINE), parts: { before: text, name: null, after: '' }, actorLink }
+    }
     // Moderación: sin actor (no se revela quién reportó ni quién moderó)
     case NOTIFICATION_TYPES.MODERATION_WARNING:
     case NOTIFICATION_TYPES.CONTENT_REMOVED: {

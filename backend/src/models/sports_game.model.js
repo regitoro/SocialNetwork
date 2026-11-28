@@ -1,12 +1,16 @@
 const { Model, DataTypes } = require('sequelize');
-const { SPORT_TYPES, GAME_STATUS, MAX_TITLE, MAX_TEAM, MAX_LOCATION } = require('../libs/sports');
+const { SPORT_TYPES, GAME_STATUS, VENUE_TYPE_VALUES, DEFAULT_VENUE_TYPE, MAX_TITLE, MAX_TEAM, MAX_LOCATION } = require('../libs/sports');
 
 const SPORTS_GAME_TABLE = 'sports_games';
 
 // Un partido (próximo o con resultado). Lo crean, editan y borran Administrador y Administrativo.
 // game_date es DATEONLY (texto 'YYYY-MM-DD'); game_time (hora de inicio) es obligatoria.
 // home_score y away_score solo tienen valor cuando status = finished.
-// court_id (opcional): cancha donde se juega (si se borra la cancha, queda en null).
+// Lugar (venue_type, ver VENUE_TYPES en libs/sports.js); lo que no corresponde al tipo se guarda como null:
+// - court: court_id y end_time obligatorios (si se borra la cancha, court_id queda en null); location null.
+// - auditorium: court_id y location null.
+// - uvaq_other: location obligatorio. - external: location opcional.
+// end_time (hora de fin) solo en court; con ella el partido aparta la cancha sola (court_reservations.game_id).
 const SportsGameSchema = {
   id: {
     type: DataTypes.INTEGER,
@@ -37,6 +41,15 @@ const SportsGameSchema = {
   game_time: {
     type: DataTypes.TIME,
     allowNull: false,
+  },
+  end_time: {
+    type: DataTypes.TIME,
+    allowNull: true,
+  },
+  venue_type: {
+    type: DataTypes.ENUM(...VENUE_TYPE_VALUES),
+    allowNull: false,
+    defaultValue: DEFAULT_VENUE_TYPE,
   },
   location: {
     type: DataTypes.STRING(MAX_LOCATION),

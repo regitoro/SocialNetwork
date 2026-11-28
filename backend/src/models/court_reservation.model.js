@@ -8,7 +8,7 @@ const COURT_RESERVATION_TABLE = 'court_reservations';
 // Estados: pending → approved | rejected (la revisa un responsable) y pending/approved → cancelled.
 // rejection_reason: motivo del rechazo (o "Horario ocupado" si se rechazó sola) y también el motivo cuando un
 // responsable cancela un apartado ajeno. reviewed_by / reviewed_at: quién y cuándo la aprobó, rechazó o canceló.
-// sports_game_id: el apartado automático de un partido (se crea, se mueve y se cancela con el partido; borrar el
+// game_id: el apartado automático de un partido (se crea, se mueve y se cancela con el partido; borrar el
 // partido lo borra). null = una solicitud normal.
 const CourtReservationSchema = {
   id: {
@@ -67,7 +67,7 @@ const CourtReservationSchema = {
     type: DataTypes.STRING(MAX_REASON),
     allowNull: true,
   },
-  sports_game_id: {
+  game_id: {
     type: DataTypes.INTEGER,
     allowNull: true,
     unique: true, // un partido aparta como máximo una cancha

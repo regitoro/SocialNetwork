@@ -128,6 +128,9 @@
   --color-court-booked: #3b5b8f;
   --color-court-booked-hover: #456aa6;
   --color-court-past: #2a3444;
+  /* Apartado automático de un partido oficial: violeta apagado, para distinguirlo de los apartados normales */
+  --color-court-game: #5b4a8f;
+  --color-court-game-hover: #6a58a3;
 
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-ui: "Inter Tight", ui-sans-serif, system-ui, sans-serif;

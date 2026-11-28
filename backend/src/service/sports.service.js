@@ -15,7 +15,13 @@ const {
   MAX_ADVANCE_DAYS,
   MAX_PENDING_PER_USER,
   AUTO_REJECT_REASON,
+  GAME_AUTO_REJECT_REASON,
+  GAME_OVERRIDE_REASON,
   FUTURE_RESULT_MESSAGE,
+  VENUE_TYPES,
+  MAX_GAME_HOURS,
+  MIN_LOCATION,
+  MAX_LOCATION,
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
   SPORTS_EVENTS,
@@ -23,14 +29,14 @@ const {
   overlaps,
   slotProblem,
   gamePurpose,
-  gameReservationEnd,
+  venueLabel,
 } = require('../libs/sports');
 const notificationsService = require('./notifications.service');
 const usersService = require('./users.service');
 
 // Deportes: partidos, canchas y apartados de canchas.
-// Un partido con cancha y hora futura aparta la cancha solo (syncGameReservation): el apartado se mueve, se cancela y
-// se borra con el partido, y no se cancela desde "Mis apartados".
+// Un partido en cancha (venue_type = court) de hoy en adelante aparta la cancha solo (syncGameReservation): el
+// apartado se mueve, se cancela y se borra con el partido, y no se cancela desde las rutas de apartados.
 // Permisos SOLO en canManageSports / assertCanManageSports (partidos, canchas y revisar solicitudes) y
 // canCancelReservation / assertCanCancelReservation (cancelar un apartado).
 // Fechas y horas: SIEMPRE texto 'YYYY-MM-DD' y 'HH:MM' (ver libs/calendar.js y libs/sports.js). Los choques de
@@ -63,7 +69,7 @@ const nowStamp = () => `${today()} ${currentTime()}`;
 // - El solicitante: antes de que empiece.
 // - Un responsable (Administrador o Administrativo): antes de que termine (con motivo; lo pide el controller).
 function canCancelReservation(user, reservation) {
-  if (reservation.sports_game_id) return false; // se cambia desde el partido
+  if (reservation.game_id) return false; // se cambia desde el partido
   const open = [RESERVATION_STATUS.PENDING, RESERVATION_STATUS.APPROVED].includes(reservation.status);
   if (!open) return false;
   const now = nowStamp();
@@ -73,8 +79,8 @@ function canCancelReservation(user, reservation) {
 
 function assertCanCancelReservation(user, reservation) {
   if (canCancelReservation(user, reservation)) return;
-  if (reservation.sports_game_id) {
-    throw new HttpError(400, 'Este apartado es de un partido: cambia o cancela el partido');
+  if (reservation.game_id) {
+    throw new HttpError(400, 'Este apartado pertenece a un partido; edita o cancela el partido');
   }
   const isOwnerOrManager = reservation.user_id === user.id || canManageSports(user);
   if (!isOwnerOrManager) throw new HttpError(403, 'No puedes cancelar este apartado');
@@ -144,9 +150,12 @@ function formatGame(g, viewer) {
     home_team: g.home_team,
     away_team: g.away_team,
     date: g.game_date, // texto 'YYYY-MM-DD'
-    time: formatTime(g.game_time), // 'HH:MM' o null
-    location: g.location,
+    time: formatTime(g.game_time), // 'HH:MM'
+    end_time: formatTime(g.end_time), // 'HH:MM' (solo en cancha) o null
+    venue_type: g.venue_type,
     court: g.court ? { id: g.court.id, name: g.court.name } : null,
+    location: g.location,
+    venue_label: venueLabel({ venue_type: g.venue_type, location: g.location, courtName: g.court?.name }),
     status: g.status,
     // Programado con fecha pasada: ya se jugó (o se debió jugar) y nadie cargó el resultado
     result_pending: g.status === GAME_STATUS.SCHEDULED && g.game_date < today(),
@@ -229,99 +238,163 @@ async function getGame(viewer, id) {
   return formatGame(await findGame(id), viewer);
 }
 
-// court_id (si viene) debe ser de una cancha existente (activa o no: un partido puede ser de una cancha ya inactiva)
+// court_id (si viene) debe ser de una cancha existente (activa o no: un partido ya jugado puede ser de una cancha que
+// después se desactivó; para apartarla, syncGameReservation exige que esté activa)
 async function assertCourtExists(courtId) {
   if (courtId && !(await Court.findByPk(courtId, { attributes: ['id'] }))) {
     throw new HttpError(400, 'La cancha no existe');
   }
 }
 
+// Reglas del lugar (venue_type). Lo que no corresponde al tipo se guarda como null. → los campos del lugar normalizados
+// - court: court_id y end_time obligatorios; horas exactas dentro de COURT_HOURS, de lunes a sábado y de 1 a
+//   MAX_GAME_HOURS horas (assertCourtSlot, la misma regla de las solicitudes con otra duración máxima).
+// - auditorium: sin court_id ni location. - uvaq_other: location obligatorio. - external: location opcional.
+function normalizeVenue(data) {
+  const venue = { venue_type: data.venue_type, court_id: null, location: null, end_time: null };
+  switch (data.venue_type) {
+    case VENUE_TYPES.COURT.value: {
+      if (!data.court_id) throw new HttpError(400, 'Elige la cancha donde se juega el partido');
+      if (!data.end_time) throw new HttpError(400, 'La hora de fin es obligatoria cuando el partido es en una cancha');
+      assertCourtSlot(data.game_date, formatTime(data.game_time), formatTime(data.end_time), {
+        maxHours: MAX_GAME_HOURS,
+        subject: 'El partido',
+      });
+      return { ...venue, court_id: data.court_id, end_time: data.end_time };
+    }
+    case VENUE_TYPES.UVAQ_OTHER.value:
+      if (!data.location || data.location.length < MIN_LOCATION) {
+        throw new HttpError(400, `Indica dónde se juega (de ${MIN_LOCATION} a ${MAX_LOCATION} caracteres)`);
+      }
+      return { ...venue, location: data.location };
+    case VENUE_TYPES.EXTERNAL.value:
+      return { ...venue, location: data.location || null };
+    default: // auditorium
+      return venue;
+  }
+}
+
 // Marcador según el estado: terminado → los dos marcadores son obligatorios y la fecha debe ser de hoy o anterior
 // (no se carga el resultado de un partido que no se ha jugado; crear uno con fecha pasada y su marcador sí se
 // permite); si no, se borran. Cancelar se permite siempre.
-// La hora de inicio es obligatoria y los equipos deben ser distintos. data: el partido completo (lo que ya tenía +
-// los cambios).
+// La hora de inicio es obligatoria, los equipos deben ser distintos y el lugar sigue normalizeVenue.
+// data: el partido completo (lo que ya tenía + los cambios).
 function normalizeGame(data) {
   if (!data.game_time) throw new HttpError(400, 'La hora de inicio del partido es obligatoria');
   if (data.home_team.toLowerCase() === data.away_team.toLowerCase()) {
     throw new HttpError(400, 'Los dos equipos deben ser distintos');
   }
+  const normalized = { ...data, ...normalizeVenue(data) };
   if (data.status === GAME_STATUS.FINISHED) {
     if (data.game_date > today()) throw new HttpError(400, FUTURE_RESULT_MESSAGE);
     if (data.home_score === null || data.home_score === undefined || data.away_score === null || data.away_score === undefined) {
       throw new HttpError(400, 'Para terminar el partido se necesita el marcador de los dos equipos');
     }
-    return data;
+    return normalized;
   }
-  return { ...data, home_score: null, away_score: null };
+  return { ...normalized, home_score: null, away_score: null };
 }
 
+// Valores de un partido nuevo que el cliente no mandó (venue_type: por defecto, una cancha)
+const GAME_DEFAULTS = {
+  status: GAME_STATUS.SCHEDULED,
+  venue_type: VENUE_TYPES.COURT.value,
+  court_id: null,
+  end_time: null,
+  location: null,
+  home_score: null,
+  away_score: null,
+};
+
+// En una sola transacción: crea el partido y, si es en cancha, su apartado (si la cancha está ocupada → 409 y no se
+// crea nada). Los avisos a las solicitudes rechazadas salen después del commit.
 async function createGame(user, data) {
   assertCanManageSports(user, SPORTS_ACTIONS.GAMES);
-  await assertCourtExists(data.court_id);
+  const values = normalizeGame({ ...GAME_DEFAULTS, ...data });
+  await assertCourtExists(values.court_id);
   const id = await sequelize.transaction(async (transaction) => {
-    const game = await SportsGame.create(
-      {
-        ...normalizeGame({ status: GAME_STATUS.SCHEDULED, home_score: null, away_score: null, ...data }),
-        created_by: user.id,
-      },
-      { transaction }
-    );
-    await syncGameReservation(user, game, transaction);
+    const game = await SportsGame.create({ ...values, created_by: user.id }, { transaction });
+    await syncGameReservation(game, user, { transaction });
     return game.id;
   });
   await emitPendingCount(); // por si se rechazaron solicitudes que chocaban
   return getGame(user, id);
 }
 
+const GAME_FIELDS = [
+  'sport', 'title', 'home_team', 'away_team', 'game_date', 'game_time', 'end_time', 'venue_type', 'location',
+  'court_id', 'status', 'home_score', 'away_score', 'description',
+];
+
 // changes: solo lo que cambió (incluye cargar el marcador y cambiar status). El apartado de la cancha se mueve con él.
 async function updateGame(user, id, changes) {
   assertCanManageSports(user, SPORTS_ACTIONS.GAMES);
   const game = await findGame(id);
-  if (changes.court_id !== undefined) await assertCourtExists(changes.court_id);
-  const fields = ['sport', 'title', 'home_team', 'away_team', 'game_date', 'game_time', 'location', 'court_id', 'status', 'home_score', 'away_score', 'description'];
-  const merged = Object.fromEntries(fields.map((f) => [f, changes[f] !== undefined ? changes[f] : game[f]]));
+  const merged = Object.fromEntries(GAME_FIELDS.map((f) => [f, changes[f] !== undefined ? changes[f] : game[f]]));
+  const values = normalizeGame(merged);
+  if (values.court_id !== game.court_id) await assertCourtExists(values.court_id);
   await sequelize.transaction(async (transaction) => {
-    await game.update(normalizeGame(merged), { transaction });
-    await syncGameReservation(user, game, transaction);
+    await game.update(values, { transaction });
+    await syncGameReservation(game, user, { transaction });
   });
   await emitPendingCount();
   return getGame(user, id);
 }
 
-// Deja el apartado automático de un partido como debe estar:
-// - Terminado: no se toca (el apartado, si había, queda como historial).
-// - Programado, con cancha y en el futuro: un apartado APROBADO de esa cancha, ese día, de la hora del
-//   partido a GAME_RESERVATION_HOURS después (sin pasar del cierre). La hora debe ser exacta y dentro de COURT_HOURS
-//   (400), no en domingo (400); la cancha, activa (400); si choca con otro aprobado → 409 (y no se guarda nada: se deshace la transacción).
-//   No aplica el límite de 30 días de las solicitudes. Rechaza solas las pendientes que chocan.
-// - En cualquier otro caso (cancelado, sin cancha o ya pasó): se cancela el apartado que tenía, si todavía
-//   no termina.
-async function syncGameReservation(user, game, transaction) {
-  if (game.status === GAME_STATUS.FINISHED) return;
-  const start = formatTime(game.game_time);
-  const date = game.game_date;
-  const wanted = game.status === GAME_STATUS.SCHEDULED && game.court_id && `${date} ${start}` > nowStamp();
+// Mensaje del 409 con el horario y el propósito del apartado que choca
+function busyCourtMessage(conflict) {
+  const when = `de ${formatTime(conflict.start_time)} a ${formatTime(conflict.end_time)}`;
+  return `La cancha ya está apartada en ese horario: ${when} (${conflict.purpose})`;
+}
 
-  if (!wanted) {
-    const existing = await CourtReservation.findOne({ where: { sports_game_id: game.id }, transaction, lock: transaction.LOCK.UPDATE });
-    if (existing && existing.status === RESERVATION_STATUS.APPROVED && nowStamp() < endsAt(existing)) {
+// Deja el apartado automático de un partido como debe estar (dentro de la transacción de crear o editar):
+// - Fecha pasada: no se crea ni se modifica nada, salvo que el partido se movió al pasado y su apartado todavía es
+//   de hoy en adelante: ese se borra (libera la cancha). Un apartado cuya fecha ya pasó queda como historial.
+// - El lugar ya no es una cancha: se BORRA su apartado.
+// - Cancelado: se cancela su apartado (reprogramarlo lo vuelve a apartar). Terminado: no se toca.
+// - Programado, en cancha, de hoy en adelante: un apartado APROBADO de esa cancha, ese día, de game_time a end_time
+//   (user_id = quien creó el partido, reviewed_by = quien lo guarda, propósito "Partido: {título}"). Bloquea la fila
+//   de la cancha (FOR UPDATE; primero la cancha y luego el apartado, igual que al aprobar); cancha inactiva → 400.
+//   Apartados aprobados que chocan (sin contar el suyo): los de Alumnos y Docentes se CANCELAN con
+//   GAME_OVERRIDE_REASON y se les avisa court_cancelled_by_game (canGameOverride, cancelForGame); si choca con otro
+//   partido o con uno de un responsable → 409 y se deshace todo, también el partido. No aplica el límite de 30 días. Rechaza solas las pendientes que chocan (rejectClashingPending, la misma que al aprobar) con
+//   GAME_AUTO_REJECT_REASON; sus avisos salen después del commit.
+// El partido ya pasó por normalizeGame (horas, día y duración válidos). Borrar el partido borra el apartado (cascade).
+async function syncGameReservation(game, user, { transaction }) {
+  const date = game.game_date;
+  const findExisting = () =>
+    CourtReservation.findOne({ where: { game_id: game.id }, transaction, lock: transaction.LOCK.UPDATE });
+
+  if (date < today()) {
+    // Partido con fecha pasada: si se movió al pasado y su apartado todavía es de hoy en adelante, se libera (para
+    // que no bloquee la cancha); un apartado cuya fecha ya pasó se queda como historial.
+    const existing = await findExisting();
+    if (existing && existing.reservation_date >= today()) await existing.destroy({ transaction });
+    return;
+  }
+
+  const atCourt = game.venue_type === VENUE_TYPES.COURT.value && Boolean(game.court_id);
+
+  if (!atCourt || game.status !== GAME_STATUS.SCHEDULED) {
+    const existing = await findExisting();
+    if (!existing) return;
+    if (!atCourt) await existing.destroy({ transaction });
+    else if (game.status === GAME_STATUS.CANCELLED && existing.status === RESERVATION_STATUS.APPROVED) {
       await existing.update({ status: RESERVATION_STATUS.CANCELLED }, { transaction });
     }
     return;
   }
 
-  assertCourtDay(date);
-  const end = gameReservationEnd(start);
-  if (!end) {
-    throw new HttpError(400, 'Para apartar la cancha, el partido debe empezar en una hora exacta entre las 07:00 y las 20:00');
-  }
-  // Primero la cancha y luego el apartado: el mismo orden que al aprobar (para no bloquearse entre sí)
+  const start = formatTime(game.game_time);
+  const end = formatTime(game.end_time);
   const court = await lockCourt(user, game.court_id, transaction);
   assertCourtAvailable(court);
-  const existing = await CourtReservation.findOne({ where: { sports_game_id: game.id }, transaction, lock: transaction.LOCK.UPDATE });
+  const existing = await findExisting();
   const conflicts = await findApprovedConflicts({ courtId: game.court_id, date, start, end, exceptId: existing?.id }, transaction);
-  if (conflicts.length > 0) throw new HttpError(409, 'La cancha ya está apartada en ese horario');
+  const blocking = conflicts.find((r) => !canGameOverride(r));
+  if (blocking) throw new HttpError(409, busyCourtMessage(blocking));
+  // Los apartados de Alumnos y Docentes ceden ante el partido oficial: se cancelan y se les avisa
+  await cancelForGame(conflicts, user, transaction);
 
   const values = {
     court_id: game.court_id,
@@ -335,9 +408,12 @@ async function syncGameReservation(user, game, transaction) {
     reviewed_at: new Date(),
   };
   if (existing) await existing.update(values, { transaction });
-  else await CourtReservation.create({ ...values, user_id: game.created_by, sports_game_id: game.id }, { transaction });
+  else await CourtReservation.create({ ...values, user_id: game.created_by, game_id: game.id }, { transaction });
 
-  await rejectClashingPending({ courtId: game.court_id, date, start, end, exceptId: existing?.id, reviewer: user }, transaction);
+  await rejectClashingPending(
+    { courtId: game.court_id, date, start, end, exceptId: existing?.id, reviewer: user, reason: GAME_AUTO_REJECT_REASON },
+    transaction
+  );
 }
 
 // Borra el partido; su apartado automático se borra en cascada (la cancha queda libre)
@@ -449,10 +525,36 @@ async function findApprovedConflicts({ courtId, date, start, end, exceptId }, tr
       status: RESERVATION_STATUS.APPROVED,
       ...(exceptId && { id: { [Op.ne]: exceptId } }),
     },
-    attributes: ['id', 'start_time', 'end_time'],
+    attributes: ['id', 'user_id', 'game_id', 'start_time', 'end_time', 'purpose'],
+    // El rol del solicitante decide si un partido oficial puede quitarle el horario (canGameOverride)
+    include: [{ model: User, as: 'requester', attributes: ['id'], include: [{ model: Role, as: 'role', attributes: ['name'] }] }],
+    order: [['start_time', 'ASC']],
     transaction,
   });
   return approved.filter((r) => overlaps(start, end, formatTime(r.start_time), formatTime(r.end_time)));
+}
+
+// ¿Un partido oficial puede quitarle el horario a este apartado APROBADO (r de findApprovedConflicts)? ÚNICA regla:
+// sí, si es una solicitud normal (sin game_id) de un usuario que NO es responsable (Alumno o Docente). Los apartados
+// de otros partidos y los de un Administrador o Administrativo no ceden (→ 409).
+function canGameOverride(r) {
+  return !r.game_id && !canManageSports({ role: r.requester?.role?.name });
+}
+
+// Cancela los apartados aprobados que un partido oficial le quita a sus solicitantes (motivo GAME_OVERRIDE_REASON,
+// revisado por quien guarda el partido) y les avisa court_cancelled_by_game (después del commit).
+async function cancelForGame(reservations, reviewer, transaction) {
+  if (reservations.length === 0) return;
+  await CourtReservation.update(
+    { status: RESERVATION_STATUS.CANCELLED, rejection_reason: GAME_OVERRIDE_REASON, reviewed_by: reviewer.id, reviewed_at: new Date() },
+    { where: { id: reservations.map((r) => r.id) }, transaction }
+  );
+  for (const cancelled of reservations) {
+    await notificationsService.notify(
+      { userId: cancelled.user_id, actorId: reviewer.id, type: NOTIFICATION_TYPES.COURT_CANCELLED_BY_GAME, referenceId: cancelled.id },
+      { transaction }
+    );
+  }
 }
 
 // La universidad no abre los domingos (COURT_DAYS) → 400
@@ -460,19 +562,25 @@ function assertCourtDay(date) {
   if (!COURT_DAYS.includes(weekdayOf(date))) throw new HttpError(400, CLOSED_DAY_MESSAGE);
 }
 
-// Reglas de fecha y hora de una solicitud (start y end ya con formato 'HH:MM'; date 'YYYY-MM-DD'):
-// desde hoy hasta MAX_ADVANCE_DAYS días; nunca en domingo (COURT_DAYS); si es hoy, la hora de inicio todavía no pasa;
-// horario de las canchas.
+// Horario de las canchas para un bloque (start y end 'HH:MM'; date 'YYYY-MM-DD'): nunca en domingo (COURT_DAYS),
+// fin después del inicio, horas exactas dentro de COURT_HOURS y de 1 a maxHours horas (slotProblem). La usan las
+// solicitudes (máximo 3 horas) y los partidos en cancha (MAX_GAME_HOURS).
+function assertCourtSlot(date, start, end, { maxHours, subject } = {}) {
+  assertCourtDay(date);
+  if (end <= start) throw new HttpError(400, 'La hora de fin debe ser posterior a la de inicio');
+  const problem = slotProblem(start, end, { maxHours, subject });
+  if (problem) throw new HttpError(400, problem);
+}
+
+// Reglas de fecha y hora de una solicitud: desde hoy hasta MAX_ADVANCE_DAYS días; el horario de las canchas
+// (assertCourtSlot); si es hoy, la hora de inicio todavía no pasa.
 function assertValidSlot(date, start, end) {
   const day = today();
   if (date < day) throw new HttpError(400, 'No se puede apartar una fecha que ya pasó');
   if (date > addDays(day, MAX_ADVANCE_DAYS)) {
     throw new HttpError(400, `Solo se puede apartar con máximo ${MAX_ADVANCE_DAYS} días de anticipación`);
   }
-  assertCourtDay(date);
-  if (end <= start) throw new HttpError(400, 'La hora de fin debe ser posterior a la de inicio');
-  const problem = slotProblem(start, end);
-  if (problem) throw new HttpError(400, problem);
+  assertCourtSlot(date, start, end);
   if (date === day && start <= currentTime()) throw new HttpError(400, 'Esa hora ya pasó');
 }
 
@@ -556,7 +664,7 @@ async function createReservation(user, { court_id, date, start, end, purpose }) 
 async function listMyReservations(user, { status } = {}) {
   const rows = await CourtReservation.findAll({
     // Los apartados automáticos de los partidos no son solicitudes de nadie: no salen aquí
-    where: { user_id: user.id, sports_game_id: null, ...(status && { status }) },
+    where: { user_id: user.id, game_id: null, ...(status && { status }) },
     include: reservationIncludes(),
     order: [['reservation_date', 'DESC'], ['start_time', 'DESC'], ['id', 'DESC']],
   });
@@ -620,10 +728,11 @@ function assertPending(reservation) {
   if (reservation.status !== RESERVATION_STATUS.PENDING) throw new HttpError(409, 'Esta solicitud ya fue revisada');
 }
 
-// Rechaza SOLAS las solicitudes pendientes de esa cancha y ese día que chocan con start-end (motivo "Horario ocupado"),
-// les quita el court_request a los responsables y les avisa court_rejected (después del commit). La usan aprobar y el
-// apartado automático de los partidos. → las rechazadas
-async function rejectClashingPending({ courtId, date, start, end, exceptId, reviewer }, transaction) {
+// Rechaza SOLAS las solicitudes pendientes de esa cancha y ese día que chocan con start-end (reason: "Horario ocupado"
+// o, para los partidos, GAME_AUTO_REJECT_REASON), les quita el court_request a los responsables y les avisa
+// court_rejected (después del commit). La usan aprobar, el apartado de un responsable y el de los partidos.
+// → las rechazadas
+async function rejectClashingPending({ courtId, date, start, end, exceptId, reviewer, reason = AUTO_REJECT_REASON }, transaction) {
   const pendingSameDay = await CourtReservation.findAll({
     where: {
       court_id: courtId,
@@ -637,7 +746,7 @@ async function rejectClashingPending({ courtId, date, start, end, exceptId, revi
   if (clashing.length === 0) return [];
 
   await CourtReservation.update(
-    { status: RESERVATION_STATUS.REJECTED, rejection_reason: AUTO_REJECT_REASON, reviewed_by: reviewer.id, reviewed_at: new Date() },
+    { status: RESERVATION_STATUS.REJECTED, rejection_reason: reason, reviewed_by: reviewer.id, reviewed_at: new Date() },
     { where: { id: clashing.map((r) => r.id) }, transaction }
   );
   await removeRequestNotifications(clashing.map((r) => r.id), transaction);

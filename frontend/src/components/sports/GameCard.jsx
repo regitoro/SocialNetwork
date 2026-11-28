@@ -1,9 +1,9 @@
-import { MapPin } from 'lucide-react'
-import { GAME_STATUS, GAME_STATUS_LABELS, RESULT_PENDING_LABEL, getSport } from '../../constants/sports.js'
+import { GAME_STATUS, GAME_STATUS_LABELS, RESULT_PENDING_LABEL, getSport, getVenueType } from '../../constants/sports.js'
 import { formatDateLabel } from '../../utils/calendarDates.js'
 
 // Tarjeta de un partido: icono del deporte, título, "Equipo A vs Equipo B", fecha y hora (o el marcador grande si ya
-// terminó), lugar y estado ("Cancelado" con el título tachado; "Resultado pendiente" si ya pasó y nadie cargó el
+// terminó), lugar (venue_label, lo arma el backend, con el icono de su tipo: cancha, auditorio, ubicación o externo) y
+// estado ("Cancelado" con el título tachado; "Resultado pendiente" si ya pasó y nadie cargó el
 // marcador: game.result_pending, lo calcula el backend).
 // actions (opcional): botones de los responsables (Editar, Cargar resultado, Eliminar).
 function GameCard({ game, actions }) {
@@ -11,7 +11,7 @@ function GameCard({ game, actions }) {
   const SportIcon = sport.icon
   const finished = game.status === GAME_STATUS.FINISHED
   const cancelled = game.status === GAME_STATUS.CANCELLED
-  const place = [game.court?.name, game.location].filter(Boolean).join(' · ')
+  const VenueIcon = getVenueType(game.venue_type).icon
 
   return (
     <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
@@ -60,13 +60,15 @@ function GameCard({ game, actions }) {
 
       <div className="space-y-1 text-sm text-gray-600">
         <p>
-          {formatDateLabel(game.date)} · {game.time}
+          {formatDateLabel(game.date)} · {game.end_time ? `${game.time}–${game.end_time}` : game.time}
           {finished && <span className="ml-2 font-medium text-green-700">Terminado</span>}
         </p>
-        {place && (
+        {game.venue_label && (
           <p className="flex items-center gap-1.5">
-            <MapPin className="size-4 shrink-0 text-gray-400" aria-hidden="true" />
-            <span className="truncate">{place}</span>
+            <VenueIcon className="size-4 shrink-0 text-gray-400" aria-hidden="true" />
+            <span className="truncate" title={game.venue_label}>
+              {game.venue_label}
+            </span>
           </p>
         )}
         {game.description && <p className="whitespace-pre-line text-gray-500">{game.description}</p>}

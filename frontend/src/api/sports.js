@@ -19,8 +19,9 @@ export async function getGame(id) {
   return data.game
 }
 
-// values: { sport, title, home_team, away_team, date, time?, location?, court_id?, status?, home_score?,
-// away_score?, description? } → game
+// values: { sport, title, home_team, away_team, date, time, venue_type, court_id?, end_time?, location?, status?,
+// home_score?, away_score?, description? } → game (en cancha: court_id y end_time obligatorios; si la cancha está
+// ocupada → 409 con el horario y el propósito del apartado que choca)
 export async function createGame(values) {
   const { data } = await api.post('/sports/games', values)
   return data.game

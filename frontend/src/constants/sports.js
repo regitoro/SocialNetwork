@@ -1,4 +1,4 @@
-import { ChessKnight, CircleDot, Goal, Trophy, Volleyball } from 'lucide-react'
+import { Bus, ChessKnight, CircleDot, Goal, LandPlot, MapPin, Theater, Trophy, Volleyball } from 'lucide-react'
 import { ROLES } from './roles.js'
 
 // Mismos valores y límites que el backend (backend/src/libs/sports.js). Úsalos siempre desde aquí, nunca escritos
@@ -17,6 +17,10 @@ export const SPORTS_TABS = Object.freeze({
 // /deportes?tab=... (Partidos no lleva parámetro)
 export const sportsPath = (tab) => (tab && tab !== SPORTS_TABS.GAMES ? `${SPORTS_PATH}?tab=${tab}` : SPORTS_PATH)
 
+// Detalle de un partido: /deportes?partido=:id (lo abre GamesTab en un modal)
+export const GAME_PARAM = 'partido'
+export const gamePath = (id) => `${SPORTS_PATH}?${GAME_PARAM}=${id}`
+
 // Icono del menú
 export const SPORTS_NAV_ICON = Trophy
 
@@ -30,6 +34,16 @@ export const SPORTS = Object.freeze({
 })
 export const SPORT_OPTIONS = Object.entries(SPORTS).map(([value, sport]) => ({ value, ...sport }))
 export const getSport = (value) => SPORTS[value] ?? SPORTS.otro
+
+// Dónde se juega un partido (enum venue_type), con su etiqueta y su icono. Mismos valores que el backend
+// (VENUE_TYPES en libs/sports.js). El texto para mostrar (venue_label) lo arma el backend.
+export const VENUE_TYPES = Object.freeze({
+  COURT: Object.freeze({ value: 'court', label: 'Cancha', icon: LandPlot }),
+  AUDITORIUM: Object.freeze({ value: 'auditorium', label: 'Auditorio', icon: Theater }),
+  UVAQ_OTHER: Object.freeze({ value: 'uvaq_other', label: 'Otro lugar de la UVAQ', icon: MapPin }),
+  EXTERNAL: Object.freeze({ value: 'external', label: 'Externo', icon: Bus }),
+})
+export const getVenueType = (value) => Object.values(VENUE_TYPES).find((v) => v.value === value) ?? VENUE_TYPES.EXTERNAL
 
 export const GAME_STATUS = Object.freeze({
   SCHEDULED: 'scheduled',
@@ -63,7 +77,12 @@ export const RESERVATION_STATUS_DISPLAY = Object.freeze({
 // Quién gestiona partidos y canchas y revisa las solicitudes (la regla la valida el backend)
 export const SPORTS_MANAGER_ROLES = Object.freeze([ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR])
 
-// Horario de las canchas: bloques de 1 hora; un apartado dura de 1 a 3 horas
+// ¿Un partido oficial le quita el horario a este apartado aprobado (un bloque del schedule)? Misma regla que el
+// backend (canGameOverride): sí, si no es de otro partido y quien lo apartó NO es responsable (Alumno o Docente);
+// esos apartados se cancelan y se les avisa. Los de otro partido o de un responsable bloquean (409).
+export const canGameOverride = (block) => !block.game && !SPORTS_MANAGER_ROLES.includes(block.user?.role)
+
+// Horario de las canchas: bloques de 1 hora; un apartado dura de 1 a 3 horas y un partido en cancha de 1 a 6
 export const COURT_HOURS = Object.freeze({ open: '07:00', close: '21:00' })
 // Días en que abren las canchas, con los números de getUTCDay (0 = domingo … 6 = sábado): de lunes a sábado.
 // Mismo valor que el backend (COURT_DAYS); la universidad no abre los domingos.
@@ -73,8 +92,8 @@ export const MIN_RESERVATION_HOURS = 1
 export const MAX_RESERVATION_HOURS = 3
 export const MAX_ADVANCE_DAYS = 30
 export const MAX_PENDING_PER_USER = 3
-// Un partido con cancha y hora aparta la cancha solo por 2 horas (o hasta el cierre)
-export const GAME_RESERVATION_HOURS = 2
+// Un partido en cancha aparta la cancha sola de su hora de inicio a la de fin: de 1 a 6 horas
+export const MAX_GAME_HOURS = 6
 export const MAX_SCHEDULE_DAYS = 14
 
 // 'HH:MM' + horas → 'HH:MM'
@@ -97,6 +116,7 @@ export function overlaps(aStart, aEnd, bStart, bEnd) {
 export const MIN_GAME_TITLE = 3
 export const MAX_GAME_TITLE = 200
 export const MAX_TEAM = 100
+export const MIN_LOCATION = 3 // obligatorio en "Otro lugar de la UVAQ"
 export const MAX_LOCATION = 200
 export const MAX_DESCRIPTION = 5000
 export const MAX_SCORE = 999

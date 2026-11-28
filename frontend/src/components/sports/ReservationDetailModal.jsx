@@ -9,6 +9,7 @@ import { canManageSports } from '../../utils/permissions.js'
 import { timeAgo } from '../../utils/timeAgo.js'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import Modal from '../ui/Modal.jsx'
+import GameLink from './GameLink.jsx'
 import ReasonDialog from './ReasonDialog.jsx'
 import RequesterLink from './RequesterLink.jsx'
 import ReservationStatusBadge from './ReservationStatusBadge.jsx'
@@ -188,7 +189,10 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
               </dl>
 
               {reservation.game && (
-                <p className="rounded-lg bg-blue-50 p-3 text-blue-900">Es el apartado automático del partido "{reservation.game.title}".</p>
+                <div className="rounded-lg bg-blue-50 p-3 text-blue-900">
+                  <GameLink game={reservation.game} onNavigate={onClose} />
+                  <p className="mt-1 text-sm">Este apartado pertenece al partido: para cambiarlo o liberarlo, edita o cancela el partido.</p>
+                </div>
               )}
               <div>
                 <p className="mb-1 text-xs font-medium tracking-wide text-gray-500 uppercase">Propósito</p>

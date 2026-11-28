@@ -1,6 +1,7 @@
 import { ChevronRight, Clock } from 'lucide-react'
 import { getSport } from '../../constants/sports.js'
 import { formatDateLabel } from '../../utils/calendarDates.js'
+import GameLink from './GameLink.jsx'
 import RequesterLink from './RequesterLink.jsx'
 import ReservationStatusBadge from './ReservationStatusBadge.jsx'
 
@@ -8,6 +9,8 @@ import ReservationStatusBadge from './ReservationStatusBadge.jsx'
 // el solicitante con su avatar y enlace a su perfil (showUser, en "Solicitudes") y los botones (actions).
 // onOpen (opcional): al tocar la fila se abre el detalle (ReservationDetailModal). Un botón invisible cubre la fila
 // y los botones y el enlace al perfil quedan encima (z-10), para no meter un botón dentro de otro.
+// Apartado de un partido (reservation.game): en lugar del propósito, "Partido oficial: {título}" con enlace al partido,
+// y sin botones (no se cancela desde aquí: se edita o cancela el partido).
 function ReservationItem({ reservation, showUser = false, actions, onOpen }) {
   const SportIcon = getSport(reservation.court?.sport).icon
   return (
@@ -42,7 +45,11 @@ function ReservationItem({ reservation, showUser = false, actions, onOpen }) {
             <RequesterLink user={reservation.user} size="xs" />
           </div>
         )}
-        <p className="text-sm break-words text-gray-600">{reservation.purpose}</p>
+        {reservation.game ? (
+          <GameLink game={reservation.game} className="text-sm" />
+        ) : (
+          <p className="text-sm break-words text-gray-600">{reservation.purpose}</p>
+        )}
         {reservation.rejection_reason && (
           <p className="text-sm text-red-700">
             <span className="font-medium">Motivo:</span> {reservation.rejection_reason}
@@ -50,7 +57,7 @@ function ReservationItem({ reservation, showUser = false, actions, onOpen }) {
         )}
       </div>
       <div className="relative z-10 flex shrink-0 flex-wrap items-center gap-2">
-        {actions}
+        {!reservation.game && actions}
         {onOpen && <ChevronRight className="hidden size-5 text-gray-400 sm:block" aria-hidden="true" />}
       </div>
     </li>

@@ -273,8 +273,8 @@ function setupModels(sequelize) {
   CourtReservation.belongsTo(User, { as: 'reviewer', foreignKey: 'reviewed_by', onDelete: 'SET NULL' });
 
   // sports_games 1 ─ 0..1 court_reservations (el apartado automático del partido; borrar el partido lo borra)
-  SportsGame.hasOne(CourtReservation, { as: 'reservation', foreignKey: 'sports_game_id', onDelete: 'CASCADE' });
-  CourtReservation.belongsTo(SportsGame, { as: 'game', foreignKey: 'sports_game_id', onDelete: 'CASCADE' });
+  SportsGame.hasOne(CourtReservation, { as: 'reservation', foreignKey: 'game_id', onDelete: 'CASCADE' });
+  CourtReservation.belongsTo(SportsGame, { as: 'game', foreignKey: 'game_id', onDelete: 'CASCADE' });
 }
 
 module.exports = {

@@ -3,11 +3,11 @@
 // Requisitos: el backend corriendo (npm run dev) y el seed aplicado (npm run seed; crea las canchas iniciales).
 // Uso: npm run test:sports
 // Crea usuarios y canchas temporales y al final los borra (los apartados se borran en cascada con las canchas).
-const { Court, SportsGame } = require('./src/models');
+const { Court, SportsGame, CourtReservation } = require('./src/models');
 const { ROLES } = require('./src/libs/roles');
 const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
 const { today, currentTime, addDays, weekdayOf } = require('./src/libs/calendar');
-const { DEFAULT_COURTS, AUTO_REJECT_REASON, MAX_ADVANCE_DAYS, COURT_HOURS, COURT_DAYS, CLOSED_DAY_MESSAGE } = require('./src/libs/sports');
+const { DEFAULT_COURTS, AUTO_REJECT_REASON, GAME_AUTO_REJECT_REASON, GAME_OVERRIDE_REASON, MAX_ADVANCE_DAYS, COURT_HOURS, COURT_DAYS, CLOSED_DAY_MESSAGE } = require('./src/libs/sports');
 const { suffix, call, check, show, createUser, loginAdmin, run } = require('./test-helpers');
 
 const createdCourts = [];
@@ -82,9 +82,12 @@ async function tests() {
     away_team: 'Derecho',
     date: '2026-12-31',
     time: '18:00',
-    location: 'Campo principal',
+    end_time: '20:00',
+    venue_type: 'court',
+    location: 'Campo principal', // no corresponde a una cancha: se guarda como null
     court_id: court.id,
   };
+  const external = { venue_type: 'external', court_id: null, end_time: null };
   const alumnoGame = await call('POST', '/sports/games', ana.token, gameData);
   show('POST /sports/games (Alumno)', alumnoGame);
   check('un Alumno crea un partido → 403', alumnoGame.status === 403);
@@ -98,6 +101,11 @@ async function tests() {
     gameRes.status === 201 && game.status === 'scheduled' && game.home_score === null && game.court?.id === court.id
   );
   check('la fecha del partido no se desplaza (texto) y la hora es HH:MM', game.date === '2026-12-31' && game.time === '18:00', `${game.date} ${game.time}`);
+  check(
+    'en cancha: venue_type court, end_time, sin location y venue_label "UVAQ · {cancha}"',
+    game.venue_type === 'court' && game.end_time === '20:00' && game.location === null && game.venue_label === `UVAQ · ${court.name}`,
+    JSON.stringify({ venue_type: game.venue_type, end_time: game.end_time, location: game.location, venue_label: game.venue_label })
+  );
   check('mismo equipo de los dos lados → 400', (await call('POST', '/sports/games', carla.token, { ...gameData, away_team: 'ingeniería' })).status === 400);
   check('sin título → 400', (await call('POST', '/sports/games', carla.token, { ...gameData, title: '' })).status === 400);
   const { time: _omit, ...withoutTime } = gameData;
@@ -119,7 +127,7 @@ async function tests() {
 
   // Partidos con fecha pasada: se pueden crear (sin cancha: no se aparta nada), incluso con su marcador
   const yesterday = addDays(day, -1);
-  const pastData = { ...gameData, title: 'Amistoso de la semana pasada', date: addDays(day, -7), court_id: null };
+  const pastData = { ...gameData, title: 'Amistoso de la semana pasada', date: addDays(day, -7), ...external };
   const pastGame = await call('POST', '/sports/games', carla.token, pastData);
   if (pastGame.data.game) createdGames.push(pastGame.data.game.id);
   check(
@@ -134,7 +142,7 @@ async function tests() {
   );
   check(
     'crear un partido futuro con marcador → 400',
-    (await call('POST', '/sports/games', carla.token, { ...gameData, court_id: null, status: 'finished', home_score: 1, away_score: 0 })).status === 400
+    (await call('POST', '/sports/games', carla.token, { ...gameData, ...external, status: 'finished', home_score: 1, away_score: 0 })).status === 400
   );
   const scored = await call('PATCH', `/sports/games/${pastGame.data.game.id}`, carla.token, { status: 'finished', home_score: 3, away_score: 1 });
   show('PATCH /sports/games/:id (cargar marcador)', scored);
@@ -142,7 +150,7 @@ async function tests() {
     'cargar el marcador de un partido pasado → finished 3-1, sin result_pending',
     scored.status === 200 && scored.data.game.status === 'finished' && scored.data.game.home_score === 3 && scored.data.game.away_score === 1 && scored.data.game.result_pending === false
   );
-  const todayGame = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Partido de hoy', date: day, time: '07:00', court_id: null });
+  const todayGame = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Partido de hoy', date: day, time: '07:00', ...external });
   if (todayGame.data.game) createdGames.push(todayGame.data.game.id);
   check(
     'un partido de hoy acepta el resultado',
@@ -151,7 +159,7 @@ async function tests() {
   check('pasar a terminado con una fecha futura → 400', (await call('PATCH', `/sports/games/${todayGame.data.game.id}`, carla.token, { date: addDays(day, 3) })).status === 400);
   const pendingGame = await call('POST', '/sports/games', carla.token, { ...pastData, title: 'Sin resultado', date: yesterday });
   if (pendingGame.data.game) createdGames.push(pendingGame.data.game.id);
-  const futureCancelled = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Cancelado a futuro', date: D2, court_id: null });
+  const futureCancelled = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Cancelado a futuro', date: D2, ...external });
   if (futureCancelled.data.game) createdGames.push(futureCancelled.data.game.id);
   check(
     'cancelar un partido futuro se permite',
@@ -172,9 +180,9 @@ async function tests() {
   check('programado futuro: en Próximos con result_pending false', inUpcoming(game.id) && upcoming.data.games.find((g) => g.id === game.id).result_pending === false);
   check('el Alumno ve el partido con can_edit false', results.data.games.find((g) => g.id === finishedId)?.can_edit === false);
 
-  const nextGame = await call('POST', '/sports/games', admin.token, { ...gameData, title: 'Semifinal', date: D2, time: '12:00', court_id: null });
+  const nextGame = await call('POST', '/sports/games', admin.token, { ...gameData, title: 'Semifinal', date: D2, time: '12:00', ...external });
   createdGames.push(nextGame.data.game.id);
-  const laterGame = await call('POST', '/sports/games', admin.token, { ...gameData, title: 'Cuartos', date: D, time: '10:00' });
+  const laterGame = await call('POST', '/sports/games', admin.token, { ...gameData, title: 'Cuartos', date: D, time: '10:00', end_time: '12:00' });
   createdGames.push(laterGame.data.game.id);
   const up = (await call('GET', '/sports/games?when=upcoming&limit=50', ana.token)).data.games.map((g) => g.id);
   check(
@@ -210,7 +218,7 @@ async function tests() {
   const closed = await reserve(ana, { ...slot, date: sunday });
   show(`POST /sports/reservations en domingo (${sunday})`, closed);
   check('solicitar un domingo → 400 "La universidad no abre los domingos"', closed.status === 400 && closed.data.message === CLOSED_DAY_MESSAGE, closed.data.message);
-  const sundayGame = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Domingo', date: sunday, time: '10:00' });
+  const sundayGame = await call('POST', '/sports/games', carla.token, { ...gameData, title: 'Domingo', date: sunday, time: '10:00', end_time: '12:00' });
   if (sundayGame.data.game) createdGames.push(sundayGame.data.game.id);
   check('un partido con cancha en domingo → 400 (no se aparta)', sundayGame.status === 400 && sundayGame.data.message === CLOSED_DAY_MESSAGE, sundayGame.data.message);
   const now = currentTime();
@@ -422,71 +430,212 @@ async function tests() {
 }
 
 // =====================================================================================
-// Parte 3: un partido con cancha y hora aparta la cancha solo (2 horas) y se mueve con el partido
+// Lugar del partido (venue_type) y apartado automático de la cancha (solo en cancha y de hoy en adelante)
 // =====================================================================================
 async function gameReservations({ dani, carla, admin, court, D, D2 }) {
   const scheduleOf = async (user, date) => (await call('GET', `/sports/courts/${court.id}/schedule?from=${date}&to=${date}`, user.token)).data;
   const gameSlot = (schedule, gameId) => schedule.approved.find((r) => r.game?.id === gameId);
-  const base = { sport: 'futbol', home_team: 'Medicina', away_team: 'Contaduría', court_id: court.id };
+  const reservationOf = (gameId) => CourtReservation.findOne({ where: { game_id: gameId } });
+  const base = { sport: 'futbol', home_team: 'Medicina', away_team: 'Contaduría', venue_type: 'court', court_id: court.id };
+  const createGame = async (user, data) => {
+    const res = await call('POST', '/sports/games', user.token, data);
+    if (res.data.game) createdGames.push(res.data.game.id);
+    return res;
+  };
 
-  // Dani tenía una solicitud pendiente que va a chocar con el partido
+  // --- Reglas de cada tipo de lugar ---
+  const noCourt = await createGame(carla, { ...base, title: 'Sin cancha', date: D2, time: '08:00', end_time: '09:00', court_id: null });
+  check('court sin court_id → 400', noCourt.status === 400, noCourt.data.message);
+  const noEnd = await createGame(carla, { ...base, title: 'Sin fin', date: D2, time: '08:00' });
+  check('court sin end_time → 400', noEnd.status === 400, noEnd.data.message);
+  const noPlace = await createGame(carla, { ...base, venue_type: 'uvaq_other', court_id: null, title: 'Sin lugar', date: D2, time: '08:00' });
+  check('uvaq_other sin location → 400', noPlace.status === 400, noPlace.data.message);
+  check(
+    'venue_type inválido → 400',
+    (await createGame(carla, { ...base, venue_type: 'playa', title: 'Playa', date: D2, time: '08:00' })).status === 400
+  );
+  const externalGame = await createGame(carla, { ...base, venue_type: 'external', title: 'Visita', date: D2, time: '08:00', end_time: '09:00' });
+  show('POST /sports/games (external sin location)', externalGame);
+  const ext = externalGame.data.game;
+  check(
+    'external sin location → 201, sin cancha ni hora de fin, venue_label "Externo" y sin apartado',
+    externalGame.status === 201 && ext.court === null && ext.end_time === null && ext.location === null && ext.venue_label === 'Externo' &&
+      !(await reservationOf(ext.id)),
+    JSON.stringify(ext)
+  );
+  const withPlace = await call('PATCH', `/sports/games/${ext.id}`, carla.token, { location: '  Prepa Morelia  ' });
+  check('external con location → "Externo · Prepa Morelia"', withPlace.data.game?.venue_label === 'Externo · Prepa Morelia', withPlace.data.game?.venue_label);
+  const gym = await createGame(carla, { ...base, venue_type: 'uvaq_other', court_id: null, location: 'Gimnasio', title: 'Gimnasio', date: D2, time: '08:00' });
+  check('uvaq_other con location → "UVAQ · Gimnasio"', gym.status === 201 && gym.data.game.venue_label === 'UVAQ · Gimnasio', gym.data.message);
+  const auditorium = await createGame(carla, { ...base, venue_type: 'auditorium', location: 'Ignorado', title: 'Torneo de ajedrez', date: D2, time: '08:00' });
+  check(
+    'auditorium → court y location null, "UVAQ · Auditorio"',
+    auditorium.status === 201 && auditorium.data.game.court === null && auditorium.data.game.location === null && auditorium.data.game.venue_label === 'UVAQ · Auditorio',
+    JSON.stringify(auditorium.data.game)
+  );
+
+  // --- Crear en cancha: aparta y rechaza las pendientes que chocan ---
   const daniPending = await reserve(dani, { court_id: court.id, date: D, start_time: '17:00', end_time: '18:00' });
   check('Dani solicita 17-18 (pendiente)', daniPending.status === 201, daniPending.data.message);
 
-  const created = await call('POST', '/sports/games', carla.token, { ...base, title: 'Semifinal con cancha', date: D, time: '16:00' });
-  show('POST /sports/games con cancha y hora', created);
+  const created = await createGame(carla, { ...base, title: 'Semifinal con cancha', date: D, time: '16:00', end_time: '18:00' });
+  show('POST /sports/games en cancha', created);
   const gameId = created.data.game?.id;
-  if (gameId) createdGames.push(gameId);
   const slot = gameSlot(await scheduleOf(dani, D), gameId);
   check(
-    'crear un partido con cancha y hora aparta la cancha 2 horas (aprobado, ligado al partido)',
-    created.status === 201 && slot?.start_time === '16:00' && slot.end_time === '18:00' && slot.purpose === 'Partido: Semifinal con cancha',
+    'partido en cancha → crea el apartado aprobado ligado, que aparece en schedule con game',
+    created.status === 201 && slot?.start_time === '16:00' && slot.end_time === '18:00' && slot.purpose === 'Partido: Semifinal con cancha' &&
+      slot.status === 'approved' && slot.game.title === 'Semifinal con cancha',
     JSON.stringify(slot)
   );
+  const stored = await reservationOf(gameId);
+  check('el apartado tiene user_id y reviewed_by = quien creó el partido', stored?.user_id === carla.user.id && stored.reviewed_by === carla.user.id);
   const daniAfter = (await call('GET', '/sports/reservations/mine', dani.token)).data.reservations.find((r) => r.id === daniPending.data.reservation.id);
-  check('la pendiente que chocaba se rechaza sola con "Horario ocupado"', daniAfter?.status === 'rejected' && daniAfter.rejection_reason === AUTO_REJECT_REASON);
+  check(
+    `la pendiente que chocaba queda rechazada con "${GAME_AUTO_REJECT_REASON}"`,
+    daniAfter?.status === 'rejected' && daniAfter.rejection_reason === GAME_AUTO_REJECT_REASON,
+    JSON.stringify(daniAfter)
+  );
   check('y Dani recibe court_rejected', Boolean(findNotification(await notificationsOf(dani), NOTIFICATION_TYPES.COURT_REJECTED, daniPending.data.reservation.id)));
   check(
     'el apartado del partido no sale en "Mis apartados" de quien creó el partido',
     !(await call('GET', '/sports/reservations/mine', carla.token)).data.reservations.some((r) => r.game?.id === gameId)
   );
-  const gameReservation = (await call('GET', '/sports/reservations?status=approved&court_id=' + court.id + '&limit=50', carla.token)).data.reservations.find((r) => r.game?.id === gameId);
-  check('los responsables lo ven en la lista de aprobados, con su partido', gameReservation?.game?.title === 'Semifinal con cancha' && gameReservation.can_cancel === false);
+  const gameReservation = (await call('GET', `/sports/reservations?status=approved&court_id=${court.id}&limit=50`, carla.token)).data.reservations.find((r) => r.game?.id === gameId);
+  check('los responsables lo ven en la lista de aprobados, con su partido y sin can_cancel', gameReservation?.game?.title === 'Semifinal con cancha' && gameReservation.can_cancel === false);
+  const detail = (await call('GET', `/sports/reservations/${gameReservation.id}`, carla.token)).data.reservation;
+  check('el detalle trae game: { id, title }', detail?.game?.id === gameId && detail.game.title === 'Semifinal con cancha');
   const directCancel = await call('PATCH', `/sports/reservations/${gameReservation.id}/cancel`, carla.token, { reason: 'Quiero liberarla' });
-  check('el apartado de un partido no se cancela directo → 400', directCancel.status === 400, directCancel.data.message);
+  check(
+    'cancelar un apartado de partido desde /reservations/:id/cancel → 400',
+    directCancel.status === 400 && directCancel.data.message === 'Este apartado pertenece a un partido; edita o cancela el partido',
+    directCancel.data.message
+  );
 
-  // Choques, horas inválidas y el cierre
+  // --- Choques, duración y horario ---
   const gamesBefore = await SportsGame.count();
-  const clash = await call('POST', '/sports/games', admin.token, { ...base, title: 'Choca', date: D, time: '17:00' });
-  check('un partido que choca con un apartado aprobado → 409 y no se crea', clash.status === 409 && (await SportsGame.count()) === gamesBefore, clash.data.message);
-  const halfHour = await call('POST', '/sports/games', admin.token, { ...base, title: 'Media hora', date: D, time: '18:30' });
-  check('con cancha y una hora no exacta → 400', halfHour.status === 400, halfHour.data.message);
-  const late = await call('POST', '/sports/games', admin.token, { ...base, title: 'Nocturno', date: D2, time: '20:00' });
-  if (late.data.game) createdGames.push(late.data.game.id);
-  const lateSlot = gameSlot(await scheduleOf(dani, D2), late.data.game?.id);
-  check('a las 20:00 el apartado termina al cierre (20-21)', late.status === 201 && lateSlot?.end_time === '21:00', JSON.stringify(lateSlot));
-  const noTime = await call('POST', '/sports/games', admin.token, { ...base, title: 'Sin hora', date: D2 });
-  if (noTime.data.game) createdGames.push(noTime.data.game.id);
-  check('con cancha pero sin hora → 400 (la hora es obligatoria)', noTime.status === 400, noTime.data.message);
+  const clash = await createGame(admin, { ...base, title: 'Choca', date: D, time: '17:00', end_time: '19:00' });
+  show('POST /sports/games en un horario apartado', clash);
+  check(
+    'partido en un horario ya apartado → 409 con el horario y el propósito, y NO se crea el partido',
+    clash.status === 409 && clash.data.message.includes('16:00 a 18:00') && clash.data.message.includes('Partido: Semifinal con cancha') &&
+      (await SportsGame.count()) === gamesBefore,
+    clash.data.message
+  );
+  const halfHour = await createGame(admin, { ...base, title: 'Media hora', date: D, time: '18:30', end_time: '19:30' });
+  check('en cancha con una hora no exacta → 400', halfHour.status === 400, halfHour.data.message);
+  const fiveHours = await createGame(admin, { ...base, title: 'Torneo relámpago', date: D2, time: '16:00', end_time: '21:00' });
+  check('un partido de 5 horas en cancha → 201 (aparta 16-21)', fiveHours.status === 201 && gameSlot(await scheduleOf(dani, D2), fiveHours.data.game?.id)?.end_time === '21:00', fiveHours.data.message);
+  const sevenHours = await createGame(admin, { ...base, title: 'Maratón', date: D2, time: '07:00', end_time: '14:00' });
+  check('uno de 7 horas → 400', sevenHours.status === 400, sevenHours.data.message);
+  const afterClose = await createGame(admin, { ...base, title: 'Nocturno', date: D2, time: '20:00', end_time: '22:00' });
+  check(`terminar después del cierre (${COURT_HOURS.close}) → 400`, afterClose.status === 400, afterClose.data.message);
 
-  // Se mueve con el partido
-  const moved = await call('PATCH', `/sports/games/${gameId}`, carla.token, { time: '13:00' });
+  // --- Un partido oficial le quita el horario a un apartado APROBADO de un Alumno (se cancela y se le avisa) ---
+  const D4 = openDayFrom(addDays(D, 8));
+  const daniRequest = await reserve(dani, { court_id: court.id, date: D4, start_time: '09:00', end_time: '11:00' });
+  const daniApproved = await call('PATCH', `/sports/reservations/${daniRequest.data.reservation?.id}/approve`, carla.token);
+  check('Dani tiene un apartado aprobado (9-11)', daniApproved.data.reservation?.status === 'approved', daniApproved.data.message);
+  const carlaOwn = await reserve(carla, { court_id: court.id, date: D4, start_time: '15:00', end_time: '16:00', purpose: 'Entrenamiento de la selección' });
+  check('Carla (responsable) aparta 15-16 → aprobado', carlaOwn.data.reservation?.status === 'approved', carlaOwn.data.message);
+
+  const official = await createGame(admin, { ...base, title: 'Final oficial', date: D4, time: '10:00', end_time: '12:00' });
+  show('POST /sports/games encima del apartado de un Alumno', official);
+  const daniCancelled = (await call('GET', `/sports/reservations/${daniRequest.data.reservation.id}`, dani.token)).data.reservation;
+  check(
+    'un partido oficial encima del apartado aprobado de un Alumno → 201 y el apartado se cancela con el motivo',
+    official.status === 201 && daniCancelled?.status === 'cancelled' && daniCancelled.rejection_reason === GAME_OVERRIDE_REASON,
+    JSON.stringify({ status: official.status, message: official.data.message, reservation: daniCancelled?.status })
+  );
+  const bumpedNotice = findNotification(await notificationsOf(dani), NOTIFICATION_TYPES.COURT_CANCELLED_BY_GAME, daniRequest.data.reservation.id);
+  check(
+    'Dani recibe court_cancelled_by_game con la cancha, la fecha y las horas',
+    bumpedNotice?.preview?.court === court.name && bumpedNotice.preview.date === D4 && bumpedNotice.preview.start_time === '09:00' && bumpedNotice.actor?.id === admin.user.id,
+    JSON.stringify(bumpedNotice)
+  );
+  const d4Schedule = await scheduleOf(dani, D4);
+  check(
+    'en el schedule ya solo está el partido (10-12), no el apartado de Dani',
+    Boolean(gameSlot(d4Schedule, official.data.game?.id)) && !d4Schedule.approved.some((r) => r.id === daniRequest.data.reservation.id)
+  );
+  const overManager = await createGame(admin, { ...base, title: 'Choca con Carla', date: D4, time: '14:00', end_time: '16:00' });
+  check(
+    'el apartado de un responsable NO cede: partido encima → 409 con su horario',
+    overManager.status === 409 && overManager.data.message.includes('15:00 a 16:00'),
+    overManager.data.message
+  );
+  const overGame = await createGame(carla, { ...base, title: 'Choca con la final', date: D4, time: '11:00', end_time: '13:00' });
+  check('otro partido tampoco cede → 409', overGame.status === 409, overGame.data.message);
+
+  // --- Editar mueve el apartado ---
+  const moved = await call('PATCH', `/sports/games/${gameId}`, carla.token, { time: '13:00', end_time: '15:00' });
   const afterMove = await scheduleOf(dani, D);
   check(
-    'cambiar la hora del partido mueve su apartado (13-15) y libera la hora anterior',
-    moved.status === 200 && gameSlot(afterMove, gameId)?.start_time === '13:00' && !afterMove.approved.some((r) => r.start_time === '16:00'),
+    'editar la hora mueve el apartado (13-15) y libera la anterior',
+    moved.status === 200 && gameSlot(afterMove, gameId)?.start_time === '13:00' && gameSlot(afterMove, gameId)?.end_time === '15:00' &&
+      !afterMove.approved.some((r) => r.start_time === '16:00'),
     JSON.stringify(gameSlot(afterMove, gameId))
   );
   const freed = await reserve(dani, { court_id: court.id, date: D, start_time: '16:00', end_time: '17:00' });
   check('la hora que dejó libre ya se puede solicitar → 201', freed.status === 201, freed.data.message);
+  const sameId = (await reservationOf(gameId))?.id;
+  check('mover no crea otro apartado (es el mismo)', sameId === gameReservation.id);
 
+  // --- Cancelar y reprogramar ---
   const cancelled = await call('PATCH', `/sports/games/${gameId}`, carla.token, { status: 'cancelled' });
-  check('cancelar el partido libera la cancha', cancelled.status === 200 && !gameSlot(await scheduleOf(dani, D), gameId));
+  check(
+    'cancelar el partido cancela su apartado (y libera la cancha)',
+    cancelled.status === 200 && (await reservationOf(gameId))?.status === 'cancelled' && !gameSlot(await scheduleOf(dani, D), gameId)
+  );
   const reopened = await call('PATCH', `/sports/games/${gameId}`, carla.token, { status: 'scheduled' });
   check('reprogramarlo la vuelve a apartar', reopened.status === 200 && gameSlot(await scheduleOf(dani, D), gameId)?.start_time === '13:00');
 
+  // --- Cambiar de lugar ---
+  const toExternal = await call('PATCH', `/sports/games/${gameId}`, carla.token, { venue_type: 'external', location: 'Estadio Morelos' });
+  check(
+    'cambiar a external borra el apartado y deja court y end_time en null',
+    toExternal.status === 200 && !(await reservationOf(gameId)) && toExternal.data.game.court === null && toExternal.data.game.end_time === null &&
+      toExternal.data.game.venue_label === 'Externo · Estadio Morelos',
+    JSON.stringify(toExternal.data.game)
+  );
+  const toCourtNoEnd = await call('PATCH', `/sports/games/${gameId}`, carla.token, { venue_type: 'court', court_id: court.id });
+  check('volver a cancha sin end_time → 400', toCourtNoEnd.status === 400, toCourtNoEnd.data.message);
+  const backToCourt = await call('PATCH', `/sports/games/${gameId}`, carla.token, { venue_type: 'court', court_id: court.id, end_time: '15:00' });
+  check(
+    'volver a cancha crea el apartado de nuevo (sin location)',
+    backToCourt.status === 200 && gameSlot(await scheduleOf(dani, D), gameId)?.start_time === '13:00' && backToCourt.data.game.location === null,
+    backToCourt.data.message
+  );
+
+  // --- Fecha pasada: no se aparta ---
+  const pastDay = openDayFrom(addDays(today(), -7), -1);
+  const pastGame = await createGame(carla, { ...base, title: 'Ya se jugó', date: pastDay, time: '10:00', end_time: '12:00' });
+  check('partido en cancha con fecha pasada → 201 sin apartado', pastGame.status === 201 && !(await reservationOf(pastGame.data.game?.id)), pastGame.data.message);
+
+  // Un partido con un apartado futuro que se mueve al pasado libera la cancha (también si cambia de lugar)
+  const movedBack = await createGame(carla, { ...base, title: 'Se adelantó', date: D2, time: '12:00', end_time: '14:00' });
+  check('partido futuro en cancha (12-14) → con apartado', Boolean(await reservationOf(movedBack.data.game?.id)), movedBack.data.message);
+  const toPast = await call('PATCH', `/sports/games/${movedBack.data.game.id}`, carla.token, { date: pastDay });
+  check(
+    'moverlo a una fecha pasada borra su apartado futuro y libera la cancha',
+    toPast.status === 200 && !(await reservationOf(movedBack.data.game.id)) && !gameSlot(await scheduleOf(dani, D2), movedBack.data.game.id),
+    toPast.data.message
+  );
+  const movedBack2 = await createGame(carla, { ...base, title: 'Se fue fuera', date: D2, time: '12:00', end_time: '14:00' });
+  check('la cancha libre se vuelve a apartar (12-14) → 201', movedBack2.status === 201 && Boolean(await reservationOf(movedBack2.data.game?.id)), movedBack2.data.message);
+  const toPastExternal = await call('PATCH', `/sports/games/${movedBack2.data.game.id}`, carla.token, { date: pastDay, venue_type: 'external' });
+  check(
+    'pasarlo a external con fecha pasada también borra el apartado futuro',
+    toPastExternal.status === 200 && !(await reservationOf(movedBack2.data.game.id)),
+    toPastExternal.data.message
+  );
+
+  // --- Borrar ---
   const removed = await call('DELETE', `/sports/games/${gameId}`, carla.token);
-  check('borrar el partido → 204 y su apartado desaparece', removed.status === 204 && !(await scheduleOf(dani, D)).approved.some((r) => r.purpose === 'Partido: Semifinal con cancha'));
+  check(
+    'borrar el partido → 204, el apartado se borra (cascade) y la cancha queda libre',
+    removed.status === 204 && !(await CourtReservation.findByPk(gameReservation.id)) && !(await scheduleOf(dani, D)).approved.some((r) => r.start_time === '13:00')
+  );
 }
 
 // =====================================================================================

@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CalendarClock, Loader2, Pencil, Plus, RefreshCw, Trash2, Trophy } from 'lucide-react'
 import * as sportsApi from '../../api/sports.js'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { GAME_STATUS, GAME_WHEN, GAMES_PAGE_SIZE, SPORT_OPTIONS } from '../../constants/sports.js'
+import { GAME_PARAM, GAME_STATUS, GAME_WHEN, GAMES_PAGE_SIZE, SPORT_OPTIONS } from '../../constants/sports.js'
 import { useCourts } from '../../hooks/useCourts.js'
 import { usePageQuery } from '../../hooks/usePageQuery.js'
 import { canManageSports } from '../../utils/permissions.js'
@@ -11,6 +12,7 @@ import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
 import Pagination from '../ui/Pagination.jsx'
 import GameCard from './GameCard.jsx'
+import GameDetailModal from './GameDetailModal.jsx'
 import GameFormModal from './GameFormModal.jsx'
 import GameResultModal from './GameResultModal.jsx'
 import { PRIMARY_BUTTON, SMALL_BUTTON, chipClass } from './styles.js'
@@ -30,8 +32,19 @@ const canLoadResult = (game) => game.status !== GAME_STATUS.CANCELLED && game.da
 
 // Pestaña "Partidos": chips por deporte y dos secciones, "Próximos" y "Resultados", cada una con su paginación.
 // Administrador y Administrativo: "Nuevo partido" y, en cada tarjeta, Editar, Cargar resultado y Eliminar.
+// ?partido=:id (gamePath) abre el detalle de ese partido (GameDetailModal); al cerrarlo se quita de la URL.
 function GamesTab() {
   const { user } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const detailId = Number(searchParams.get(GAME_PARAM)) || null
+  const closeDetail = () =>
+    setSearchParams(
+      (params) => {
+        params.delete(GAME_PARAM)
+        return params
+      },
+      { replace: true },
+    )
   const isManager = canManageSports(user)
   const [sport, setSport] = useState('')
   const [version, setVersion] = useState(0) // sube después de crear, editar o borrar: las dos listas se recargan
@@ -107,6 +120,7 @@ function GamesTab() {
         onClose={() => setEditing(null)}
         onSaved={() => changed(editing?.game ? 'Partido actualizado' : 'Partido creado')}
       />
+      <GameDetailModal gameId={detailId} onClose={closeDetail} />
       <GameResultModal open={Boolean(scoring)} game={scoring} onClose={() => setScoring(null)} onSaved={() => changed('Resultado guardado')} />
       <ConfirmDialog
         open={Boolean(deleting)}

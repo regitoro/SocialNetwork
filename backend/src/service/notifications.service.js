@@ -36,7 +36,7 @@ const actorInclude = () => ({
 // - group_invite, group_join_request, group_join_accepted → nombre del grupo
 // - marketplace_like, marketplace_comment → título del producto
 // - event → { title, group, date } del evento (JSON como texto; formatNotification lo convierte en objeto)
-// - court_request, court_approved, court_rejected → { court, date, start_time, end_time } del apartado (JSON)
+// - court_request, court_approved, court_rejected, court_cancelled_by_game → { court, date, start_time, end_time } del apartado (JSON)
 // Los demás tipos → null. "Notification" es el alias de la tabla en el SQL que genera Sequelize.
 function previewAttribute() {
   const noticeType = sequelize.escape(NOTIFICATION_TYPES.NOTICE);

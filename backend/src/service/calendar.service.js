@@ -255,7 +255,7 @@ async function getCalendar(user, { from, to }, { completedTasks = true } = {}) {
       where: {
         user_id: user.id,
         status: RESERVATION_STATUS.APPROVED,
-        sports_game_id: null,
+        game_id: null,
         reservation_date: { [Op.between]: [from, to] },
       },
       include: [{ model: Court, as: 'court', attributes: ['id', 'name'] }],

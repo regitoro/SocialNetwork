@@ -23,6 +23,8 @@ const NOTIFICATION_TYPES = Object.freeze({
   COURT_REQUEST: 'court_request', // reference_id = id del apartado (a los responsables: Administrador y Administrativo)
   COURT_APPROVED: 'court_approved', // reference_id = id del apartado (al solicitante)
   COURT_REJECTED: 'court_rejected', // reference_id = id del apartado (al solicitante; también si se rechazó solo)
+  // reference_id = id del apartado (al solicitante): un partido oficial ocupó su horario y su apartado APROBADO se canceló
+  COURT_CANCELLED_BY_GAME: 'court_cancelled_by_game',
   // reference_id = id de moderation_actions. actor_id = null (los avisos de moderación no revelan a nadie)
   MODERATION_WARNING: 'moderation_warning', // recibiste una advertencia
   CONTENT_REMOVED: 'content_removed', // se eliminó contenido tuyo
@@ -56,6 +58,7 @@ const COURT_NOTIFICATION_TYPES = Object.freeze([
   NOTIFICATION_TYPES.COURT_REQUEST,
   NOTIFICATION_TYPES.COURT_APPROVED,
   NOTIFICATION_TYPES.COURT_REJECTED,
+  NOTIFICATION_TYPES.COURT_CANCELLED_BY_GAME,
 ]);
 
 // Tipos cuyo reference_id es el id de un aviso de moderación (moderation_actions)

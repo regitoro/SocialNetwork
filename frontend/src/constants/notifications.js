@@ -21,6 +21,7 @@ export const NOTIFICATION_TYPES = Object.freeze({
   COURT_REQUEST: 'court_request', // a los responsables (Administrador y Administrativo)
   COURT_APPROVED: 'court_approved', // al solicitante
   COURT_REJECTED: 'court_rejected', // al solicitante (también si se rechazó solo por "Horario ocupado")
+  COURT_CANCELLED_BY_GAME: 'court_cancelled_by_game', // al solicitante: un partido oficial ocupó su apartado aprobado
   // Moderación: reference_id = id del aviso (moderation_actions); sin actor (no se revela quién reportó ni moderó)
   MODERATION_WARNING: 'moderation_warning',
   CONTENT_REMOVED: 'content_removed',

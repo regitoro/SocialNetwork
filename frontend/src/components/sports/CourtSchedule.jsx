@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Loader2, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, Loader2, RefreshCw, Trophy } from 'lucide-react'
 import * as sportsApi from '../../api/sports.js'
 import { getErrorMessage } from '../../api/axios.js'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { COURT_DAYS, COURT_SLOTS, MAX_ADVANCE_DAYS, RESERVATION_STATUS, addHours, overlaps } from '../../constants/sports.js'
+import { COURT_DAYS, COURT_SLOTS, MAX_ADVANCE_DAYS, RESERVATION_STATUS, addHours, gamePath, overlaps } from '../../constants/sports.js'
 import { addDays, currentTime, formatDateLabel, formatDayParts, startOfWeek, today, weekdayOf } from '../../utils/calendarDates.js'
 import { canManageSports } from '../../utils/permissions.js'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
@@ -26,6 +27,8 @@ const openDayFrom = (date, step) => (isOpenDay(date) ? date : openDayFrom(addDay
 // COURT_HOURS. Arriba, la leyenda con los mismos estilos que los bloques.
 // - Apartados aprobados: bloque azul (court-booked) con el horario y el solicitante (enlace a su perfil). Los que ya
 //   terminaron se ven en un azul grisáceo (court-past), para que se fundan con el gris de las horas pasadas.
+// - Apartados de un partido (block.game): bloque violeta (court-game) con un trofeo y "Partido oficial: {título}"; al
+//   tocarlo se abre el partido (gamePath) en lugar del detalle de la solicitud.
 // - Tus solicitudes pendientes: bloque con borde punteado y "Pendiente".
 // - Horas que ya pasaron (o a más de 30 días): gris, sin perder las líneas que separan las horas.
 // - Hora libre: al tocarla se abre ReservationFormModal con la cancha, la fecha y la hora ya llenas.
@@ -103,10 +106,32 @@ function CourtSchedule({ court }) {
     const pending = block.status === RESERVATION_STATUS.PENDING
     const past = isPast(block)
     const canOpenDetail = block.is_mine || isManager // el detalle solo lo ven el solicitante y los responsables
+    const size = fill ? undefined : { height: `${hours * MOBILE_SLOT_PX - 5}px` }
+    const shape = `${fill ? 'absolute inset-0.5' : 'relative'} flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs`
+    if (block.game) {
+      const label = `Partido oficial: ${block.game.title}`
+      return (
+        <Link
+          to={gamePath(block.game.id)}
+          style={size}
+          title={label}
+          aria-label={`${label}, de ${block.start_time} a ${block.end_time}`}
+          className={`${shape} focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
+            past ? 'bg-court-past text-gray-500 hover:brightness-110' : 'bg-court-game text-white hover:bg-court-game-hover'
+          }`}
+        >
+          <span className="flex items-center gap-1 font-semibold">
+            <Trophy className="size-3.5 shrink-0" aria-hidden="true" />
+            {block.start_time}–{block.end_time}
+          </span>
+          <span className="mt-auto line-clamp-2 break-words opacity-90">{label}</span>
+        </Link>
+      )
+    }
     return (
       <div
-        style={fill ? undefined : { height: `${hours * MOBILE_SLOT_PX - 5}px` }}
-        className={`${fill ? 'absolute inset-0.5' : 'relative'} flex flex-col overflow-hidden rounded-md px-2 py-1 text-left text-xs ${
+        style={size}
+        className={`${shape} ${
           pending
             ? `border-2 border-dashed border-amber-400 bg-amber-50 text-amber-900 ${past ? 'opacity-50' : ''}`
             : past
@@ -127,11 +152,7 @@ function CourtSchedule({ court }) {
         </span>
         {!pending && (
           <span className="mt-auto min-w-0">
-            {block.game ? (
-              <span className="opacity-90">Partido programado</span>
-            ) : (
-              <RequesterLink user={block.user} className={past ? 'text-gray-500' : 'text-white'} />
-            )}
+            <RequesterLink user={block.user} className={past ? 'text-gray-500' : 'text-white'} />
           </span>
         )}
       </div>
@@ -170,6 +191,12 @@ function CourtSchedule({ court }) {
         <li className="flex items-center gap-1.5">
           <span className="size-3.5 rounded-sm bg-court-booked" aria-hidden="true" />
           Apartado
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="flex size-3.5 items-center justify-center rounded-sm bg-court-game" aria-hidden="true">
+            <Trophy className="size-2.5 text-white" />
+          </span>
+          Partido oficial
         </li>
         <li className="flex items-center gap-1.5">
           <span className="size-3.5 rounded-sm bg-court-past" aria-hidden="true" />
