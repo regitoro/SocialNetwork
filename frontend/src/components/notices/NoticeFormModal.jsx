@@ -86,7 +86,9 @@ function NoticeForm({ notice = null, onClose, onSaved }) {
           </button>
         </header>
 
-        <fieldset disabled={saving} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        {/* El scroll va en este div (no en el fieldset: Chrome no lo recorta bien dentro del modal) */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+        <fieldset disabled={saving} className="min-w-0 space-y-5">
           {/* Título con contador */}
           <div>
             <div className="mb-1 flex items-baseline justify-between gap-2">
@@ -170,6 +172,7 @@ function NoticeForm({ notice = null, onClose, onSaved }) {
 
           {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
         </fieldset>
+        </div>
 
         <footer className="flex flex-col-reverse gap-2 border-t border-line px-5 py-4 sm:flex-row sm:justify-end">
           <button

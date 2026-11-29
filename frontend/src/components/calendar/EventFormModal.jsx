@@ -116,7 +116,9 @@ function EventForm({ event = null, groupId = null, initialDate, onClose, onSaved
           </button>
         </header>
 
-        <fieldset disabled={saving} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5">
+        {/* El scroll va en este div (no en el fieldset: Chrome no lo recorta bien dentro del modal) */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+        <fieldset disabled={saving} className="min-w-0 space-y-4">
           <div>
             <label htmlFor={ids.title} className="mb-1 block text-sm font-medium text-gray-700">
               Título
@@ -226,6 +228,7 @@ function EventForm({ event = null, groupId = null, initialDate, onClose, onSaved
             />
           </div>
         </fieldset>
+        </div>
 
         {error && <p className="mx-5 mb-3 rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
 

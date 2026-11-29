@@ -170,7 +170,9 @@ function EditProfileForm({ onClose, onSaved }) {
           </button>
         </header>
 
-        <fieldset disabled={saving} className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+        {/* El scroll va en este div (no en el fieldset: Chrome no lo recorta bien dentro del modal) */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+        <fieldset disabled={saving} className="min-w-0 space-y-6">
           {/* Foto de perfil */}
           <section className="flex flex-col items-center gap-3 sm:flex-row sm:gap-5">
             <Avatar name={user.full_name || user.username} src={shownAvatar} size="lg" />
@@ -309,6 +311,7 @@ function EditProfileForm({ onClose, onSaved }) {
 
           {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
         </fieldset>
+        </div>
 
         <footer className="flex justify-end gap-2 border-t border-line px-5 py-3">
           <button

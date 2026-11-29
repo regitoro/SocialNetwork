@@ -83,7 +83,9 @@ function ReportForm({ targetType, targetId, onClose, onFinish }) {
           </button>
         </header>
 
-        <fieldset disabled={sending} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        {/* El scroll va en este div (no en el fieldset: Chrome no lo recorta bien dentro del modal) */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+        <fieldset disabled={sending} className="min-w-0 space-y-5">
           <fieldset>
             <legend className="mb-2 text-sm font-medium text-gray-700">¿Por qué lo reportas?</legend>
             <div className="space-y-2">
@@ -138,6 +140,7 @@ function ReportForm({ targetType, targetId, onClose, onFinish }) {
             </p>
           )}
         </fieldset>
+        </div>
 
         <footer className="flex flex-col-reverse gap-2 border-t border-line px-5 py-4 sm:flex-row sm:justify-end">
           <button
