@@ -111,7 +111,7 @@ Sincronización del esquema:
 1. **roles:** `Alumno` (id 1), `Docente`, `Administrativo`, `Administrador`. Los nombres son exactos, con mayúscula inicial.
 2. **levels:** `Institucional`, `Amigos`, `Privado`.
 3. Usuario `Administrador` inicial, con datos de `.env` (`ADMIN_EMAIL`, `ADMIN_FULL_NAME`, `ADMIN_PASSWORD`; su usuario sale del correo; sin `ADMIN_FULL_NAME` usa "Administrador del sistema" y avisa), ya aprobado (`is_approved = true`). Si `ADMIN_EMAIL` no es institucional (`isAllowedEmail`), el seed se detiene con un error.
-   - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores, y **todos** sus usuarios con correos `@uvaq.edu.mx`, nombres completos ficticios y correos coherentes con el nombre (`ana.martinez@uvaq.edu.mx` → `@ana.martinez`; `DEMO.md` debe listar esos correos). **Todavía no existen** ni el seed de demostración ni `DEMO.md`.
+   - **El proyecto debe tener al menos dos administradores activos:** un administrador no ve los reportes sobre sí mismo, así que si el único administrador es reportado, nadie puede revisar ese reporte. El futuro seed de datos de demostración debe crear **dos** administradores, y **todos** sus usuarios con correos `@uvaq.edu.mx`, nombres completos ficticios y correos coherentes con el nombre (`ana.martinez@uvaq.edu.mx` → `@ana.martinez`; `DEMO.md` debe listar esos correos). Se correrá con `npm run seed:demo`; solo **agrega** datos (nunca borra) y con `NODE_ENV=production` debe negarse salvo que reciba `--allow-production` (así lo documenta `DEPLOY-SERVER.md`, paso 7). **Todavía no existen** ni el seed de demostración ni `DEMO.md`.
 4. Categorías del marketplace y del calendario, y las canchas de Deportes (`DEFAULT_COURTS`: Cancha de fútbol, Cancha de básquetbol y Cancha de voleibol).
 
 ## Reglas de negocio acordadas
@@ -964,8 +964,11 @@ Ref: moderation_actions.report_id > reports.id [delete: set null]
 
 **Arquitectura**
 - **Un solo proceso Node** (PM2, app `tatanet`) en el puerto **4000**: Express sirve la API en `/api`, Socket.IO en `/socket.io`, las imágenes en `/uploads` y, con `SERVE_FRONTEND=true`, **también el frontend compilado** (`frontend/dist`). Todo en el mismo origen: sin CORS.
-- **Tailscale Funnel** publica el puerto 4000 con HTTPS en `https://regi-server.tail25aba8.ts.net/` (`sudo tailscale funnel --bg 4000`).
-- **PostgreSQL local**, base `tatanet` (usuario `tatanet`). La extensión `unaccent` la activa el superusuario una vez.
+- **Tailscale Funnel** publica el puerto 4000 con HTTPS en la dirección principal `https://regi-server.tail25aba8.ts.net/` (`sudo tailscale funnel --bg --https=443 4000`).
+- **En el mismo servidor vive otro proyecto en producción: el Reproductor de Música** (`~/Reproductor-de-Musica`, PM2, puerto 3000, base `reproductor`). Se movió a `https://regi-server.tail25aba8.ts.net:8443/` (`--https=8443 3000`) y **no debe dejar de funcionar**: nunca usar `pm2 restart all` / `delete all`, ni tocar el puerto 3000 ni su base. Si guarda URLs absolutas, llevan `:8443`.
+- Servidor: Ubuntu Server 26.04 LTS, Node.js 22, zona horaria `America/Mexico_City` (`timedatectl`), sin swap (si `npm run build` se queda sin memoria, 2 GB de swap: `DEPLOY-SERVER.md` paso 6).
+- **PostgreSQL local**, base `tatanet` (dueño: el usuario `regi`, creada con `sudo -u postgres createdb -O regi tatanet`). La extensión `unaccent` la activa el superusuario una vez. La base empieza **limpia** (solo `npm run seed`); el futuro `npm run seed:demo -- --allow-production` (todavía no existe) solo agregará datos de demostración sin borrar nada.
+- **Respaldos:** `~/tatanet-backups/backup.sh` con `cron` diario a las 3:00 (`pg_dump -Fc` de `tatanet` + `tar` de `backend/uploads/`, conserva los últimos 7).
 - **Imágenes** en `backend/uploads/` (driver local de `libs/storage.js`, el mismo de desarrollo). **Correos simulados**, como siempre.
 - Esquema con `sync()` + `npm run seed` (sin migraciones por ahora: ver la deuda técnica).
 
