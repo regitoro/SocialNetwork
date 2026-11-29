@@ -194,6 +194,24 @@ function CalendarView({ ref, fetchItems, filter, onItemClick, onDateClick, refre
     [],
   )
 
+  // Ventanita de "+N más": FullCalendar la alinea al borde IZQUIERDO de la celda y mide al menos 240px, así que en
+  // las últimas columnas se sale del calendario. Cuando aparece y no cabe, se recorre para que su borde derecho
+  // quede en el de la cuadrícula (sigue encima de su día y dentro de la card).
+  const gridRef = useRef(null)
+  useEffect(() => {
+    const container = gridRef.current
+    if (!container) return
+    const observer = new MutationObserver(() => {
+      const popover = container.querySelector('.fc-more-popover')
+      const harness = container.querySelector('.fc-view-harness')
+      if (!popover || !harness) return
+      const overflow = popover.getBoundingClientRect().right - harness.getBoundingClientRect().right
+      if (overflow > 0) popover.style.left = `${popover.offsetLeft - overflow - 4}px`
+    })
+    observer.observe(container, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [])
+
   // Después de un cambio (refreshKey) se vuelve a pedir lo visible, sin cambiar de mes
   const firstRender = useRef(true)
   useEffect(() => {
@@ -216,9 +234,11 @@ function CalendarView({ ref, fetchItems, filter, onItemClick, onDateClick, refre
   const now = today()
 
   return (
+    // Sin overflow-hidden: la ventanita de "+N más" debe poder salir de la card (en la última columna se saldría por
+    // la derecha y quedaba cortada). Las esquinas de abajo se recortan en el CSS de .tn-calendar.
     <section
       aria-label="Calendario"
-      className="relative flex flex-col overflow-hidden rounded-[var(--radius-panel)] border border-line bg-surface"
+      className="relative flex flex-col rounded-[var(--radius-panel)] border border-line bg-surface"
     >
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line p-4 sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -295,7 +315,7 @@ function CalendarView({ ref, fetchItems, filter, onItemClick, onDateClick, refre
         </p>
       )}
 
-      <div className={`tn-calendar ${fill ? 'h-[calc(100dvh-23rem)] min-h-[520px]' : ''}`}>
+      <div ref={gridRef} className={`tn-calendar ${fill ? 'h-[calc(100dvh-23rem)] min-h-[640px] flex-auto' : ''}`}>
         <FullCalendar
           ref={calendarRef}
           plugins={PLUGINS}
@@ -326,7 +346,7 @@ function CalendarView({ ref, fetchItems, filter, onItemClick, onDateClick, refre
           noEventsContent={debouncedQuery ? 'Ningún evento coincide con tu búsqueda' : 'No hay nada en estas fechas'}
           eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
           dayHeaderFormat={view === VIEWS.MONTH ? { weekday: 'short' } : { weekday: 'short', day: 'numeric' }}
-          moreLinkContent={(arg) => `${arg.num} más`}
+          moreLinkContent={(arg) => `+${arg.num} más`}
         />
       </div>
     </section>
