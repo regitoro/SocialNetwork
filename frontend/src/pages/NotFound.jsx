@@ -13,7 +13,7 @@ function NotFound() {
       <p className="mt-2 text-gray-600">La dirección que buscas no existe o fue movida.</p>
       <Link
         to="/feed"
-        className="mt-6 rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:bg-primary-dark"
+        className="mt-6 rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:brightness-110"
       >
         Volver al inicio
       </Link>

@@ -67,7 +67,7 @@ function ReportForm({ targetType, targetId, onClose, onFinish }) {
   return (
     <Modal open onClose={onClose} closeDisabled={sending} labelledBy={titleId}>
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+        <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 id={titleId} className="flex items-center gap-2 text-lg font-semibold text-gray-900">
             <Flag className="size-5 text-red-600" aria-hidden="true" />
             {TITLES[targetType] ?? 'Reportar'}
@@ -77,7 +77,7 @@ function ReportForm({ targetType, targetId, onClose, onFinish }) {
             onClick={onClose}
             disabled={sending}
             aria-label="Cerrar"
-            className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+            className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06] disabled:opacity-50"
           >
             <X className="size-5" aria-hidden="true" />
           </button>
@@ -93,7 +93,7 @@ function ReportForm({ targetType, targetId, onClose, onFinish }) {
                   className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm ${
                     category === option.value
                       ? 'border-primary bg-primary-light text-gray-900'
-                      : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                      : 'border-line text-gray-700 hover:bg-white/[0.04]'
                   }`}
                 >
                   <input
@@ -128,23 +128,23 @@ function ReportForm({ targetType, targetId, onClose, onFinish }) {
               onChange={(event) => setDetails(event.target.value)}
               maxLength={MAX_REPORT_DETAILS}
               placeholder="Cuéntanos qué pasa (ayuda a revisarlo más rápido)"
-              className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+              className="w-full resize-none rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
             />
           </div>
 
           {error && (
-            <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">
               {error}
             </p>
           )}
         </fieldset>
 
-        <footer className="flex flex-col-reverse gap-2 border-t border-gray-100 px-5 py-4 sm:flex-row sm:justify-end">
+        <footer className="flex flex-col-reverse gap-2 border-t border-line px-5 py-4 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onClose}
             disabled={sending}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            className="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-gray-700 hover:bg-white/[0.04] disabled:opacity-60"
           >
             Cancelar
           </button>

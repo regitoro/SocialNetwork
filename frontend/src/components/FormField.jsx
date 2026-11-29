@@ -11,7 +11,7 @@ function FormField({ label, name, error, hint, ...inputProps }) {
         id={name}
         name={name}
         className={`w-full rounded-lg border px-3 py-2 outline-none focus:ring-2 focus:ring-primary ${
-          error ? 'border-red-500' : 'border-gray-300'
+          error ? 'border-red-500' : 'border-line-strong'
         }`}
         aria-invalid={Boolean(error)}
         aria-describedby={hint && !error ? hintId : undefined}

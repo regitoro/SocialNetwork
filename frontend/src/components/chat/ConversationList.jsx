@@ -110,7 +110,7 @@ function ConversationList({ activeId }) {
   if (list.isEmpty) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
-        <MessageCircle className="size-10 text-gray-400" aria-hidden="true" />
+        <MessageCircle className="size-10 accent-solid" strokeWidth={1.7} aria-hidden="true" />
         <p className="mt-3 font-semibold text-gray-900">Aún no tienes conversaciones</p>
         <p className="mt-1 text-sm text-gray-500">
           Entra al perfil de un amigo y toca "Enviar mensaje" para empezar.
@@ -121,7 +121,7 @@ function ConversationList({ activeId }) {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <ul className="divide-y divide-gray-100">
+      <ul className="py-1.5">
         {list.items.map((conversation) => (
           <ConversationItem
             key={conversation.id}
@@ -135,12 +135,12 @@ function ConversationList({ activeId }) {
       </ul>
 
       {list.error && (
-        <div role="alert" className="m-3 flex flex-col items-center gap-2 rounded-xl bg-red-50 p-4 text-center">
+        <div role="alert" className="m-3 flex flex-col items-center gap-2 rounded-[var(--radius-card)] border border-red-500/25 p-4 text-center">
           <p className="text-sm text-red-700">No se pudieron cargar las conversaciones. {list.error}</p>
           <button
             type="button"
             onClick={list.loadMore}
-            className="flex items-center gap-2 rounded-lg bg-surface px-3 py-1.5 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-900 hover:bg-white/[0.1]"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -161,8 +161,13 @@ function ConversationItem({ conversation, isMine, unreadCount }) {
     <li>
       <NavLink
         to={chatPath(conversation.id)}
+        // Activa: fondo un poco más claro y una barra rosa (el acento de Mensajes) a la izquierda
         className={({ isActive }) =>
-          `flex items-center gap-3 px-4 py-3 ${isActive ? 'bg-primary-light' : 'hover:bg-gray-50'}`
+          `relative mx-2 my-0.5 flex items-center gap-3 rounded-[12px] px-3 py-2.5 transition-colors duration-150 ${
+            isActive
+              ? 'bg-white/[0.06] before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-(--accent)'
+              : 'hover:bg-white/[0.04]'
+          }`
         }
       >
         <Avatar name={other.full_name || other.username} src={other.avatar_url} size="md" />

@@ -47,7 +47,7 @@ function EmailsTab() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Buscar por destinatario o asunto"
             maxLength={100}
-            className="w-full rounded-lg border border-gray-300 bg-surface py-2 pr-3 pl-9 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+            className="w-full rounded-lg border border-line-strong bg-surface py-2 pr-3 pl-9 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
           />
         </label>
         <button
@@ -55,7 +55,7 @@ function EmailsTab() {
           onClick={retry}
           aria-label="Actualizar"
           title="Actualizar"
-          className="rounded-lg border border-gray-300 bg-surface px-3 text-gray-600 hover:bg-gray-50"
+          className="rounded-lg border border-line-strong bg-surface px-3 text-gray-600 hover:bg-white/[0.04]"
         >
           <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
         </button>
@@ -68,7 +68,7 @@ function EmailsTab() {
       )}
 
       {error && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-700">
           No se pudieron cargar los correos. {error}{' '}
           <button type="button" onClick={retry} className="font-semibold underline">
             Reintentar
@@ -84,22 +84,22 @@ function EmailsTab() {
       )}
 
       {data && !error && emails.length === 0 && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
-          <Mail className="size-10 text-gray-400" aria-hidden="true" />
+        <div className="flex flex-col items-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center">
+          <Mail className="size-10 accent-solid" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">{q ? 'No hay correos con esa búsqueda' : 'Aún no hay correos'}</p>
         </div>
       )}
 
       {emails.length > 0 && (
         <ul
-          className={`divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface shadow-sm transition-opacity ${loading ? 'opacity-60' : ''}`}
+          className={`divide-y divide-gray-100 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface  transition-opacity ${loading ? 'opacity-60' : ''}`}
         >
           {emails.map((email) => (
             <li key={email.id}>
               <button
                 type="button"
                 onClick={() => setOpenId(email.id)}
-                className="flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-gray-50 sm:flex-row sm:items-center sm:gap-4"
+                className="flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-white/[0.04] sm:flex-row sm:items-center sm:gap-4"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-gray-900">{email.subject}</span>
@@ -145,7 +145,7 @@ function EmailModal({ emailId, onClose }) {
 
   return (
     <Modal open={emailId !== null} onClose={onClose} labelledBy={titleId}>
-      <header className="flex items-start justify-between gap-3 border-b border-gray-100 px-5 py-4">
+      <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
         <div className="min-w-0">
           <h2 id={titleId} className="text-lg font-semibold text-gray-900">
             {email?.subject ?? 'Correo simulado'}
@@ -156,7 +156,7 @@ function EmailModal({ emailId, onClose }) {
             </p>
           )}
         </div>
-        <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100">
+        <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06]">
           <X className="size-5" aria-hidden="true" />
         </button>
       </header>
@@ -173,7 +173,7 @@ function EmailModal({ emailId, onClose }) {
             title={`Contenido del correo: ${email.subject}`}
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             srcDoc={`<base target="_blank">${email.body_html}`}
-            className="h-96 w-full rounded-lg border border-gray-200 bg-white"
+            className="h-96 w-full rounded-lg border border-line bg-white"
           />
         )}
       </div>

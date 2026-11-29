@@ -4,7 +4,7 @@ function SubmitButton({ loading, loadingText, children }) {
     <button
       type="submit"
       disabled={loading}
-      className="w-full rounded-lg bg-primary py-2 font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
+      className="w-full rounded-lg bg-primary py-2 font-semibold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {loading ? loadingText : children}
     </button>

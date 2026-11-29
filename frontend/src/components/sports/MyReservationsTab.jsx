@@ -62,7 +62,7 @@ function MyReservationsTab() {
       )}
 
       {loaded.error && !loading ? (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-700">
           <span>No se pudieron cargar tus apartados. {loaded.error}</span>
           <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
             <RefreshCw className="size-4" aria-hidden="true" />
@@ -71,10 +71,10 @@ function MyReservationsTab() {
         </div>
       ) : !loaded.list ? (
         <DelayedSkeleton>
-          <div className="h-32 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando" />
+          <div className="h-32 animate-pulse rounded-[var(--radius-card)] bg-gray-200" aria-label="Cargando" />
         </DelayedSkeleton>
       ) : list.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500 motion-safe:animate-fade-in">
+        <p className="rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface px-4 py-8 text-center text-sm text-gray-500 motion-safe:animate-fade-in">
           {status ? 'No tienes apartados con este estado.' : 'Todavía no has apartado ninguna cancha. Elige una hora libre en la pestaña Canchas.'}
         </p>
       ) : (

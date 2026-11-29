@@ -33,7 +33,7 @@ function Pagination({ page, totalPages, onChange, disabled = false }) {
         type="button"
         onClick={() => onChange(page - 1)}
         disabled={disabled || page <= 1}
-        className={`${buttonClass} gap-1 text-gray-700 hover:bg-gray-100`}
+        className={`${buttonClass} gap-1 text-gray-700 hover:bg-white/[0.06]`}
       >
         <ChevronLeft className="size-4" aria-hidden="true" />
         Anterior
@@ -53,7 +53,7 @@ function Pagination({ page, totalPages, onChange, disabled = false }) {
             aria-current={item === page ? 'page' : undefined}
             aria-label={`Página ${item}`}
             className={`${buttonClass} ${
-              item === page ? 'bg-primary text-white' : 'text-gray-700 hover:bg-gray-100'
+              item === page ? 'bg-primary text-white' : 'text-gray-700 hover:bg-white/[0.06]'
             }`}
           >
             {item}
@@ -65,7 +65,7 @@ function Pagination({ page, totalPages, onChange, disabled = false }) {
         type="button"
         onClick={() => onChange(page + 1)}
         disabled={disabled || page >= totalPages}
-        className={`${buttonClass} gap-1 text-gray-700 hover:bg-gray-100`}
+        className={`${buttonClass} gap-1 text-gray-700 hover:bg-white/[0.06]`}
       >
         Siguiente
         <ChevronRight className="size-4" aria-hidden="true" />

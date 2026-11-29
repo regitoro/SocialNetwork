@@ -57,7 +57,7 @@ function RenameForm({ user, titleId, onClose, onSaved }) {
             @{user.username} · {user.email}
           </p>
         </div>
-        <button type="button" onClick={onClose} disabled={saving} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50">
+        <button type="button" onClick={onClose} disabled={saving} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06] disabled:opacity-50">
           <X className="size-5" aria-hidden="true" />
         </button>
       </div>
@@ -78,13 +78,13 @@ function RenameForm({ user, titleId, onClose, onSaved }) {
         />
       </fieldset>
       <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60">
+        <button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-gray-700 hover:bg-white/[0.04] disabled:opacity-60">
           Cancelar
         </button>
         <button
           type="submit"
           disabled={saving || unchanged}
-          className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60"
+          className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60"
         >
           {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
           {saving ? 'Guardando...' : 'Guardar'}

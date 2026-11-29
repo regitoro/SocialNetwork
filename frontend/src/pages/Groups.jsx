@@ -11,6 +11,13 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.js'
 import { GROUP_EVENTS, GROUP_SCOPES, GROUP_TYPE_OPTIONS, groupPath } from '../constants/groups.js'
 import PageHeader from '../components/PageHeader.jsx'
 import Tabs from '../components/ui/Tabs.jsx'
+import Button from '../components/ui/Button.jsx'
+import EmptyState from '../components/ui/EmptyState.jsx'
+import FilterChip from '../components/ui/FilterChip.jsx'
+import { SEARCH_FIELD_CLASS, SEARCH_ICON_CLASS } from '../components/ui/fieldStyles.js'
+
+// Cuadrícula: tantas columnas de ~18rem como quepan
+const GRID_CLASS = 'grid gap-4 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]'
 import GroupCard, { GroupCardSkeleton } from '../components/groups/GroupCard.jsx'
 import CreateGroupModal from '../components/groups/CreateGroupModal.jsx'
 
@@ -37,44 +44,37 @@ function Groups() {
 
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-x-3">
-        <PageHeader title="Equipos" description="Grupos de trabajo y grupos de clase." />
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          className="mb-6 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Crear grupo
-        </button>
-      </div>
-
-      <Tabs
-        label="Secciones de equipos"
-        tabs={TABS}
-        active={scope}
-        onChange={(id) => setSearchParams(TAB_PARAM[id] ? { tab: TAB_PARAM[id] } : {}, { replace: true })}
+      {/* "Crear grupo" en el violeta de Equipos */}
+      <PageHeader
+        title="Equipos"
+        description="Grupos de trabajo y grupos de clase."
+        actions={
+          <Button variant="accent" icon={Plus} onClick={() => setCreating(true)}>
+            Crear grupo
+          </Button>
+        }
+        filters={
+          <Tabs
+            label="Secciones de equipos"
+            tabs={TABS}
+            active={scope}
+            className=""
+            onChange={(id) => setSearchParams(TAB_PARAM[id] ? { tab: TAB_PARAM[id] } : {}, { replace: true })}
+          />
+        }
       />
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div role="group" aria-label="Filtrar por tipo" className="flex flex-wrap gap-1.5">
           {TYPE_FILTERS.map((filter) => (
-            <button
-              key={filter.value}
-              type="button"
-              onClick={() => setType(filter.value)}
-              aria-pressed={type === filter.value}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ${
-                type === filter.value ? 'bg-primary text-white' : 'bg-surface text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
-              }`}
-            >
+            <FilterChip key={filter.value} active={type === filter.value} onClick={() => setType(filter.value)}>
               {filter.label}
-            </button>
+            </FilterChip>
           ))}
         </div>
 
-        <div className="relative sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+        <div className="relative sm:w-72">
+          <Search className={SEARCH_ICON_CLASS} aria-hidden="true" />
           <input
             type="search"
             value={query}
@@ -82,14 +82,14 @@ function Groups() {
             placeholder="Buscar grupos"
             aria-label="Buscar grupos"
             maxLength={100}
-            className="w-full rounded-lg border border-gray-300 bg-surface py-2 pr-9 pl-9 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
+            className={`${SEARCH_FIELD_CLASS} pr-9`}
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Borrar búsqueda"
-              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1 text-gray-400 hover:bg-white/[0.06] hover:text-gray-700"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -145,29 +145,27 @@ function GroupList({ scope, type, q }) {
       : mine
         ? { title: 'Aún no estás en ningún grupo', text: 'Crea uno o busca uno en la pestaña "Descubrir".' }
         : { title: 'No hay otros grupos', text: 'Cuando alguien cree un grupo aparecerá aquí.' }
-    return (
-      <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
-        <UsersRound className="size-10 text-gray-400" aria-hidden="true" />
-        <p className="mt-3 font-semibold text-gray-900">{texts.title}</p>
-        <p className="mt-1 text-sm text-gray-500">{texts.text}</p>
-      </div>
-    )
+    return <EmptyState icon={UsersRound} title={texts.title} text={texts.text} />
   }
 
   return (
-    <div className="space-y-3">
-      {groups.map((group) => (
-        <GroupCard key={group.id} group={group} showUnread={mine} showJoin={!mine} onChange={updateGroup} />
-      ))}
-      {showSkeleton && Array.from({ length: groups.length === 0 ? 3 : 1 }, (_, index) => <GroupCardSkeleton key={index} />)}
+    <div className="space-y-4">
+      <div className={GRID_CLASS}>
+        {groups.map((group) => (
+          <div key={group.id} className="motion-safe:animate-fade-in">
+            <GroupCard group={group} showUnread={mine} showJoin={!mine} onChange={updateGroup} />
+          </div>
+        ))}
+        {showSkeleton && Array.from({ length: groups.length === 0 ? 6 : 3 }, (_, index) => <GroupCardSkeleton key={index} />)}
+      </div>
 
       {error && (
-        <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <div role="alert" className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
           <p className="text-sm text-red-700">No se pudieron cargar los grupos. {error}</p>
           <button
             type="button"
             onClick={loadMore}
-            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-white/[0.1]"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -175,7 +173,7 @@ function GroupList({ scope, type, q }) {
         </div>
       )}
 
-      {!hasMore && groups.length > 0 && <p className="py-4 text-center text-sm text-gray-400">No hay más grupos</p>}
+      {!hasMore && groups.length > 0 && <p className="py-4 text-center text-sm text-gray-500">No hay más grupos</p>}
 
       {/* Centinela: cuando entra en pantalla se pide la siguiente página */}
       <div ref={sentinelRef} aria-hidden="true" />

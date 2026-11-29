@@ -54,12 +54,12 @@ function PostDetail({ id }) {
       )}
 
       {feed.error && (
-        <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <div role="alert" className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
           <p className="text-sm text-red-700">No se pudo cargar la publicación. {feed.error}</p>
           <button
             type="button"
             onClick={feed.loadMore}
-            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-white/[0.1]"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -68,12 +68,12 @@ function PostDetail({ id }) {
       )}
 
       {feed.isEmpty && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
-          <FileQuestion className="size-10 text-gray-400" aria-hidden="true" />
+        <div className="flex flex-col items-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center">
+          <FileQuestion className="size-10 accent-solid" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">
             Esta publicación no existe o no tienes permiso para verla
           </p>
-          <Link to="/feed" className="mt-6 rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:bg-primary-dark">
+          <Link to="/feed" className="mt-6 rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:brightness-110">
             Volver al inicio
           </Link>
         </div>

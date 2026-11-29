@@ -29,11 +29,11 @@ function GameDetailModal({ gameId, onClose }) {
   return (
     <Modal open={Boolean(gameId)} onClose={onClose} labelledBy={titleId}>
       <div className="flex min-h-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+        <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 id={titleId} className="text-lg font-semibold text-gray-900">
             Partido
           </h2>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100">
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06]">
             <X className="size-5" aria-hidden="true" />
           </button>
         </header>
@@ -46,7 +46,7 @@ function GameDetailModal({ gameId, onClose }) {
           ) : loaded.game ? (
             <GameCard game={loaded.game} />
           ) : (
-            <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">
               {loaded.error || 'Este partido no existe o fue eliminado.'}
             </p>
           )}

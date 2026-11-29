@@ -59,7 +59,7 @@ function ReasonContent({ title, message, label = 'Motivo', confirmLabel = 'Confi
           />
           <p className="mt-1 text-xs text-gray-500">Mínimo {MIN_REASON} caracteres. La persona lo verá en "Mis apartados".</p>
         </div>
-        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} disabled={saving} className={SECONDARY_BUTTON}>
             Cancelar

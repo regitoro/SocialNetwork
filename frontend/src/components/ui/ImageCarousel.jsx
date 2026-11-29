@@ -12,7 +12,7 @@ const clampRatio = (ratio) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio))
 
 // Flechas: solo con mouse (pointer-fine) y al pasar el cursor o con el foco dentro; en celular se desliza
 const ARROW_CLASS =
-  'absolute top-1/2 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white/90 p-1.5 text-neutral-800 shadow-md transition-opacity hover:bg-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-fine:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+  'absolute top-1/2 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white/90 p-1.5 text-neutral-800  transition-opacity hover:bg-white focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary pointer-fine:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
 
 // Carrusel de imágenes reutilizable (posts con 2 o más imágenes, galería del Marketplace...).
 // - Una imagen a la vez; en celular se desliza con el dedo (CSS scroll-snap, sin librerías).
@@ -81,7 +81,7 @@ function ImageCarousel({ images, alt = 'Imagen', fit = 'cover', ratio, onIndexCh
         aria-label={hasMany ? `${alt}: ${total} imágenes` : alt}
         tabIndex={hasMany ? 0 : undefined}
         onKeyDown={handleKeyDown}
-        className="group relative overflow-hidden rounded-xl bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="group relative overflow-hidden rounded-[var(--radius-card)] bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         style={{ aspectRatio }}
       >
         <div

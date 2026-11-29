@@ -45,7 +45,7 @@ function DropdownMenu({ items, label, icon: ButtonIcon = MoreHorizontal, buttonC
       {open && (
         <div
           role="menu"
-          className={`absolute right-0 z-20 w-48 ${openUp ? 'bottom-full mb-1' : 'mt-1'} overflow-hidden rounded-xl border border-line-strong bg-elevated py-1 text-left shadow-[var(--shadow-float)]`}
+          className={`absolute right-0 z-20 w-48 ${openUp ? 'bottom-full mb-1' : 'mt-1'} overflow-hidden rounded-[var(--radius-card)] border border-line-strong bg-elevated py-1 text-left shadow-[var(--shadow-float)]`}
         >
           {options.map(({ label: itemLabel, icon: Icon, onClick, danger }) => (
             <button

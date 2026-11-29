@@ -45,7 +45,7 @@ function CommentItem({ comment, isReply, authorBadge, actions }) {
         <Avatar name={comment.author.full_name || comment.author.username} src={comment.author.avatar_url} size={isReply ? 'xs' : 'sm'} />
       </Link>
       <div className="min-w-0 flex-1">
-        <div className="rounded-2xl bg-surface px-3 py-2 shadow-sm">
+        <div className="rounded-2xl bg-surface px-3 py-2">
           <span className="flex flex-wrap items-center gap-1.5">
             <UserName user={comment.author} />
             {authorBadge?.(comment)}
@@ -272,7 +272,7 @@ function CommentSection({
   )
 
   return (
-    <div className="border-t border-gray-100 bg-gray-50/60 px-4 py-3">
+    <div className="border-t border-line bg-gray-50/60 px-4 py-3">
       {comments.length > 0 && (
         <ul className="space-y-3">
           {comments.map((root) => {
@@ -370,7 +370,7 @@ function CommentSection({
             <label htmlFor={textareaId} className="sr-only">
               {replyTo ? `Responder a ${displayName(replyTo)}` : 'Escribe un comentario'}
             </label>
-            <div className="flex items-end gap-1 rounded-2xl border border-gray-200 bg-surface pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+            <div className="flex items-end gap-1 rounded-2xl border border-line bg-surface pr-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
               <textarea
                 id={textareaId}
                 ref={textareaRef}

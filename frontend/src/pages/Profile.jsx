@@ -12,6 +12,8 @@ import PostList from '../components/posts/PostList.jsx'
 import PostComposer from '../components/posts/PostComposer.jsx'
 import DelayedSkeleton from '../components/ui/DelayedSkeleton.jsx'
 import { displayName } from '../utils/username.js'
+import Button from '../components/ui/Button.jsx'
+import EmptyState from '../components/ui/EmptyState.jsx'
 
 // Página /u/:username: perfil público con sus publicaciones.
 // key={username}: al pasar de un perfil a otro, todo el estado empieza de cero.
@@ -85,7 +87,7 @@ function Profile({ username }) {
   if (status === 'loading') {
     return (
       <DelayedSkeleton>
-      <div className="animate-pulse rounded-xl border border-gray-200 bg-surface p-5 shadow-sm" aria-busy="true">
+      <div className="mx-auto max-w-2xl animate-pulse rounded-[var(--radius-card)] border border-line bg-surface p-5" aria-busy="true">
         <div className="flex items-center gap-4">
           <div className="size-20 rounded-full bg-gray-200 sm:size-24" />
           <div className="flex-1 space-y-3">
@@ -101,25 +103,28 @@ function Profile({ username }) {
 
   if (status === 'notfound') {
     return (
-      <div className="flex flex-col items-center py-16 text-center">
-        <UserX className="size-12 text-gray-400" aria-hidden="true" />
-        <h1 className="mt-4 text-2xl font-bold text-gray-900">Usuario no encontrado</h1>
-        <p className="mt-2 text-gray-600">Este usuario no existe o su cuenta no está disponible.</p>
-        <Link to="/feed" className="mt-6 rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:bg-primary-dark">
-          Volver al inicio
-        </Link>
-      </div>
+      <EmptyState
+        className="mx-auto max-w-2xl"
+        icon={UserX}
+        title="Usuario no encontrado"
+        text="Este usuario no existe o su cuenta no está disponible."
+        action={
+          <Button as={Link} to="/feed">
+            Volver al Feed
+          </Button>
+        }
+      />
     )
   }
 
   if (status === 'error') {
     return (
-      <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+      <div role="alert" className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
         <p className="text-sm text-red-700">No se pudo cargar el perfil. {error}</p>
         <button
           type="button"
           onClick={retry}
-          className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+          className="flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-white/[0.1]"
         >
           <RefreshCw className="size-4" aria-hidden="true" />
           Reintentar
@@ -129,30 +134,36 @@ function Profile({ username }) {
   }
 
   // El perfil entra con un fade corto (en lugar de aparecer de golpe)
+  // Dos columnas desde lg: la tarjeta del perfil a la izquierda (fija al hacer scroll) y las publicaciones a la
+  // derecha (máx. 680px para que se lean bien). En celular y tablet, una debajo de la otra.
   return (
-    <div className="motion-safe:animate-fade-in">
-      <ProfileHeader
-        profile={profile}
-        onEdit={() => setEditing(true)}
-        onFriendshipChange={handleFriendshipChange}
-      />
+    <div className="grid items-start gap-6 motion-safe:animate-fade-in lg:grid-cols-[20rem_minmax(0,680px)] lg:justify-center xl:grid-cols-[22rem_minmax(0,680px)]">
+      <div className="lg:sticky lg:top-24">
+        <ProfileHeader
+          profile={profile}
+          onEdit={() => setEditing(true)}
+          onFriendshipChange={handleFriendshipChange}
+        />
+      </div>
 
-      {isLockedFor(profile) && (
-        <div className="mt-4 flex items-start gap-3 rounded-xl border border-gray-200 bg-surface p-4 text-sm text-gray-700 shadow-sm">
-          <Lock className="mt-0.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
-          <p>Esta cuenta es privada. Agrégala como amigo para ver sus publicaciones.</p>
-        </div>
-      )}
+      <div className="min-w-0">
+        {isLockedFor(profile) && (
+          <div className="mb-4 flex items-start gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 text-sm text-gray-700">
+            <Lock className="mt-0.5 size-5 shrink-0 text-gray-500" aria-hidden="true" />
+            <p>Esta cuenta es privada. Agrégala como amigo para ver sus publicaciones.</p>
+          </div>
+        )}
 
-      <h2 className="mt-8 mb-4 text-lg font-semibold text-gray-900">Publicaciones</h2>
-      <ProfilePosts
-        key={postsVersion}
-        username={profile.username}
-        empty={emptyStateFor(profile)}
-        canPost={profile.is_me}
-        onCreated={handlePostCreated}
-        onDeleted={handlePostDeleted}
-      />
+        <h2 className="mb-4 text-lg font-semibold tracking-title text-gray-950">Publicaciones</h2>
+        <ProfilePosts
+          key={postsVersion}
+          username={profile.username}
+          empty={emptyStateFor(profile)}
+          canPost={profile.is_me}
+          onCreated={handlePostCreated}
+          onDeleted={handlePostDeleted}
+        />
+      </div>
 
       {profile.is_me && (
         <EditProfileModal open={editing} onClose={() => setEditing(false)} onSaved={handleSaved} />

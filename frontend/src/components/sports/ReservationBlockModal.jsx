@@ -16,11 +16,11 @@ function ReservationBlockModal({ block, courtName, onClose }) {
     <Modal open={Boolean(block)} onClose={onClose} size="sm" labelledBy={titleId}>
       {block && (
         <div className="flex min-h-0 flex-1 flex-col">
-          <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+          <header className="flex items-center justify-between border-b border-line px-5 py-4">
             <h2 id={titleId} className="text-lg font-semibold text-gray-900">
               Horario apartado
             </h2>
-            <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100">
+            <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06]">
               <X className="size-5" aria-hidden="true" />
             </button>
           </header>

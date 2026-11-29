@@ -101,7 +101,7 @@ function EventForm({ event = null, groupId = null, initialDate, onClose, onSaved
   return (
     <Modal open onClose={onClose} closeDisabled={saving} labelledBy={titleId} initialFocusRef={titleRef}>
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+        <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 id={titleId} className="text-lg font-semibold text-gray-900">
             {isEditing ? 'Editar evento' : groupId ? 'Nuevo evento del grupo' : 'Nuevo evento institucional'}
           </h2>
@@ -110,7 +110,7 @@ function EventForm({ event = null, groupId = null, initialDate, onClose, onSaved
             onClick={onClose}
             disabled={saving}
             aria-label="Cerrar"
-            className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+            className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06] disabled:opacity-50"
           >
             <X className="size-5" aria-hidden="true" />
           </button>
@@ -227,21 +227,21 @@ function EventForm({ event = null, groupId = null, initialDate, onClose, onSaved
           </div>
         </fieldset>
 
-        {error && <p className="mx-5 mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p className="mx-5 mb-3 rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
 
-        <footer className="flex flex-col-reverse gap-2 border-t border-gray-100 px-5 py-4 sm:flex-row sm:justify-end">
+        <footer className="flex flex-col-reverse gap-2 border-t border-line px-5 py-4 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            className="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-gray-700 hover:bg-white/[0.04] disabled:opacity-60"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={!canSubmit}
-            className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
             {saving ? 'Guardando...' : isEditing ? 'Guardar' : 'Crear evento'}

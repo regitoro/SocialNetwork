@@ -36,11 +36,11 @@ function ModerationHistory() {
       {loading ? (
         <DelayedSkeleton className="space-y-3">
           {[0, 1].map((i) => (
-            <div key={i} className="h-40 animate-pulse rounded-xl bg-gray-200" />
+            <div key={i} className="h-40 animate-pulse rounded-[var(--radius-card)] bg-gray-200" />
           ))}
         </DelayedSkeleton>
       ) : state.error ? (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-700">
           <span>No se pudieron cargar tus avisos. {state.error}</span>
           <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
             <RefreshCw className="size-4" aria-hidden="true" />
@@ -48,7 +48,7 @@ function ModerationHistory() {
           </button>
         </div>
       ) : state.actions.length === 0 ? (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center motion-safe:animate-fade-in">
+        <div className="flex flex-col items-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center motion-safe:animate-fade-in">
           <ShieldCheck className="size-10 text-green-600" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">No tienes avisos de moderación</p>
           <p className="mt-1 text-sm text-gray-500">Gracias por respetar las normas de la comunidad.</p>
@@ -58,7 +58,7 @@ function ModerationHistory() {
           <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{SUSPENSION_NOTICE}.</p>
           <ul className="space-y-3">
             {state.actions.map((action) => (
-              <li key={action.id} className="rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
+              <li key={action.id} className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
                 <ModerationActionCard
                   action={action}
                   footer={

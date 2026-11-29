@@ -28,7 +28,7 @@ function sameRun(a, b) {
 
 function BackToList() {
   return (
-    <Link to={CHAT_PATH} aria-label="Volver a las conversaciones" className="rounded-full p-2 text-gray-600 hover:bg-gray-100 lg:hidden">
+    <Link to={CHAT_PATH} aria-label="Volver a las conversaciones" className="rounded-full p-2 text-gray-600 hover:bg-white/[0.06] lg:hidden">
       <ArrowLeft className="size-5" aria-hidden="true" />
     </Link>
   )
@@ -140,19 +140,19 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
     return (
       <div className="flex flex-1 flex-col">
         {!isGroup && (
-          <div className="flex h-14 items-center border-b border-gray-200 px-2 lg:hidden">
+          <div className="flex h-14 items-center border-b border-line px-2 lg:hidden">
             <BackToList />
           </div>
         )}
         <div role={notFound ? undefined : 'alert'} className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <MessageCircleOff className="size-10 text-gray-400" aria-hidden="true" />
+          <MessageCircleOff className="size-10 accent-solid" strokeWidth={1.7} aria-hidden="true" />
           <p className="font-semibold text-gray-900">{notFound ? notFoundText : 'No se pudo cargar la conversación'}</p>
           {!notFound && <p className="text-sm text-gray-500">{chat.error}</p>}
           {!notFound && (
             <button
               type="button"
               onClick={chat.retry}
-              className="flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+              className="flex items-center gap-2 rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-white/[0.04]"
             >
               <RefreshCw className="size-4" aria-hidden="true" />
               Reintentar
@@ -190,9 +190,9 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {other && (
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-gray-200 px-2 sm:px-4">
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b border-line px-2 sm:px-4">
           <BackToList />
-          <Link to={profilePath(other.username)} className="flex min-w-0 items-center gap-3 rounded-lg p-1 hover:bg-gray-50">
+          <Link to={profilePath(other.username)} className="flex min-w-0 items-center gap-3 rounded-lg p-1 hover:bg-white/[0.04]">
             <Avatar name={other.full_name || other.username} src={other.avatar_url} />
             <div className="min-w-0">
               <UserName user={other} link={false} className="max-w-full" />
@@ -227,7 +227,7 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
           {messages.length === 0 &&
             (isGroup ? (
               <div className="flex h-full flex-col items-center justify-center text-center">
-                <MessagesSquare className="size-10 text-gray-300" aria-hidden="true" />
+                <MessagesSquare className="size-10 accent-solid" strokeWidth={1.7} aria-hidden="true" />
                 <p className="mt-3 font-semibold text-gray-900">Aún no hay mensajes</p>
                 <p className="mt-1 text-sm text-gray-500">Escribe el primer mensaje del grupo.</p>
               </div>
@@ -255,7 +255,7 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
                 <Fragment key={m.client_id ?? m.id}>
                   {newDay && (
                     <p className="pt-5 pb-2 text-center">
-                      <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
+                      <span className="rounded-full border border-line bg-white/[0.04] px-3 py-1 text-xs font-medium text-gray-600">
                         {formatDayLabel(m.created_at)}
                       </span>
                     </p>
@@ -281,7 +281,7 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
           <button
             type="button"
             onClick={scrollToBottom}
-            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-primary-dark"
+            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white shadow-[var(--shadow-float)] hover:brightness-110"
           >
             Nuevos mensajes
             <ArrowDown className="size-4" aria-hidden="true" />
@@ -299,7 +299,7 @@ function ChatWindow({ kind = CHAT_KINDS.PRIVATE, chatId }) {
       {canWrite ? (
         <MessageInput onSend={chat.send} onTyping={chat.emitTyping} initialValue={draft} />
       ) : (
-        <p className="flex items-center justify-center gap-2 border-t border-gray-200 bg-gray-50 p-4 text-center text-sm text-gray-600">
+        <p className="flex items-center justify-center gap-2 border-t border-line bg-gray-50 p-4 text-center text-sm text-gray-600">
           <Ban className="size-4 shrink-0" aria-hidden="true" />
           Ya no puedes enviar mensajes a este usuario
         </p>

@@ -28,7 +28,7 @@ const SUCCESS_MESSAGES = {
 }
 
 const SELECT_CLASS =
-  'rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
+  'rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
 
 // Pestaña "Reportes" del panel: filtros (estado, tipo, categoría), tarjetas con paginación y el panel de detalle.
 function ReportsTab() {
@@ -118,7 +118,7 @@ function ReportsTab() {
             onClick={retry}
             disabled={loading}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${
-              hasNew ? 'bg-primary text-white hover:bg-primary-dark' : 'text-gray-600 hover:bg-gray-100'
+              hasNew ? 'bg-primary text-white hover:brightness-110' : 'text-gray-600 hover:bg-white/[0.06]'
             }`}
           >
             <RefreshCw className="size-4" aria-hidden="true" />
@@ -128,12 +128,12 @@ function ReportsTab() {
       )}
 
       {error && (
-        <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <div role="alert" className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
           <p className="text-sm text-red-700">No se pudieron cargar los reportes. {error}</p>
           <button
             type="button"
             onClick={retry}
-            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-white/[0.1]"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -144,8 +144,8 @@ function ReportsTab() {
       {!data && !error && <ReportsSkeleton />}
 
       {data && !error && reports.length === 0 && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
-          <Flag className="size-10 text-gray-400" aria-hidden="true" />
+        <div className="flex flex-col items-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center">
+          <Flag className="size-10 accent-solid" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">
             {status === REPORT_STATUS.PENDING && !type && !category ? 'No hay reportes pendientes' : 'No hay reportes'}
           </p>
@@ -182,7 +182,7 @@ function ReportCard({ report, onOpen }) {
       <button
         type="button"
         onClick={onOpen}
-        className="flex h-full w-full flex-col gap-3 rounded-xl border border-gray-200 bg-surface p-4 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-gray-50"
+        className="flex h-full w-full flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 text-left transition-colors hover:border-primary/40 hover:bg-white/[0.04]"
       >
         <div className="flex w-full flex-wrap items-center gap-2">
           <CategoryBadge category={report.category} />
@@ -232,7 +232,7 @@ function ReportsSkeleton() {
   return (
     <ul aria-hidden="true" className="grid gap-3 md:grid-cols-2">
       {Array.from({ length: 4 }, (_, index) => (
-        <li key={index} className="animate-pulse space-y-3 rounded-xl border border-gray-200 bg-surface p-4">
+        <li key={index} className="animate-pulse space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-4">
           <div className="flex gap-2">
             <div className="h-4 w-16 rounded-full bg-gray-200" />
             <div className="h-4 w-20 rounded-full bg-gray-200" />

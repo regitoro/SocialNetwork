@@ -128,18 +128,18 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
   return (
     <Modal open onClose={onClose} closeDisabled={busy} labelledBy={titleId}>
       <div className="flex min-h-0 flex-1 flex-col">
-        <header className="flex items-start gap-3 border-b border-gray-100 px-5 py-4">
+        <header className="flex items-start gap-3 border-b border-line px-5 py-4">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-link" aria-hidden="true">
             <SportIcon className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium tracking-wide text-gray-500 uppercase">Solicitud de cancha</p>
+            <p className="text-xs font-medium text-gray-500">Solicitud de cancha</p>
             <h2 id={titleId} className="text-lg font-semibold break-words text-gray-900">
               {reservation?.court?.name ?? 'Cargando...'}
             </h2>
           </div>
           {reservation && <ReservationStatusBadge status={reservation.status} />}
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50">
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06] disabled:opacity-50">
             <X className="size-5" aria-hidden="true" />
           </button>
         </header>
@@ -195,11 +195,11 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
                 </div>
               )}
               <div>
-                <p className="mb-1 text-xs font-medium tracking-wide text-gray-500 uppercase">Propósito</p>
+                <p className="mb-1 text-xs font-medium text-gray-500">Propósito</p>
                 <p className="break-words whitespace-pre-wrap text-gray-900">{reservation.purpose}</p>
               </div>
               {reservation.rejection_reason && (
-                <p className="rounded-lg bg-red-50 p-3 text-red-800">
+                <p className="rounded-lg bg-red-500/10 p-3 text-red-800">
                   <span className="font-semibold">Motivo:</span> {reservation.rejection_reason}
                 </p>
               )}
@@ -216,7 +216,7 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
                   ) : (
                     <>
                       <p className="mb-2 text-xs text-gray-500">Si apruebas esta, las siguientes se rechazarán solas ("Horario ocupado").</p>
-                      <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+                      <ul className="divide-y divide-gray-100 rounded-lg border border-line">
                         {reservation.conflicts.map((conflict) => (
                           <li key={conflict.id} className="flex items-center gap-3 p-3">
                             <div className="min-w-0 flex-1 space-y-0.5">
@@ -236,13 +236,13 @@ function ReservationDetail({ initialId, onClose, onChanged }) {
                   )}
                 </section>
               )}
-              {actionError && <p className="rounded-lg bg-red-50 p-3 text-red-700">{actionError}</p>}
+              {actionError && <p className="rounded-lg bg-red-500/10 p-3 text-red-700">{actionError}</p>}
             </>
           )}
         </div>
 
         {reservation && (isManager ? isPending || reservation.can_cancel : reservation.can_cancel) && (
-          <footer className="flex flex-col-reverse gap-2 border-t border-gray-100 px-5 py-4 sm:flex-row sm:justify-end">
+          <footer className="flex flex-col-reverse gap-2 border-t border-line px-5 py-4 sm:flex-row sm:justify-end">
             {reservation.can_cancel && (
               <button type="button" onClick={() => setMode('cancel')} disabled={!canAct} className={SECONDARY_BUTTON}>
                 Cancelar apartado

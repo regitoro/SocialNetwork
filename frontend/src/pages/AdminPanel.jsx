@@ -44,13 +44,15 @@ function AdminPanel() {
       <PageHeader
         title="Panel de administración"
         description="Estadísticas de la plataforma, gestión de usuarios, revisión de reportes y correos simulados."
-      />
-
-      <Tabs
-        label="Secciones del panel"
-        tabs={tabs}
-        active={tab}
-        onChange={(id) => setSearchParams(id === DEFAULT_TAB ? {} : { tab: id }, { replace: true })}
+        filters={
+          <Tabs
+            label="Secciones del panel"
+            tabs={tabs}
+            active={tab}
+            className=""
+            onChange={(id) => setSearchParams(id === DEFAULT_TAB ? {} : { tab: id }, { replace: true })}
+          />
+        }
       />
 
       {visited.has(ADMIN_TABS.SUMMARY) && (

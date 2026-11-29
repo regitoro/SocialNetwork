@@ -65,7 +65,7 @@ function ChangePasswordForm({
         (isAuth ? (
           <AuthNotice tone="error">{serverError}</AuthNotice>
         ) : (
-          <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <p role="alert" className="mb-4 rounded-lg bg-red-500/10 p-3 text-sm text-red-700">
             {serverError}
           </p>
         ))}

@@ -71,20 +71,26 @@ function MainLayout() {
   // Acento de la sección actual (data-accent → --accent): iconos, chips y estados vacíos de la página
   const accent = getSectionAccent(pathname)
 
-  // El chat ocupa todo el alto disponible y es más ancho (dos paneles)
+  // El chat ocupa todo el alto disponible (lista de conversaciones + conversación)
   const isChat = Boolean(useMatch(`${CHAT_PATH}/*`))
-  // Páginas ya rediseñadas: usan todo el ancho (máx. 1600px). Las demás conservan su ancho anterior hasta su
-  // rediseño (fase 3): panel y deportes más anchos; un grupo, un poco más; el resto, una columna.
-  const isFeed = Boolean(useMatch('/feed'))
-  const isCalendar = Boolean(useMatch(CALENDAR_PATH))
-  const isMarketplace = Boolean(useMatch(`${MARKETPLACE_PATH}/*`))
-  const isNotices = Boolean(useMatch(`${NOTICES_PATH}/*`))
-  const isFull = isFeed || isCalendar || isMarketplace || isNotices
-  const isAdmin = Boolean(useMatch('/admin'))
-  const isSports = Boolean(useMatch(SPORTS_PATH))
-  const isWide = isAdmin || isSports
-  const isGroup = Boolean(useMatch(`${GROUPS_PATH}/:id`))
-  const contentWidth = isFull ? 'max-w-[1600px]' : isWide ? 'max-w-6xl' : isGroup ? 'max-w-3xl' : 'max-w-2xl'
+  // Ancho del contenido (ver DESIGN.md → Layout):
+  // - Secciones con cuadrículas o tablas: todo el ancho (máx. 1600px).
+  // - Perfil y página de un grupo: centrados en un ancho medio (encabezado + publicaciones legibles).
+  // - Páginas de lectura (notificaciones, una publicación, avisos de moderación...): una columna.
+  const isFull = [
+    useMatch('/feed'),
+    useMatch(`${CALENDAR_PATH}`),
+    useMatch(`${MARKETPLACE_PATH}/*`),
+    useMatch(`${NOTICES_PATH}/*`),
+    useMatch(GROUPS_PATH),
+    useMatch(SPORTS_PATH),
+    useMatch('/amigos'),
+    useMatch('/admin'),
+  ].some(Boolean)
+  const isGroupPage = useMatch(`${GROUPS_PATH}/:id`)
+  const isProfile = useMatch('/u/:username')
+  const isMedium = Boolean(isGroupPage || isProfile)
+  const contentWidth = isFull ? 'max-w-[1600px]' : isMedium ? 'max-w-6xl' : 'max-w-2xl'
 
   return (
     <MotionConfig reducedMotion="user">
@@ -110,7 +116,7 @@ function MainLayout() {
                     <main data-accent={accent}>
                       {isChat ? (
                         // Todo el alto menos la barra superior (4rem) y, en celular, la inferior (4rem + zona segura)
-                        <div className="mx-auto h-[calc(100dvh-8rem-env(safe-area-inset-bottom))] w-full max-w-5xl md:h-[calc(100dvh-4rem)]">
+                        <div className="mx-auto h-[calc(100dvh-8rem-env(safe-area-inset-bottom))] w-full max-w-[1600px] md:h-[calc(100dvh-4rem)] md:p-4 lg:p-6">
                           <Outlet />
                         </div>
                       ) : (

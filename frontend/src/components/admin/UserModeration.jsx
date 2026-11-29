@@ -56,20 +56,20 @@ function HistoryModal({ user, onClose }) {
 
   return (
     <Modal open onClose={onClose} labelledBy={titleId}>
-      <header className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
+      <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <h2 id={titleId} className="min-w-0 truncate text-lg font-semibold text-gray-900">
           Avisos de moderación de {displayName(user)}
         </h2>
-        <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100">
+        <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06]">
           <X className="size-5" aria-hidden="true" />
         </button>
       </header>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5">
         {loading ? (
-          <div className="h-32 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando" />
+          <div className="h-32 animate-pulse rounded-[var(--radius-card)] bg-gray-200" aria-label="Cargando" />
         ) : state.error ? (
-          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-700">
             <span>No se pudo cargar el historial. {state.error}</span>
             <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
               <RefreshCw className="size-4" aria-hidden="true" />
@@ -81,7 +81,7 @@ function HistoryModal({ user, onClose }) {
         ) : (
           <ul className="space-y-3 motion-safe:animate-fade-in">
             {state.actions.map((action) => (
-              <li key={action.id} className="rounded-xl border border-gray-200 p-4">
+              <li key={action.id} className="rounded-[var(--radius-card)] border border-line p-4">
                 <ModerationActionCard
                   action={action}
                   footer={

@@ -12,7 +12,7 @@ function PostImages({ images }) {
 
   return (
     <>
-      <div className="overflow-hidden rounded-xl border border-gray-100 bg-gray-100">
+      <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-gray-100">
         <button
           type="button"
           onClick={() => setViewerOpen(true)}

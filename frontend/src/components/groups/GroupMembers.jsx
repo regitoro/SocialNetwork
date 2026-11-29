@@ -155,12 +155,12 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
 
   if (status === 'error') {
     return (
-      <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+      <div role="alert" className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
         <p className="text-sm text-red-700">No se pudieron cargar los miembros. {error}</p>
         <button
           type="button"
           onClick={retry}
-          className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+          className="flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-white/[0.1]"
         >
           <RefreshCw className="size-4" aria-hidden="true" />
           Reintentar
@@ -187,7 +187,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
                 type="button"
                 onClick={() => setAdding(false)}
                 aria-label="Cerrar búsqueda"
-                className="rounded-full p-2 text-gray-500 hover:bg-gray-100"
+                className="rounded-full p-2 text-gray-500 hover:bg-white/[0.06]"
               >
                 <X className="size-5" aria-hidden="true" />
               </button>
@@ -196,7 +196,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
             <button
               type="button"
               onClick={() => setAdding(true)}
-              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:brightness-110"
             >
               <UserPlus className="size-4" aria-hidden="true" />
               Agregar miembro
@@ -208,7 +208,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
       {canManage && requests.length > 0 && (
         <section>
           <h2 className="mb-2 text-sm font-semibold text-gray-900">Solicitudes pendientes ({requests.length})</h2>
-          <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface">
+          <ul className="divide-y divide-gray-100 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
             {requests.map((request) => (
               <UserListItem key={request.user.id} user={request.user} subtitle={timeAgo(request.created_at)} highlight>
                 <div className="flex gap-2">
@@ -216,7 +216,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
                     type="button"
                     onClick={() => approve(request)}
                     disabled={busyId === request.user.id}
-                    className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60"
+                    className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60"
                   >
                     <Check className="size-4" aria-hidden="true" />
                     Aprobar
@@ -225,7 +225,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
                     type="button"
                     onClick={() => reject(request)}
                     disabled={busyId === request.user.id}
-                    className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                    className="flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-white/[0.04] disabled:opacity-60"
                   >
                     <X className="size-4" aria-hidden="true" />
                     Rechazar
@@ -240,7 +240,7 @@ function GroupMembers({ groupId, permissions, onMembersChange }) {
       <section>
         <h2 className="mb-2 text-sm font-semibold text-gray-900">Miembros ({members.length})</h2>
         {/* Sin overflow-hidden: recortaba el menú "⋯" del último miembro (Hacer admin, Expulsar) */}
-        <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-surface">
+        <ul className="divide-y divide-gray-100 rounded-[var(--radius-card)] border border-line bg-surface">
           {members.map((member) => (
             <UserListItem key={member.user.id} user={member.user}>
               <div className="flex items-center gap-2 self-end sm:self-auto">

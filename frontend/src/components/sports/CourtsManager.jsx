@@ -45,7 +45,7 @@ function CourtsManager({ courts, setCourts }) {
         Gestión de canchas
       </h2>
 
-      <form onSubmit={create} className="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-surface p-4 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
+      <form onSubmit={create} className="grid grid-cols-1 gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
         <div>
           <label htmlFor={nameId} className={LABEL_CLASS}>
             Nueva cancha
@@ -78,7 +78,7 @@ function CourtsManager({ courts, setCourts }) {
         </button>
       </form>
 
-      <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-surface">
+      <ul className="divide-y divide-gray-100 rounded-[var(--radius-card)] border border-line bg-surface">
         {courts.map((court) => (
           <CourtRow key={court.id} court={court} onSaved={replace} onError={showError} />
         ))}

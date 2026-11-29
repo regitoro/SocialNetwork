@@ -52,7 +52,7 @@ function MessageInput({ onSend, onTyping, initialValue = '' }) {
         event.preventDefault()
         send()
       }}
-      className="border-t border-gray-200 bg-surface p-3"
+      className="border-t border-line bg-surface p-3"
     >
       <div className="flex items-end gap-2">
         <label htmlFor="message-input" className="sr-only">
@@ -66,13 +66,13 @@ function MessageInput({ onSend, onTyping, initialValue = '' }) {
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           placeholder="Escribe un mensaje..."
-          className="max-h-32 min-h-10 flex-1 resize-none rounded-2xl border border-gray-300 px-4 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+          className="max-h-32 min-h-10 flex-1 resize-none rounded-[20px] border border-line-strong bg-white/[0.04] px-4 py-2.5 text-sm text-gray-900 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-primary/60 focus:ring-4 focus:ring-primary/15 focus:outline-none"
         />
         <button
           type="submit"
           disabled={!canSend}
           aria-label="Enviar mensaje"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-white hover:bg-primary-dark disabled:opacity-40"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-white transition-[filter,transform] duration-150 hover:brightness-110 active:scale-95 disabled:opacity-40"
         >
           <SendHorizontal className="size-5" aria-hidden="true" />
         </button>

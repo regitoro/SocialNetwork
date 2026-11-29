@@ -29,7 +29,7 @@ function LevelSelect({ value, onChange, disabled = false }) {
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled || names.length === 0}
-        className="appearance-none rounded-full border border-gray-200 bg-gray-50 py-1.5 pr-8 pl-8 text-sm text-gray-700 outline-none hover:bg-gray-100 focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
+        className="appearance-none rounded-full border border-line bg-gray-50 py-1.5 pr-8 pl-8 text-sm text-gray-700 outline-none hover:bg-white/[0.06] focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
       >
         {names.length === 0 && <option value="">{error ? 'Sin niveles' : 'Cargando...'}</option>}
         {names.map((name) => (

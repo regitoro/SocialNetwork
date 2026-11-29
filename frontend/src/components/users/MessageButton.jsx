@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { buttonClasses } from '../ui/buttonStyles.js'
 import { useNavigate } from 'react-router-dom'
 import { Loader2, MessageCircle } from 'lucide-react'
 import * as chatApi from '../../api/chat.js'
@@ -30,7 +31,7 @@ function MessageButton({ userId }) {
         type="button"
         onClick={handleClick}
         disabled={busy}
-        className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-surface px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+        className={buttonClasses({ variant: "secondary", size: "sm" })}
       >
         {busy ? (
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />

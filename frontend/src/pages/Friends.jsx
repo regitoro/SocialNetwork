@@ -14,6 +14,7 @@ import Tabs from '../components/ui/Tabs.jsx'
 import FriendButton from '../components/users/FriendButton.jsx'
 import UserListItem from '../components/users/UserListItem.jsx'
 import { displayName } from '../utils/username.js'
+import EmptyState from '../components/ui/EmptyState.jsx'
 
 // Pestañas de la página. La activa se guarda en la URL (?tab=recibidas) para poder enlazarla.
 const TABS = [
@@ -36,15 +37,20 @@ function Friends() {
 
   return (
     <>
-      <PageHeader title="Amigos" />
-
-      <Tabs
-        label="Secciones de amigos"
-        tabs={TABS.map((t) =>
-          t.id === 'recibidas' ? { ...t, badge: <CountBadge count={unreadCount} label={`${unreadCount} sin leer`} /> } : t,
-        )}
-        active={tab}
-        onChange={(id) => setSearchParams(id === 'amigos' ? {} : { tab: id }, { replace: true })}
+      <PageHeader
+        title="Amigos"
+        description="Tus amigos y las solicitudes de amistad."
+        filters={
+          <Tabs
+            label="Secciones de amigos"
+            className=""
+            tabs={TABS.map((t) =>
+              t.id === 'recibidas' ? { ...t, badge: <CountBadge count={unreadCount} label={`${unreadCount} sin leer`} /> } : t,
+            )}
+            active={tab}
+            onChange={(id) => setSearchParams(id === 'amigos' ? {} : { tab: id }, { replace: true })}
+          />
+        }
       />
 
       {visited.has('amigos') && <FriendsTab active={tab === 'amigos'} />}
@@ -74,7 +80,7 @@ function FriendsTab({ active }) {
       list={list}
       empty={{ icon: UsersRound, title: 'Aún no tienes amigos', text: 'Busca a alguien en la barra de arriba y envíale una solicitud.' }}
       renderItem={(friend) => (
-        <UserListItem key={friend.id} user={friend}>
+        <UserListItem key={friend.id} user={friend} variant="card">
           <FriendButton
             userId={friend.id}
             name={displayName(friend)}
@@ -120,6 +126,7 @@ function RequestsTab({ active, type }) {
           user={request.user}
           subtitle={timeAgo(request.created_at)}
           highlight={received && !request.is_read} // las que no habías visto
+          variant="card"
         >
           <FriendButton
             userId={request.user.id}
@@ -148,13 +155,8 @@ function UserList({ active, list, empty, renderItem }) {
 
   if (list.isEmpty) {
     return (
-      <div
-        hidden={!active}
-        className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center"
-      >
-        <EmptyIcon className="size-10 text-gray-400" aria-hidden="true" />
-        <p className="mt-3 font-semibold text-gray-900">{empty.title}</p>
-        <p className="mt-1 text-sm text-gray-500">{empty.text}</p>
+      <div hidden={!active}>
+        <EmptyState icon={EmptyIcon} title={empty.title} text={empty.text} />
       </div>
     )
   }
@@ -162,7 +164,8 @@ function UserList({ active, list, empty, renderItem }) {
   return (
     <div hidden={!active} className="space-y-4">
       {(list.items.length > 0 || showSkeleton) && (
-        <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-surface shadow-sm">
+        // Cuadrícula de tarjetas: tantas columnas de ~18rem como quepan
+        <ul className="grid gap-4 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
           {list.items.map(renderItem)}
           {showSkeleton &&
             Array.from({ length: list.items.length === 0 ? 3 : 1 }, (_, index) => <UserRowSkeleton key={index} />)}
@@ -170,12 +173,12 @@ function UserList({ active, list, empty, renderItem }) {
       )}
 
       {list.error && (
-        <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <div role="alert" className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
           <p className="text-sm text-red-700">No se pudo cargar la lista. {list.error}</p>
           <button
             type="button"
             onClick={list.loadMore}
-            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-white/[0.1]"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -190,7 +193,7 @@ function UserList({ active, list, empty, renderItem }) {
 
 function UserRowSkeleton() {
   return (
-    <li aria-hidden="true" className="flex animate-pulse items-center gap-3 p-4">
+    <li aria-hidden="true" className="flex animate-pulse items-center gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-5">
       <div className="size-10 rounded-full bg-gray-200" />
       <div className="flex-1 space-y-2">
         <div className="h-3 w-32 rounded bg-gray-200" />

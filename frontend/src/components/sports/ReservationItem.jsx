@@ -15,15 +15,15 @@ function ReservationItem({ reservation, showUser = false, actions, onOpen }) {
   const SportIcon = getSport(reservation.court?.sport).icon
   return (
     <li
-      className={`relative flex flex-col gap-3 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm sm:flex-row sm:items-start ${
-        onOpen ? 'hover:border-gray-300 hover:bg-gray-50' : ''
+      className={`relative flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4  sm:flex-row sm:items-start ${
+        onOpen ? 'hover:border-line-strong hover:bg-white/[0.04]' : ''
       }`}
     >
       {onOpen && (
         <button
           type="button"
           onClick={() => onOpen(reservation)}
-          className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="absolute inset-0 rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           aria-label={`Ver el detalle de la solicitud de ${reservation.court?.name ?? 'la cancha'}, ${reservation.start_time} a ${reservation.end_time}`}
         />
       )}

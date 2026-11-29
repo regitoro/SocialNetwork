@@ -16,12 +16,13 @@ function Chat() {
   usePageTitle('Mensajes')
 
   return (
-    <div className="flex h-full overflow-hidden bg-surface lg:border-x lg:border-gray-200">
+    // Una sola card a todo el alto (en escritorio con margen y radio de panel; en celular, sin bordes)
+    <div className="flex h-full overflow-hidden bg-surface md:rounded-[var(--radius-panel)] md:border md:border-line">
       <aside
         aria-label="Conversaciones"
-        className={`${conversationId ? 'hidden lg:flex' : 'flex'} w-full flex-col border-gray-200 lg:w-80 lg:shrink-0 lg:border-r`}
+        className={`${conversationId ? 'hidden lg:flex' : 'flex'} w-full flex-col border-line lg:w-[22rem] lg:shrink-0 lg:border-r`}
       >
-        <h1 className="flex h-14 shrink-0 items-center border-b border-gray-200 px-4 text-lg font-bold text-gray-900">
+        <h1 className="flex h-16 shrink-0 items-center border-b border-line px-5 text-xl font-semibold tracking-title text-gray-950">
           Mensajes
         </h1>
         <ConversationList activeId={activeId} />
@@ -33,9 +34,11 @@ function Chat() {
           <ChatWindow key={conversationId} kind={CHAT_KINDS.PRIVATE} chatId={activeId} />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-            <MessagesSquare className="size-12 text-gray-300" aria-hidden="true" />
-            <p className="mt-3 font-semibold text-gray-900">Tus mensajes</p>
-            <p className="mt-1 text-sm text-gray-500">Elige una conversación para verla aquí.</p>
+            <span className="flex size-16 items-center justify-center rounded-2xl border accent-soft accent-line accent-solid">
+              <MessagesSquare className="size-8" strokeWidth={1.7} aria-hidden="true" />
+            </span>
+            <p className="mt-4 text-[15px] font-semibold tracking-title text-gray-900">Tus mensajes</p>
+            <p className="mt-1 text-sm text-gray-500">Elige una conversación de la lista para verla aquí.</p>
           </div>
         )}
       </section>

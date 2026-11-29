@@ -27,7 +27,7 @@ export function TempPasswordNotice({ user, password }) {
         Contraseña temporal de <strong>{displayName(user)}</strong> (@{user.username}). Al entrar tendrá que cambiarla. También se envió como correo
         simulado.
       </p>
-      <div className="flex items-center gap-2 rounded-lg border border-gray-300 bg-gray-50 p-2">
+      <div className="flex items-center gap-2 rounded-lg border border-line-strong bg-gray-50 p-2">
         <KeyRound className="ml-1 size-4 shrink-0 text-gray-500" aria-hidden="true" />
         <code className="min-w-0 flex-1 truncate font-mono text-base font-semibold tracking-wide text-gray-900 select-all">
           {password}
@@ -35,7 +35,7 @@ export function TempPasswordNotice({ user, password }) {
         <button
           type="button"
           onClick={copy}
-          className="flex shrink-0 items-center gap-1.5 rounded-md bg-surface px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm ring-1 ring-gray-300 hover:bg-gray-50"
+          className="flex shrink-0 items-center gap-1.5 rounded-md bg-surface px-3 py-1.5 text-sm font-medium text-gray-700 ring-1 ring-white/10 hover:bg-white/[0.04]"
         >
           {copied ? <Check className="size-4 text-green-600" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
           <span aria-live="polite">{copied ? 'Copiada' : 'Copiar'}</span>
@@ -63,7 +63,7 @@ export function TempPasswordModal({ result, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="mt-5 w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+            className="mt-5 w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:brightness-110"
           >
             Listo
           </button>

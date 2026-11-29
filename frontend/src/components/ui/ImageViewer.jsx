@@ -69,7 +69,7 @@ function ImageViewer({ images, startIndex = 0, onClose }) {
         key={images[index].id}
         src={images[index].url}
         alt={`Imagen ${index + 1} de ${total}`}
-        className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
+        className="max-h-full max-w-full rounded-lg object-contain shadow-[var(--shadow-modal)]"
       />
 
       {hasMany && (

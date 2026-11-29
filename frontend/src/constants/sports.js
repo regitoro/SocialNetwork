@@ -66,13 +66,22 @@ export const RESERVATION_STATUS = Object.freeze({
   REJECTED: 'rejected',
   CANCELLED: 'cancelled',
 })
-// Insignia de cada estado: texto y colores (Tailwind)
+// Insignia de cada estado: texto y colores (Tailwind; tenue con borde, como las demás insignias)
 export const RESERVATION_STATUS_DISPLAY = Object.freeze({
-  [RESERVATION_STATUS.PENDING]: { label: 'Pendiente', className: 'bg-amber-100 text-amber-800' },
-  [RESERVATION_STATUS.APPROVED]: { label: 'Aprobado', className: 'bg-green-100 text-green-800' },
-  [RESERVATION_STATUS.REJECTED]: { label: 'Rechazado', className: 'bg-red-100 text-red-700' },
-  [RESERVATION_STATUS.CANCELLED]: { label: 'Cancelado', className: 'bg-gray-100 text-gray-600' },
+  [RESERVATION_STATUS.PENDING]: { label: 'Pendiente', className: 'border-amber-500/30 bg-amber-500/10 text-amber-700' },
+  [RESERVATION_STATUS.APPROVED]: { label: 'Aprobado', className: 'border-green-500/30 bg-green-500/10 text-green-700' },
+  [RESERVATION_STATUS.REJECTED]: { label: 'Rechazado', className: 'border-red-500/30 bg-red-500/10 text-red-700' },
+  [RESERVATION_STATUS.CANCELLED]: { label: 'Cancelado', className: 'border-white/[0.1] bg-white/[0.05] text-gray-600' },
 })
+
+// Color de cada equipo en las tarjetas de partido (ver DESIGN.md → Deportes): sale del nombre, así el mismo equipo
+// siempre tiene el mismo color. Solo se usa en detalles (el punto y la inicial junto al nombre).
+const TEAM_COLORS = ['#3B82F6', '#F97316', '#22C55E', '#EC4899', '#8B5CF6', '#14B8A6', '#F5A524', '#22D3EE', '#F43F5E']
+export function teamColor(name = '') {
+  let hash = 0
+  for (const char of name.trim().toLowerCase()) hash = (hash * 31 + char.codePointAt(0)) >>> 0
+  return TEAM_COLORS[hash % TEAM_COLORS.length]
+}
 
 // Quién gestiona partidos y canchas y revisa las solicitudes (la regla la valida el backend)
 export const SPORTS_MANAGER_ROLES = Object.freeze([ROLES.ADMINISTRATIVO, ROLES.ADMINISTRADOR])

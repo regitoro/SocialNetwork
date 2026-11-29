@@ -15,14 +15,14 @@ function CourtsTab() {
   if (loading) {
     return (
       <DelayedSkeleton>
-        <div className="h-96 animate-pulse rounded-xl bg-gray-200" aria-label="Cargando canchas" />
+        <div className="h-96 animate-pulse rounded-[var(--radius-card)] bg-gray-200" aria-label="Cargando canchas" />
       </DelayedSkeleton>
     )
   }
-  if (error) return <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">No se pudieron cargar las canchas. {error}</p>
+  if (error) return <p className="rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-4 text-sm text-red-700">No se pudieron cargar las canchas. {error}</p>
   if (!court) {
     return (
-      <p className="rounded-xl border border-dashed border-gray-300 bg-surface px-4 py-8 text-center text-sm text-gray-500">
+      <p className="rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-4 py-8 text-center text-sm text-gray-500">
         Todavía no hay canchas disponibles.
       </p>
     )

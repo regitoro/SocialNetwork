@@ -28,7 +28,7 @@ function NotificationItem({ notification, onSelect }) {
   const select = () => onSelect?.(notification)
 
   return (
-    <li className={`relative flex items-start gap-3 px-4 py-3 hover:bg-gray-50 ${unread ? 'bg-primary-light/50' : ''}`}>
+    <li className={`relative flex items-start gap-3 px-4 py-3 hover:bg-white/[0.04] ${unread ? 'bg-primary-light/50' : ''}`}>
       {/* Enlace de toda la fila. aria-label: la frase completa para lectores de pantalla */}
       <Link
         to={link}

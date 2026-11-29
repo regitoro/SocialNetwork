@@ -42,12 +42,18 @@ function Sports() {
 
   return (
     <>
-      <PageHeader title="Deportes" description="Partidos, resultados y apartado de canchas." />
-      <Tabs
-        label="Secciones de Deportes"
-        tabs={tabs}
-        active={tab}
-        onChange={(id) => setSearchParams(id === SPORTS_TABS.GAMES ? {} : { tab: id }, { replace: true })}
+      <PageHeader
+        title="Deportes"
+        description="Partidos, resultados y apartado de canchas."
+        filters={
+          <Tabs
+            label="Secciones de Deportes"
+            tabs={tabs}
+            active={tab}
+            className=""
+            onChange={(id) => setSearchParams(id === SPORTS_TABS.GAMES ? {} : { tab: id }, { replace: true })}
+          />
+        }
       />
       {tab === SPORTS_TABS.GAMES && <GamesTab />}
       {tab === SPORTS_TABS.COURTS && <CourtsTab />}

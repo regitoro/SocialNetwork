@@ -71,16 +71,16 @@ function CategoriesTab({ onChanged }) {
       </p>
     )
   }
-  if (status === 'error') return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>
+  if (status === 'error') return <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>
 
   return (
     <div className="max-w-xl space-y-4">
-      <section className="rounded-xl border border-gray-200 bg-surface p-4">
+      <section className="rounded-[var(--radius-card)] border border-line bg-surface p-4">
         <h2 className="mb-2 text-sm font-semibold text-gray-900">Nueva categoría</h2>
         <CategoryForm submitLabel="Crear" icon={Plus} onSubmit={create} resetAfter />
       </section>
 
-      <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-surface">
+      <ul className="divide-y divide-gray-100 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
         {categories.map((category) => (
           <CategoryRow key={category.id} category={category} onSave={save} onDelete={() => setToDelete(category)} />
         ))}
@@ -128,7 +128,7 @@ function CategoryRow({ category, onSave, onDelete }) {
         type="button"
         onClick={() => setEditing(true)}
         aria-label={`Editar ${category.name}`}
-        className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+        className="rounded-lg p-2 text-gray-500 hover:bg-white/[0.06] hover:text-gray-900"
       >
         <Pencil className="size-4" aria-hidden="true" />
       </button>
@@ -136,7 +136,7 @@ function CategoryRow({ category, onSave, onDelete }) {
         type="button"
         onClick={onDelete}
         aria-label={`Eliminar ${category.name}`}
-        className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
+        className="rounded-lg p-2 text-gray-500 hover:bg-red-500/10 hover:text-red-600"
       >
         <Trash2 className="size-4" aria-hidden="true" />
       </button>
@@ -188,13 +188,13 @@ function CategoryForm({ initial, submitLabel, icon: Icon, onSubmit, onCancel, re
         <button
           type="submit"
           disabled={trimmed.length < 2 || !color}
-          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
         >
           {saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : Icon && <Icon className="size-4" aria-hidden="true" />}
           {submitLabel}
         </button>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100">
+          <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-white/[0.06]">
             Cancelar
           </button>
         )}

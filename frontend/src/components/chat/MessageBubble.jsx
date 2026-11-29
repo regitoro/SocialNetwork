@@ -43,7 +43,8 @@ function MessageBubble({ message, isMine, footer, onReport, sender, isFirst = tr
 
   // Solo el último de la racha lleva la esquina "en punta" del lado de quien lo envió
   const tail = isLast ? (isMine ? 'rounded-br-md' : 'rounded-bl-md') : ''
-  const colors = isMine ? 'bg-primary text-white' : 'bg-gray-100 text-gray-900'
+  // Tuyos en el azul principal; los demás, gris elevado con un borde sutil
+  const colors = isMine ? 'bg-primary text-white' : 'border border-line bg-white/[0.06] text-gray-900'
 
   return (
     // La fila ocupa todo el ancho: así el 75 % de la columna se calcula sobre el chat y no sobre el propio texto
@@ -85,7 +86,7 @@ function MessageBubble({ message, isMine, footer, onReport, sender, isFirst = tr
             onReport(message)
           }}
           title="Reportar mensaje"
-          className={`flex shrink-0 items-center gap-1 self-center rounded-full px-2 py-1 text-xs font-medium text-gray-500 transition-opacity hover:bg-red-50 hover:text-red-600 focus-visible:opacity-100 ${
+          className={`flex shrink-0 items-center gap-1 self-center rounded-full px-2 py-1 text-xs font-medium text-gray-500 transition-opacity hover:bg-red-500/10 hover:text-red-600 focus-visible:opacity-100 ${
             showActions ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
           }`}
         >

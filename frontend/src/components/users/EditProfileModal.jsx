@@ -126,7 +126,7 @@ function EditProfileForm({ onClose, onSaved }) {
   if (changingPassword) {
     return (
       <Modal open onClose={() => setChangingPassword(false)} labelledBy={passwordTitleId}>
-        <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+        <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 id={passwordTitleId} className="text-lg font-semibold text-gray-900">
             Cambiar contraseña
           </h2>
@@ -134,7 +134,7 @@ function EditProfileForm({ onClose, onSaved }) {
             type="button"
             onClick={() => setChangingPassword(false)}
             aria-label="Volver a editar perfil"
-            className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100"
+            className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06]"
           >
             <X className="size-5" aria-hidden="true" />
           </button>
@@ -155,7 +155,7 @@ function EditProfileForm({ onClose, onSaved }) {
   return (
     <Modal open onClose={onClose} closeDisabled={saving} labelledBy={titleId}>
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+        <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 id={titleId} className="text-lg font-semibold text-gray-900">
             Editar perfil
           </h2>
@@ -164,7 +164,7 @@ function EditProfileForm({ onClose, onSaved }) {
             onClick={onClose}
             disabled={saving}
             aria-label="Cerrar"
-            className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+            className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06] disabled:opacity-50"
           >
             <X className="size-5" aria-hidden="true" />
           </button>
@@ -179,7 +179,7 @@ function EditProfileForm({ onClose, onSaved }) {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="flex items-center gap-2 rounded-lg border border-line-strong px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-white/[0.04]"
                 >
                   <Camera className="size-4" aria-hidden="true" />
                   {user.avatar_url || avatarFile ? 'Cambiar foto' : 'Subir foto'}
@@ -188,7 +188,7 @@ function EditProfileForm({ onClose, onSaved }) {
                   <button
                     type="button"
                     onClick={handleRemovePhoto}
-                    className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50"
+                    className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-500/10"
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
                     Quitar foto
@@ -198,7 +198,7 @@ function EditProfileForm({ onClose, onSaved }) {
                   <button
                     type="button"
                     onClick={() => setRemoveAvatar(false)}
-                    className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100"
+                    className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-white/[0.06]"
                   >
                     <Undo2 className="size-4" aria-hidden="true" />
                     Deshacer
@@ -222,7 +222,7 @@ function EditProfileForm({ onClose, onSaved }) {
           </section>
 
           {/* Datos de identidad: solo lectura (solo un Administrador corrige el nombre; el usuario y el correo no cambian) */}
-          <section aria-labelledby="identity-title" className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+          <section aria-labelledby="identity-title" className="rounded-lg border border-line bg-gray-50 p-3">
             <h3 id="identity-title" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-gray-900">
               <Lock className="size-3.5 text-gray-500" aria-hidden="true" />
               Datos de tu cuenta
@@ -257,7 +257,7 @@ function EditProfileForm({ onClose, onSaved }) {
               onChange={(event) => setBio(event.target.value)}
               maxLength={MAX_BIO}
               placeholder="Cuéntale a la comunidad sobre ti"
-              className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="w-full resize-none rounded-lg border border-line-strong px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
 
@@ -272,13 +272,13 @@ function EditProfileForm({ onClose, onSaved }) {
               value={birthdate}
               max={todayISO()}
               onChange={(event) => setBirthdate(event.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-auto"
+              className="w-full rounded-lg border border-line-strong px-3 py-2 text-gray-900 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-auto"
             />
             <p className="mt-1 text-xs text-gray-500">Solo tú la ves.</p>
           </div>
 
           {/* Privacidad */}
-          <div className="border-t border-gray-100 pt-5">
+          <div className="border-t border-line pt-5">
             <h3 className="mb-3 text-sm font-semibold text-gray-900">Privacidad</h3>
             <Switch
               label="Cuenta privada"
@@ -289,7 +289,7 @@ function EditProfileForm({ onClose, onSaved }) {
           </div>
 
           {/* Seguridad */}
-          <div className="border-t border-gray-100 pt-5">
+          <div className="border-t border-line pt-5">
             <h3 className="mb-3 text-sm font-semibold text-gray-900">Seguridad</h3>
             {passwordChanged && (
               <p role="status" className="mb-3 flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
@@ -300,29 +300,29 @@ function EditProfileForm({ onClose, onSaved }) {
             <button
               type="button"
               onClick={() => setChangingPassword(true)}
-              className="flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              className="flex items-center gap-2 rounded-lg border border-line-strong px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-white/[0.04]"
             >
               <KeyRound className="size-4" aria-hidden="true" />
               Cambiar contraseña
             </button>
           </div>
 
-          {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
         </fieldset>
 
-        <footer className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3">
+        <footer className="flex justify-end gap-2 border-t border-line px-5 py-3">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-60"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-white/[0.06] disabled:opacity-60"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={!hasChanges || saving}
-            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
             {saving ? 'Guardando...' : 'Guardar'}

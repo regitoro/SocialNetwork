@@ -5,8 +5,8 @@ import { displayName } from '../../utils/username.js'
 const ROLE_OPTIONS = Object.values(ROLES)
 
 // En la tabla de escritorio (lg) no caben los textos de varios botones: solo el icono (con aria-label y title)
-// hasta pantallas muy anchas (2xl). En celular (tarjetas) sí se ve el texto.
-const COMPACT_LABEL = 'lg:sr-only 2xl:not-sr-only'
+// hasta pantallas muy anchas (3xl, ~1700px: el sidebar le quita espacio a la tabla). En celular (tarjetas) sí se ve el texto.
+const COMPACT_LABEL = 'lg:sr-only 3xl:not-sr-only'
 
 // Insignia del estado de una cuenta: ámbar "Pendiente" (sin aprobar), verde "Activo" o roja "Suspendido".
 // Debajo, "Contraseña temporal" si todavía no cambia la que le dio un Administrador.
@@ -45,7 +45,7 @@ export function ApprovalButtons({ user, onApprove, onReject }) {
         onClick={onReject}
         title="Rechazar"
         aria-label={`Rechazar la cuenta de ${displayName(user)}`}
-        className="flex items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-red-700 hover:bg-red-50"
+        className="flex items-center justify-center gap-1.5 rounded-lg border border-red-500/25 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-red-700 hover:bg-red-500/10"
       >
         <X className="size-4" aria-hidden="true" />
         <span className={COMPACT_LABEL}>Rechazar</span>
@@ -62,7 +62,7 @@ export function RenameButton({ user, onClick }) {
       onClick={onClick}
       title="Corregir nombre"
       aria-label={`Corregir el nombre de ${displayName(user)}`}
-      className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-gray-700 hover:bg-gray-50"
+      className="flex items-center justify-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 text-sm font-medium whitespace-nowrap text-gray-700 hover:bg-white/[0.04]"
     >
       <PencilLine className="size-4" aria-hidden="true" />
       <span className={COMPACT_LABEL}>Corregir nombre</span>
@@ -78,7 +78,7 @@ export function ResetPasswordButton({ user, onClick }) {
       onClick={onClick}
       title="Restablecer contraseña"
       aria-label={`Restablecer la contraseña de ${displayName(user)}`}
-      className="flex items-center justify-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-gray-700 hover:bg-gray-50"
+      className="flex items-center justify-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 text-sm font-medium whitespace-nowrap text-gray-700 hover:bg-white/[0.04]"
     >
       <KeyRound className="size-4" aria-hidden="true" />
       <span className={COMPACT_LABEL}>Restablecer contraseña</span>
@@ -96,7 +96,7 @@ export function RoleSelect({ user, disabled, onChange }) {
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
       aria-label={`Rol de ${displayName(user)}`}
-      className="w-full rounded-lg border border-gray-300 bg-surface px-2 py-1.5 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 lg:w-40"
+      className="w-full rounded-lg border border-line-strong bg-surface px-2 py-1.5 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500 lg:w-40"
     >
       {ROLE_OPTIONS.map((role) => (
         <option key={role} value={role}>
@@ -122,7 +122,7 @@ export function StatusButton({ user, isMe, onClick }) {
       aria-label={`${user.is_active ? 'Suspender' : 'Reactivar'} la cuenta de ${displayName(user)}`}
       className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
         user.is_active
-          ? 'border-red-200 text-red-700 hover:bg-red-50'
+          ? 'border-red-500/25 text-red-700 hover:bg-red-500/10'
           : 'border-green-200 text-green-700 hover:bg-green-50'
       }`}
     >

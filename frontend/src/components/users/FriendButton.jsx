@@ -6,11 +6,12 @@ import { FRIENDSHIP } from '../../constants/friends.js'
 import { useFriendRequests } from '../../context/FriendRequestsContext.jsx'
 import { useClickOutside } from '../../hooks/useClickOutside.js'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
+import { buttonClasses } from '../ui/buttonStyles.js'
 
-const BASE = 'flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-60'
-const PRIMARY = `${BASE} bg-primary text-white hover:bg-primary-dark`
-const SECONDARY = `${BASE} border border-gray-300 bg-surface text-gray-700 hover:bg-gray-50`
-const MENU_ITEM = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50'
+// Botones del sistema de diseño (ver DESIGN.md → Botones)
+const PRIMARY = buttonClasses({ variant: 'primary', size: 'sm' })
+const SECONDARY = buttonClasses({ variant: 'secondary', size: 'sm' })
+const MENU_ITEM = 'mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-red-400 hover:bg-red-500/10'
 
 // Botón de amistad según friendship_status. Lo usan el perfil y las listas de /amigos.
 // - userId, username: la otra persona.  status, requestId: lo que mandó el backend.
@@ -113,7 +114,7 @@ function FriendButton({ userId, name, status, requestId, onChange }) {
         {menuOpen && (
           <div
             role="menu"
-            className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-lg border border-gray-200 bg-surface py-1 shadow-lg"
+            className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-[var(--shadow-float)]"
           >
             {isFriend ? (
               <button

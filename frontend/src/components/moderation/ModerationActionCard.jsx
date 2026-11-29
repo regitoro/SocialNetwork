@@ -32,18 +32,18 @@ function ModerationActionCard({ action, compact = false, footer }) {
 
       {action.message && (
         <div>
-          <p className="mb-0.5 text-xs font-semibold tracking-wide text-gray-500 uppercase">Mensaje del moderador</p>
+          <p className="mb-0.5 text-xs font-semibold text-gray-500">Mensaje del moderador</p>
           <p className="text-sm break-words whitespace-pre-wrap text-gray-800">{action.message}</p>
         </div>
       )}
 
       {snapshot && (
         <div>
-          <p className="mb-0.5 text-xs font-semibold tracking-wide text-gray-500 uppercase">
+          <p className="mb-0.5 text-xs font-semibold text-gray-500">
             {warning ? 'Contenido' : 'Contenido eliminado'}
           </p>
           <p
-            className={`rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm break-words whitespace-pre-wrap text-gray-700 ${
+            className={`rounded-lg border border-line bg-gray-50 p-3 text-sm break-words whitespace-pre-wrap text-gray-700 ${
               compact ? '' : 'max-h-48 overflow-y-auto'
             }`}
           >

@@ -127,10 +127,10 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
   return (
     <Modal open onClose={onClose} labelledBy={titleId}>
       <div className="flex min-h-0 flex-1 flex-col">
-        <header className="flex items-start gap-3 border-b border-gray-100 px-5 py-4">
+        <header className="flex items-start gap-3 border-b border-line px-5 py-4">
           <span className="mt-1.5 size-3 shrink-0 rounded-full" style={{ backgroundColor: shown.color }} aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium tracking-wide text-gray-500 uppercase">{KIND_LABELS[item.kind]}</p>
+            <p className="text-xs font-medium text-gray-500">{KIND_LABELS[item.kind]}</p>
             <h2
               id={titleId}
               className={`text-lg font-semibold break-words text-gray-900 ${shown.is_completed ? 'line-through opacity-70' : ''}`}
@@ -138,7 +138,7 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
               {shown.title}
             </h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100">
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06]">
             <X className="size-5" aria-hidden="true" />
           </button>
         </header>
@@ -200,11 +200,11 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
             </label>
           )}
 
-          {error && status !== 'notfound' && <p className="rounded-lg bg-red-50 p-2 text-red-700">{error}</p>}
+          {error && status !== 'notfound' && <p className="rounded-lg bg-red-500/10 p-2 text-red-700">{error}</p>}
         </div>
 
         {status === 'ready' && (
-          <footer className="flex flex-wrap items-center gap-2 border-t border-gray-100 px-5 py-4">
+          <footer className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-4">
             {item.kind === EVENT_KINDS.SCHOOL && (
               <button
                 type="button"
@@ -216,8 +216,8 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
                 }
                 className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60 ${
                   shown.added
-                    ? 'border border-gray-300 text-gray-700 hover:bg-gray-50'
-                    : 'bg-primary text-white hover:bg-primary-dark'
+                    ? 'border border-line-strong text-gray-700 hover:bg-white/[0.04]'
+                    : 'bg-primary text-white hover:brightness-110'
                 }`}
               >
                 {shown.added ? <CalendarMinus className="size-4" aria-hidden="true" /> : <CalendarPlus className="size-4" aria-hidden="true" />}
@@ -228,7 +228,7 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
               <Link
                 to={sportsPath(SPORTS_TABS.MINE)}
                 onClick={onClose}
-                className="flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                className="flex items-center gap-2 rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-gray-700 hover:bg-white/[0.04]"
               >
                 <ClipboardList className="size-4" aria-hidden="true" />
                 Ver en Mis apartados
@@ -245,7 +245,7 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
                 <button
                   type="button"
                   onClick={() => setMode('edit')}
-                  className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-gray-700 hover:bg-white/[0.04]"
                 >
                   <Pencil className="size-4" aria-hidden="true" />
                   Editar
@@ -253,7 +253,7 @@ function EventDetail({ item, onClose, onChanged, onUpdated }) {
                 <button
                   type="button"
                   onClick={() => setMode('delete')}
-                  className="flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                  className="flex items-center gap-1.5 rounded-lg border border-red-500/25 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-500/10"
                 >
                   <Trash2 className="size-4" aria-hidden="true" />
                   Eliminar

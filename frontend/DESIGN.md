@@ -132,6 +132,10 @@ queda casi opaco.
   completo como panel). Las opciones de la barra se marcan con `mobile: true` en `constants/navigation.js`.
 - El contenido usa todo el ancho (máx. 1600px) con un padding de 16 / 24 / 32px y un gap de 16–20px.
 - Breakpoint extra `3xl` (106rem ≈ 1700px) para pantallas muy anchas.
+- Anchos (`MainLayout`): todo el ancho en Feed, Noticias, Marketplace, Calendario, Equipos, Deportes, Amigos y
+  Panel; 72rem en el perfil y en la página de un grupo; una columna (42rem) en las páginas de lectura
+  (notificaciones, una publicación, avisos de moderación). Mensajes ocupa todo el alto.
+- Nada de etiquetas en MAYÚSCULAS con tracking amplio: mayúscula solo al inicio.
 
 ### Feed
 
@@ -168,6 +172,39 @@ queda casi opaco.
 - Cada tarjeta lleva una tarjeta de fecha en cian (las noticias no tienen imagen en el backend). La prioridad alta
   se marca con una barra roja de 3px a la izquierda e insignia; nunca con fondo rojo.
 - El detalle se lee en una columna de 48rem con el texto a 70 caracteres por línea.
+
+### Equipos
+
+- Cada grupo tiene su color de acento (`groupAccent(id)` en `constants/groups.js`, de una paleta de 8; siempre el
+  mismo para el mismo grupo). Solo en detalles: la barra de 3px arriba de la tarjeta y del encabezado, y el ícono con
+  sus iniciales (`GroupAvatar`).
+- Cuadrícula `repeat(auto-fill, minmax(18rem, 1fr))`. "Crear grupo" y "Unirse" van en el violeta de Equipos.
+- La página de un grupo se centra en 72rem; las publicaciones, en 680px.
+
+### Deportes
+
+- Cada equipo tiene su color (`teamColor(nombre)` en `constants/sports.js`): la inicial en un cuadro tenue junto al
+  nombre, también en el marcador. El ícono del deporte va en el naranja de la sección; "Nuevo partido", en naranja.
+- `components/sports/styles.js` sale de los tokens (`FORM_INPUT_CLASS`, `buttonClasses`, el chip de `FilterChip`).
+
+### Mensajes
+
+- Una sola tarjeta a todo el alto: la lista (22rem) y la conversación. La conversación activa lleva una barra rosa
+  a la izquierda. Burbujas propias en azul; las demás, en blanco al 6 % con borde.
+
+### Amigos y perfil
+
+- Amigos: cuadrícula de tarjetas (`UserListItem variant="card"`; la variante `row` sigue en los miembros de un
+  grupo). Las solicitudes nuevas se resaltan con el turquesa de Amigos.
+- Perfil: dos columnas desde lg. A la izquierda, la tarjeta del perfil (fija al hacer scroll): franja con el tinte
+  del acento, avatar, nombre, insignias (el rol del personal en dorado), acciones, bio y dos datos (publicaciones y
+  amigos). A la derecha, las publicaciones (máx. 680px).
+
+### Panel de administración
+
+- Arriba, cuatro métricas (`StatCard`: número grande y la variación de los últimos 7 días en verde, o un detalle).
+  Abajo, en bento: usuarios por rol (2/3) y cuentas y actividad (1/3).
+- En la tabla de usuarios, los botones de acción muestran su texto desde `3xl`; antes, solo el ícono.
 
 ## Componentes compartidos (`src/components/`)
 

@@ -86,7 +86,7 @@ function ModerationForm({
               required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm text-gray-900 focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-gray-900 focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
             >
               <option value="" disabled>
                 Elige un motivo
@@ -109,7 +109,7 @@ function ModerationForm({
               maxLength={MAX_MODERATION_MESSAGE}
               rows={3}
               placeholder="Explica brevemente qué norma no se cumplió"
-              className="w-full resize-none rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm text-gray-900 focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              className="w-full resize-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-gray-900 focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
             />
             <p className="mt-0.5 text-right text-xs text-gray-500">
               {message.length}/{MAX_MODERATION_MESSAGE}
@@ -121,7 +121,7 @@ function ModerationForm({
                 type="checkbox"
                 checked={alsoWarn}
                 onChange={(e) => setAlsoWarn(e.target.checked)}
-                className="mt-0.5 size-4 rounded border-gray-300 accent-primary"
+                className="mt-0.5 size-4 rounded border-line-strong accent-primary"
               />
               Enviar también una advertencia
             </label>
@@ -129,14 +129,14 @@ function ModerationForm({
           <p className="text-xs text-gray-500">El autor recibirá un aviso con el motivo y tu mensaje. Nunca sabrá quién lo reportó.</p>
         </fieldset>
 
-        {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p className="mt-4 rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
 
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            className="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-gray-700 hover:bg-white/[0.04] disabled:opacity-60"
           >
             Cancelar
           </button>
@@ -144,7 +144,7 @@ function ModerationForm({
             type="submit"
             disabled={!reason || submitting}
             className={`flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              danger ? 'bg-red-600 hover:bg-red-500' : 'bg-primary hover:bg-primary-dark'
+              danger ? 'bg-red-600 hover:bg-red-500' : 'bg-primary hover:brightness-110'
             }`}
           >
             {submitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}

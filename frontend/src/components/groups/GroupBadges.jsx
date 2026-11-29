@@ -5,7 +5,7 @@ import { getGroupTypeOption } from '../../constants/groups.js'
 
 export function GroupTypeBadge({ type }) {
   const option = getGroupTypeOption(type)
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${option.badge}`}>{option.label}</span>
+  return <span className={`rounded-full border px-2 py-0.5 text-[11px] leading-4 font-semibold ${option.badge}`}>{option.label}</span>
 }
 
 // compact: solo el icono (con texto para lectores de pantalla), para las tarjetas
@@ -21,7 +21,7 @@ export function GroupPrivacyBadge({ isPrivate, compact = false }) {
     )
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">
+    <span className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-white/[0.05] px-2 py-0.5 text-[11px] leading-4 font-semibold text-gray-600">
       <Icon className="size-3.5" aria-hidden="true" />
       {label}
     </span>

@@ -96,7 +96,7 @@ function UserLink({ user, fallback }) {
 function Field({ label, children }) {
   return (
     <div className="min-w-0">
-      <dt className="mb-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{label}</dt>
+      <dt className="mb-1 text-xs font-semibold text-gray-500">{label}</dt>
       <dd>{children}</dd>
     </div>
   )
@@ -128,7 +128,7 @@ function ReportDetail({ report, onClose, onResolved }) {
   return (
     // Mientras se confirma una acción, el panel no se cierra (el clic en el diálogo cuenta como "fuera")
     <Modal open onClose={onClose} closeDisabled={action !== null} labelledBy={titleId}>
-      <header className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4">
+      <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <h2 id={titleId} className="text-lg font-semibold text-gray-900">
           Reporte #{report.id}
         </h2>
@@ -136,7 +136,7 @@ function ReportDetail({ report, onClose, onResolved }) {
           type="button"
           onClick={onClose}
           aria-label="Cerrar"
-          className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100"
+          className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06]"
         >
           <X className="size-5" aria-hidden="true" />
         </button>
@@ -164,7 +164,7 @@ function ReportDetail({ report, onClose, onResolved }) {
               </Link>
             )}
           </div>
-          <p className="max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm break-words whitespace-pre-wrap text-gray-800">
+          <p className="max-h-60 overflow-y-auto rounded-lg border border-line bg-gray-50 p-3 text-sm break-words whitespace-pre-wrap text-gray-800">
             {report.target_snapshot || <span className="text-gray-400 italic">Sin texto</span>}
           </p>
           <p className="mt-1 text-xs text-gray-500">
@@ -207,11 +207,11 @@ function ReportDetail({ report, onClose, onResolved }) {
       </div>
 
       {isPending && (
-        <footer className="grid grid-cols-1 gap-2 border-t border-gray-100 px-5 py-4 sm:grid-cols-2">
+        <footer className="grid grid-cols-1 gap-2 border-t border-line px-5 py-4 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setAction(REPORT_ACTIONS.DISMISS)}
-            className={`${actionButton} border border-gray-300 text-gray-700 hover:bg-gray-50`}
+            className={`${actionButton} border border-line-strong text-gray-700 hover:bg-white/[0.04]`}
           >
             <XCircle className="size-4" aria-hidden="true" />
             Descartar
@@ -219,7 +219,7 @@ function ReportDetail({ report, onClose, onResolved }) {
           <button
             type="button"
             onClick={() => setAction(REPORT_ACTIONS.REVIEW)}
-            className={`${actionButton} bg-primary text-white hover:bg-primary-dark`}
+            className={`${actionButton} bg-primary text-white hover:brightness-110`}
           >
             <CircleCheck className="size-4" aria-hidden="true" />
             Marcar como revisado
@@ -248,7 +248,7 @@ function ReportDetail({ report, onClose, onResolved }) {
             <button
               type="button"
               onClick={() => setAction(REPORT_ACTIONS.SUSPEND_USER)}
-              className={`${actionButton} border border-red-300 text-red-700 hover:bg-red-50`}
+              className={`${actionButton} border border-red-300 text-red-700 hover:bg-red-500/10`}
             >
               <Ban className="size-4" aria-hidden="true" />
               Suspender usuario

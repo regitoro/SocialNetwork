@@ -65,7 +65,7 @@ function ConfirmContent({
           </div>
         </div>
 
-        {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p className="mt-4 rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
 
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
@@ -73,7 +73,7 @@ function ConfirmContent({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            className="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-gray-700 hover:bg-white/[0.04] disabled:opacity-60"
           >
             {cancelLabel}
           </button>
@@ -82,7 +82,7 @@ function ConfirmContent({
             onClick={handleConfirm}
             disabled={submitting}
             className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              danger ? 'bg-red-600 hover:bg-red-500' : 'bg-primary hover:bg-primary-dark'
+              danger ? 'bg-red-600 hover:bg-red-500' : 'bg-primary hover:brightness-110'
             }`}
           >
             {submitting ? loadingLabel : confirmLabel}

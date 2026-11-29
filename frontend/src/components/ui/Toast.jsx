@@ -28,7 +28,7 @@ function Toast({ children, onClose, onClick, duration = 5000 }) {
           type="button"
           onClick={onClose}
           aria-label="Cerrar aviso"
-          className="shrink-0 rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+          className="shrink-0 rounded-full p-1 text-gray-400 hover:bg-white/[0.06] hover:text-gray-700"
         >
           <X className="size-4" aria-hidden="true" />
         </button>

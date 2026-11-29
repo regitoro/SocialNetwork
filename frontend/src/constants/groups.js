@@ -12,16 +12,31 @@ export const GROUP_TYPE_OPTIONS = [
   {
     value: GROUP_TYPES.WORK,
     label: 'Trabajo',
-    badge: 'bg-sky-100 text-sky-800',
+    badge: 'border-sky-500/30 bg-sky-500/10 text-sky-700',
     description: 'Para equipos y proyectos. Lo puede crear cualquier persona.',
   },
   {
     value: GROUP_TYPES.CLASS,
     label: 'Clase',
-    badge: 'bg-violet-100 text-violet-800',
+    badge: 'border-violet-500/30 bg-violet-500/10 text-violet-700',
     description: 'Para un grupo de clase. Solo lo crean docentes y administradores.',
   },
 ]
+
+// Color de acento de cada grupo (ver DESIGN.md → Equipos): sale de su id, así un grupo siempre tiene el mismo.
+// Solo son detalles (su ícono con iniciales, la barra de arriba de la tarjeta y el encabezado del grupo).
+const GROUP_ACCENTS = ['#8B5CF6', '#3B82F6', '#14B8A6', '#EC4899', '#F5A524', '#22D3EE', '#F97316', '#22C55E']
+export function groupAccent(id) {
+  return GROUP_ACCENTS[Math.abs(Number(id) || 0) % GROUP_ACCENTS.length]
+}
+
+// "Proyecto de Química" → "PQ"; "regis group" → "RG"
+export function groupInitials(name = '') {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return '?'
+  const letters = words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)
+  return letters.toUpperCase()
+}
 
 export function getGroupTypeOption(value) {
   return GROUP_TYPE_OPTIONS.find((option) => option.value === value) ?? GROUP_TYPE_OPTIONS[0]

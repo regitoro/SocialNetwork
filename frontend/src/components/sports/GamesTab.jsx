@@ -15,7 +15,7 @@ import GameCard from './GameCard.jsx'
 import GameDetailModal from './GameDetailModal.jsx'
 import GameFormModal from './GameFormModal.jsx'
 import GameResultModal from './GameResultModal.jsx'
-import { PRIMARY_BUTTON, SMALL_BUTTON, chipClass } from './styles.js'
+import { ACCENT_BUTTON, SMALL_BUTTON, chipClass } from './styles.js'
 import DelayedSkeleton from '../ui/DelayedSkeleton.jsx'
 
 // "version" solo sirve para volver a pedir las listas después de un cambio (no se manda al backend).
@@ -78,7 +78,7 @@ function GamesTab() {
             {game.status === GAME_STATUS.FINISHED ? 'Corregir resultado' : 'Cargar resultado'}
           </button>
         )}
-        <button type="button" onClick={() => setDeleting(game)} className={`${SMALL_BUTTON} text-red-600 hover:bg-red-50`}>
+        <button type="button" onClick={() => setDeleting(game)} className={`${SMALL_BUTTON} text-red-600 hover:bg-red-500/10`}>
           <Trash2 className="size-4" aria-hidden="true" />
           Eliminar
         </button>
@@ -101,7 +101,7 @@ function GamesTab() {
           ))}
         </div>
         {isManager && (
-          <button type="button" onClick={() => setEditing({ game: null })} className={`${PRIMARY_BUTTON} shrink-0`}>
+          <button type="button" onClick={() => setEditing({ game: null })} className={`${ACCENT_BUTTON} shrink-0`}>
             <Plus className="size-4" aria-hidden="true" />
             Nuevo partido
           </button>
@@ -137,6 +137,9 @@ function GamesTab() {
   )
 }
 
+// Cuadrícula de partidos: tantas columnas de ~22rem como quepan
+const GAMES_GRID = 'grid gap-4 sm:grid-cols-[repeat(auto-fill,minmax(22rem,1fr))]'
+
 // Una sección paginada ("Próximos" o "Resultados").
 // - La página vuelve a 1 al cambiar de deporte (se guarda junto con el deporte para el que se eligió).
 // - usePageQuery cancela la petición anterior (AbortController) y, mientras llega la nueva, sigue dando los datos
@@ -152,8 +155,8 @@ function GamesSection({ title, when, sport, version, actionsFor, emptyText }) {
 
   return (
     <section aria-labelledby={`games-${when}`}>
-      <h2 id={`games-${when}`} className="mb-3 flex items-center gap-2 text-lg font-semibold text-gray-900">
-        <CalendarClock className="size-5 text-gray-400" aria-hidden="true" />
+      <h2 id={`games-${when}`} className="mb-3 flex items-center gap-2 text-lg font-semibold tracking-title text-gray-950">
+        <CalendarClock className="size-5 accent-solid" aria-hidden="true" />
         {title}
         {data && <span className={`text-sm font-normal text-gray-500 ${loading ? 'opacity-50' : ''}`}>({data.total})</span>}
         <Loader2 className={`size-4 animate-spin text-gray-400 ${loading && data ? '' : 'invisible'}`} aria-hidden="true" />
@@ -161,7 +164,7 @@ function GamesSection({ title, when, sport, version, actionsFor, emptyText }) {
 
       <div className="min-h-40" aria-busy={loading}>
         {error ? (
-          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-4 text-sm text-red-700">
             <span>No se pudieron cargar los partidos. {error}</span>
             <button type="button" onClick={retry} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
               <RefreshCw className="size-4" aria-hidden="true" />
@@ -171,17 +174,17 @@ function GamesSection({ title, when, sport, version, actionsFor, emptyText }) {
         ) : !data || (loading && games.length === 0) ? (
           // Primera carga, o la anterior estaba vacía: skeletons del alto de una tarjeta
           // DelayedSkeleton: si los partidos llegan rápido, no parpadean
-          <DelayedSkeleton className="grid gap-3 sm:grid-cols-2">
+          <DelayedSkeleton className={GAMES_GRID}>
             {[0, 1].map((i) => (
-              <div key={i} className="h-40 animate-pulse rounded-xl bg-gray-200" />
+              <div key={i} className="h-40 animate-pulse rounded-[var(--radius-card)] bg-gray-200" />
             ))}
           </DelayedSkeleton>
         ) : games.length === 0 ? (
-          <p className="flex min-h-40 motion-safe:animate-fade-in items-center justify-center rounded-xl border border-dashed border-gray-300 bg-surface px-4 text-center text-sm text-gray-500">
+          <p className="flex min-h-40 motion-safe:animate-fade-in items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-4 text-center text-sm text-gray-500">
             {emptyText}
           </p>
         ) : (
-          <div className={`grid gap-3 transition-opacity motion-safe:animate-fade-in sm:grid-cols-2 ${loading ? 'pointer-events-none opacity-50 delay-150' : ''}`}>
+          <div className={`${GAMES_GRID} transition-opacity motion-safe:animate-fade-in ${loading ? 'pointer-events-none opacity-50 delay-150' : ''}`}>
             {games.map((game) => (
               <GameCard key={game.id} game={game} actions={actionsFor(game)} />
             ))}

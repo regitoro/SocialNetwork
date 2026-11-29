@@ -81,7 +81,7 @@ function ModerationNoticeModal({ action, remaining, onAcknowledged }) {
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           {SUSPENSION_NOTICE}
         </p>
-        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-gray-500">{remaining > 0 && `${remaining} aviso${remaining === 1 ? '' : 's'} más`}</p>
           <button
@@ -89,7 +89,7 @@ function ModerationNoticeModal({ action, remaining, onAcknowledged }) {
             type="button"
             onClick={acknowledge}
             disabled={saving}
-            className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60"
+            className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60"
           >
             {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
             Entendido

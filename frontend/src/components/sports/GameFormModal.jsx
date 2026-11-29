@@ -237,11 +237,11 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
   return (
     <Modal open onClose={onClose} closeDisabled={saving} labelledBy={titleId} initialFocusRef={firstRef}>
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+        <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 id={titleId} className="text-lg font-semibold text-gray-900">
             {isEditing ? 'Editar partido' : 'Nuevo partido'}
           </h2>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50">
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Cerrar" className="rounded-full p-1.5 text-gray-500 hover:bg-white/[0.06] disabled:opacity-50">
             <X className="size-5" aria-hidden="true" />
           </button>
         </header>
@@ -306,7 +306,7 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
           {sameTeams && <p className="-mt-2 text-sm text-red-600 sm:col-span-2">Los dos equipos deben ser distintos.</p>}
 
           {/* ¿Dónde se juega? */}
-          <fieldset className="grid gap-3 rounded-lg border border-gray-200 p-3 sm:col-span-2 sm:grid-cols-2">
+          <fieldset className="grid gap-3 rounded-lg border border-line p-3 sm:col-span-2 sm:grid-cols-2">
             <legend className="px-1 text-sm font-medium text-gray-700">¿Dónde se juega?</legend>
             <div role="radiogroup" aria-label="Dónde se juega" className="flex gap-2 sm:col-span-2">
               {[
@@ -316,7 +316,7 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
                 <label
                   key={option.value}
                   className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-primary/40 ${
-                    values.place === option.value ? 'border-primary bg-primary/10 text-link' : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+                    values.place === option.value ? 'border-primary bg-primary/10 text-link' : 'border-line-strong text-gray-700 hover:bg-white/[0.04]'
                   }`}
                 >
                   <input
@@ -510,12 +510,12 @@ function GameForm({ game = null, courts = [], onClose, onSaved }) {
         </div>
 
         {error && (
-          <p role="alert" className="mx-5 mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <p role="alert" className="mx-5 mb-3 rounded-lg bg-red-500/10 p-3 text-sm text-red-700">
             {error}
           </p>
         )}
 
-        <footer className="flex flex-col-reverse gap-2 border-t border-gray-100 px-5 py-4 sm:flex-row sm:justify-end">
+        <footer className="flex flex-col-reverse gap-2 border-t border-line px-5 py-4 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} disabled={saving} className={SECONDARY_BUTTON}>
             Cancelar
           </button>

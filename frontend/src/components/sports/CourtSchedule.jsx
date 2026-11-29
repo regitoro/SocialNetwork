@@ -133,7 +133,7 @@ function CourtSchedule({ court }) {
         style={size}
         className={`${shape} ${
           pending
-            ? `border-2 border-dashed border-amber-400 bg-amber-50 text-amber-900 ${past ? 'opacity-50' : ''}`
+            ? `border-2 border-dashed border-amber-400 bg-amber-500/10 text-amber-900 ${past ? 'opacity-50' : ''}`
             : past
               ? 'bg-court-past text-gray-500 hover:brightness-110'
               : 'bg-court-booked text-white hover:bg-court-booked-hover'
@@ -203,17 +203,17 @@ function CourtSchedule({ court }) {
           Apartado que ya pasó
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="size-3.5 rounded-sm border-2 border-dashed border-amber-400 bg-amber-50" aria-hidden="true" />
+          <span className="size-3.5 rounded-sm border-2 border-dashed border-amber-400 bg-amber-500/10" aria-hidden="true" />
           Tu solicitud pendiente
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="size-3.5 rounded-sm bg-gray-100 ring-1 ring-gray-200" aria-hidden="true" />
+          <span className="size-3.5 rounded-sm bg-white/[0.04] ring-1 ring-white/10" aria-hidden="true" />
           No disponible
         </li>
       </ul>
 
       {loaded.error && !loading && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-3 text-sm text-red-700">
           <span>No se pudo cargar el horario. {loaded.error}</span>
           <button type="button" onClick={reload} className="flex shrink-0 items-center gap-1.5 font-semibold hover:underline">
             <RefreshCw className="size-4" aria-hidden="true" />
@@ -232,11 +232,11 @@ function CourtSchedule({ court }) {
           </p>
           <NavButton direction="next" disabled={!canNextWeek} onClick={() => moveWeek(1)} label="Semana siguiente" />
         </div>
-        <div className={`overflow-x-auto rounded-xl border border-gray-200 bg-surface ${gridState}`} aria-busy={loading}>
+        <div className={`overflow-x-auto rounded-[var(--radius-card)] border border-line bg-surface ${gridState}`} aria-busy={loading}>
           <table className="w-full table-fixed border-collapse text-sm">
             <caption className="sr-only">Horario de {court.name}</caption>
             <thead>
-              <tr className="border-b border-gray-200">
+              <tr className="border-b border-line">
                 <th scope="col" className="w-16 p-2 text-xs font-medium text-gray-500">
                   Hora
                 </th>
@@ -244,8 +244,8 @@ function CourtSchedule({ court }) {
                   const parts = formatDayParts(date)
                   return (
                     <th key={date} scope="col" className={`p-2 text-center ${date === realToday ? 'text-link' : 'text-gray-700'}`}>
-                      <span className="block text-xs font-medium uppercase">{parts.weekday}</span>
-                      <span className="text-base font-semibold">{parts.day}</span>
+                      <span className="block text-xs font-medium first-letter:uppercase">{parts.weekday}</span>
+                      <span className="text-base font-semibold tabular-nums">{parts.day}</span>
                     </th>
                   )
                 })}
@@ -254,7 +254,7 @@ function CourtSchedule({ court }) {
             <tbody>
               {COURT_SLOTS.map((slot) => (
                 // h-15 (60 px = 56 del contenido + 4 del relleno de las celdas): alto fijo aunque todas sus celdas sean bloques
-                <tr key={slot} className="h-15 border-b border-gray-200 last:border-0">
+                <tr key={slot} className="h-15 border-b border-line last:border-0">
                   <th scope="row" className="p-1 text-right align-top text-xs font-normal text-gray-500">
                     {slot}
                   </th>
@@ -270,7 +270,7 @@ function CourtSchedule({ court }) {
                       )
                     }
                     return (
-                      <td key={date} className={`p-0.5 align-top ${cell.kind === 'unavailable' ? 'bg-gray-100' : ''}`}>
+                      <td key={date} className={`p-0.5 align-top ${cell.kind === 'unavailable' ? 'bg-white/[0.025]' : ''}`}>
                         {cell.kind === 'free' ? freeButton(date, slot, '') : <div className={ROW_HEIGHT} />}
                       </td>
                     )
@@ -292,14 +292,14 @@ function CourtSchedule({ court }) {
           </p>
           <NavButton direction="next" disabled={!canNextDay} onClick={() => setFocusDate(clamp(nextDay, 1))} label="Día siguiente" />
         </div>
-        <ul className={`rounded-xl border border-gray-200 bg-surface p-1 ${gridState}`} aria-busy={loading}>
+        <ul className={`rounded-[var(--radius-card)] border border-line bg-surface p-1 ${gridState}`} aria-busy={loading}>
           {COURT_SLOTS.map((slot) => {
             const cell = cellOf(focusDate, slot)
             if (cell.kind === 'covered') return null
             return (
-              <li key={slot} className="flex gap-2 border-b border-gray-200 py-0.5 last:border-0">
+              <li key={slot} className="flex gap-2 border-b border-line py-0.5 last:border-0">
                 <span className="w-12 shrink-0 pt-1 text-right text-xs text-gray-500">{slot}</span>
-                <div className={`min-w-0 flex-1 rounded-md ${cell.kind === 'unavailable' ? 'bg-gray-100' : ''}`}>
+                <div className={`min-w-0 flex-1 rounded-md ${cell.kind === 'unavailable' ? 'bg-white/[0.025]' : ''}`}>
                   {cell.kind === 'start' && renderBlock(cell.block)}
                   {cell.kind === 'free' && freeButton(focusDate, slot, 'Libre · Tocar para apartar')}
                   {cell.kind === 'unavailable' && <div className={ROW_HEIGHT} />}
@@ -344,7 +344,7 @@ function NavButton({ direction, disabled, onClick, label }) {
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="rounded-full p-2 text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-30"
+      className="rounded-full p-2 text-gray-600 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-30"
     >
       <Icon className="size-5" aria-hidden="true" />
     </button>

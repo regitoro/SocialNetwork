@@ -10,7 +10,7 @@ function ProductBar({ product }) {
   return (
     <Link
       to={productPath(product.id)}
-      className="flex shrink-0 items-center gap-3 border-b border-gray-200 bg-gray-50 px-3 py-2 hover:bg-gray-100 sm:px-4"
+      className="flex shrink-0 items-center gap-3 border-b border-line bg-gray-50 px-3 py-2 hover:bg-white/[0.06] sm:px-4"
     >
       <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gray-200">
         {product.image_url ? (
@@ -24,7 +24,7 @@ function ProductBar({ product }) {
         <span className="flex items-center gap-2 text-xs">
           <span className="font-semibold text-gray-700">{formatPrice(product.price)}</span>
           {!product.is_available && (
-            <span className="rounded bg-gray-300 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-gray-900 uppercase">
+            <span className="rounded bg-gray-300 px-1.5 py-0.5 text-[10px] font-bold text-gray-900">
               Vendido
             </span>
           )}

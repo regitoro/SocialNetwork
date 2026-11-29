@@ -207,7 +207,7 @@ function UsersTab() {
 
   const users = data?.users ?? []
   const selectClass =
-    'rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
+    'rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-gray-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none'
 
   return (
     <div className="space-y-4">
@@ -258,7 +258,7 @@ function UsersTab() {
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold whitespace-nowrap text-white hover:bg-primary-dark"
+          className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold whitespace-nowrap text-white hover:brightness-110"
         >
           <UserPlus className="size-4" aria-hidden="true" />
           Crear usuario
@@ -273,12 +273,12 @@ function UsersTab() {
       )}
 
       {error && (
-        <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <div role="alert" className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
           <p className="text-sm text-red-700">No se pudo cargar la lista de usuarios. {error}</p>
           <button
             type="button"
             onClick={retry}
-            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
+            className="flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-white/[0.1]"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             Reintentar
@@ -289,8 +289,8 @@ function UsersTab() {
       {!data && !error && <UsersSkeleton />}
 
       {data && !error && users.length === 0 && (
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
-          <UsersRound className="size-10 text-gray-400" aria-hidden="true" />
+        <div className="flex flex-col items-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center">
+          <UsersRound className="size-10 accent-solid" aria-hidden="true" />
           <p className="mt-3 font-semibold text-gray-900">
             {status === USER_STATUS.PENDING && !q && !role ? 'No hay cuentas pendientes de aprobación' : 'No se encontraron usuarios'}
           </p>
@@ -306,9 +306,9 @@ function UsersTab() {
         // Mientras llega la página nueva, la actual se ve un poco más clara
         <div className={`transition-opacity ${loading ? 'opacity-60' : ''}`} aria-busy={loading}>
           {/* Escritorio: tabla */}
-          <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-surface shadow-sm lg:block">
+          <div className="hidden overflow-x-auto rounded-[var(--radius-card)] border border-line bg-surface lg:block">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-gray-500 uppercase">
+              <thead className="border-b border-line bg-gray-50 text-xs font-semibold text-gray-500">
                 <tr>
                   <th scope="col" className="px-4 py-3">Usuario</th>
                   {/* El correo tiene su columna solo en pantallas muy anchas (2xl); si no, va debajo del @usuario */}
@@ -432,7 +432,7 @@ function UserRow({ user, isMe, onChangeRole, onShowWarnings, ...actions }) {
 
 function UserCard({ user, isMe, onChangeRole, onShowWarnings, ...actions }) {
   return (
-    <li className={`rounded-xl border border-gray-200 p-4 shadow-sm ${isMe ? 'bg-primary-light/40' : 'bg-surface'}`}>
+    <li className={`rounded-[var(--radius-card)] border border-line p-4  ${isMe ? 'bg-primary-light/40' : 'bg-surface'}`}>
       <div className="flex items-center justify-between gap-3">
         <UserIdentity user={user} />
         <UserStatusBadge user={user} />
@@ -458,7 +458,7 @@ function UserCard({ user, isMe, onChangeRole, onShowWarnings, ...actions }) {
 
 function UsersSkeleton() {
   return (
-    <ul aria-hidden="true" className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-surface shadow-sm">
+    <ul aria-hidden="true" className="divide-y divide-gray-100 rounded-[var(--radius-card)] border border-line bg-surface">
       {Array.from({ length: 5 }, (_, index) => (
         <li key={index} className="flex animate-pulse items-center gap-3 p-4">
           <div className="size-8 rounded-full bg-gray-200" />

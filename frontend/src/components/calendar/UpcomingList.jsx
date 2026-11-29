@@ -45,7 +45,7 @@ function UpcomingList({ items, loading, error, onItemClick, emptyText = 'No tien
                 <button
                   type="button"
                   onClick={() => onItemClick?.(item)}
-                  className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-gray-50"
+                  className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.04]"
                 >
                   {/* Como en el calendario: los eventos con color sólido, las tareas solo con el borde */}
                   <span
