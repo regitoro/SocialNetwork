@@ -1,0 +1,16 @@
+# Respaldo general para todo el repositorio (backend/ y frontend/ tienen además el suyo)
+node_modules/
+dist/
+uploads/
+logs/
+*.log
+
+# Variables de entorno: nunca se suben (sí los ejemplos y el .env.production del frontend, sin secretos)
+.env
+.env.*
+!.env.example
+!.env.production
+
+# Respaldos de la base de datos (DEPLOY-SERVER.md → Respaldos)
+backups/
+*.sql.gz

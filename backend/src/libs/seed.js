@@ -1,7 +1,6 @@
 // Datos iniciales. Se corre con: npm run seed  (también lo usa npm run db:reset)
 // Es idempotente: si se corre varias veces no duplica nada.
-const dotenv = require('dotenv');
-dotenv.config({ quiet: true });
+require('./env'); // carga backend/.env (esté donde esté la terminal)
 
 const bcrypt = require('bcryptjs');
 const sequelize = require('./sequelize');
@@ -36,10 +35,36 @@ async function seedCatalog(Model, names, label) {
 }
 
 // Extensiones de PostgreSQL que necesita la app. unaccent: la búsqueda de usuarios no distingue acentos
-// ("gomez" encuentra "Gómez"). Se activa en el seed y al arrancar en desarrollo.
+// ("gomez" encuentra "Gómez"). Se activa en el seed y al arrancar el servidor (en cualquier entorno).
+// - Si ya existe, no hace nada (no necesita permisos especiales).
+// - Crearla requiere ser dueño de la base o superusuario: si el usuario de la app no puede, lanza un error que dice
+//   el comando exacto para activarla a mano como superusuario (postgres).
 // TODO: incluirla en la migración inicial cuando se reemplace sync().
+const REQUIRED_EXTENSIONS = ['unaccent'];
+const PG_INSUFFICIENT_PRIVILEGE = '42501';
+
 async function ensureExtensions() {
-  await sequelize.query('CREATE EXTENSION IF NOT EXISTS unaccent');
+  for (const name of REQUIRED_EXTENSIONS) {
+    const [rows] = await sequelize.query('SELECT 1 FROM pg_extension WHERE extname = :name', { replacements: { name } });
+    if (rows.length > 0) continue;
+    try {
+      await sequelize.query(`CREATE EXTENSION IF NOT EXISTS ${name}`);
+      console.log(`  Extensión ${name} activada.`);
+    } catch (error) {
+      const code = error.original?.code || error.parent?.code;
+      if (code !== PG_INSUFFICIENT_PRIVILEGE) throw error;
+      const dbName = (process.env.DB_NAME || 'tatanet').trim();
+      throw new Error(
+        `Falta la extensión "${name}" de PostgreSQL y el usuario "${(process.env.DB_USER || '').trim()}" no tiene permiso para crearla.
+` +
+          `  Actívala una vez como superusuario con:
+` +
+          `    sudo -u postgres psql -d ${dbName} -c "CREATE EXTENSION IF NOT EXISTS ${name};"
+` +
+          `  y vuelve a arrancar el servidor.`
+      );
+    }
+  }
 }
 
 // Nombre completo del administrador inicial (ADMIN_FULL_NAME). Si falta, se usa uno genérico y se avisa.

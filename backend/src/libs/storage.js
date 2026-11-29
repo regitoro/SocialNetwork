@@ -10,7 +10,8 @@ const { HttpError } = require('./errors');
 // y pide la URL con getImageUrl.
 //
 // Implementación actual: disco local, carpeta backend/uploads/ servida en /uploads.
-// Al desplegar se reemplazará por Cloudinary (u otro servicio) cambiando SOLO este archivo:
+// Es también el driver de producción (regi-server guarda las imágenes en su disco). Si algún día se usa un servicio
+// externo (Cloudinary, S3...), se cambia SOLO este archivo:
 // saveImage subiría el buffer, deleteImage lo borraría allá y getImageUrl devolvería su URL.
 
 const UPLOADS_DIR = path.join(__dirname, '..', '..', 'uploads');
@@ -56,7 +57,7 @@ async function deleteImage(imagePath) {
 }
 
 // SOLO DESARROLLO (lo usa libs/reset.js): borra todas las imágenes guardadas. Devuelve cuántas borró.
-// Con Cloudinary, esto borraría la carpeta del proyecto en desarrollo.
+// Con un servicio externo, esto borraría la carpeta del proyecto en desarrollo.
 async function deleteAllImages() {
   if ((process.env.NODE_ENV || '').trim() !== 'development') {
     throw new Error('deleteAllImages solo se permite con NODE_ENV=development');

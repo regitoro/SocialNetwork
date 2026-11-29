@@ -2,8 +2,7 @@
 // Se corre con: npm run db:reset
 // Se usa cuando un paso cambia columnas de una tabla que ya existe (sync() normal no las modifica).
 // BORRA TODOS LOS DATOS: usuarios (excepto el Administrador que recrea el seed), posts, imágenes...
-const dotenv = require('dotenv');
-dotenv.config({ quiet: true });
+require('./env'); // carga backend/.env (esté donde esté la terminal)
 
 const sequelize = require('./sequelize');
 const storage = require('./storage');

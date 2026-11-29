@@ -1,8 +1,6 @@
+require('./env'); // carga backend/.env (esté donde esté la terminal)
 const { Sequelize } = require('sequelize');
-const dotenv = require('dotenv');
 const { setupModels } = require('../models');
-
-dotenv.config({ quiet: true });
 
 const sequelize = new Sequelize(
   process.env.DB_NAME,

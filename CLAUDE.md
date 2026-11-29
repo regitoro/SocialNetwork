@@ -22,9 +22,9 @@ Módulos: Feed, Perfil, Amistades, Notificaciones y Chat en tiempo real, Equipos
 | Animaciones | `framer-motion` (solo los indicadores que se deslizan: menú, barra inferior y `SegmentedControl`) |
 | Calendario | FullCalendar 6.1 (`@fullcalendar/react`, `core`, `daygrid`, `list`, `interaction`; todos en la misma versión) |
 | Linter | oxlint (`npm run lint` en `frontend/`, configuración en `.oxlintrc.json`) |
-| Despliegue previsto | Frontend en Vercel, backend en Railway o Render, imágenes en Cloudinary, PostgreSQL en la nube |
+| Despliegue | Servidor propio **regi-server** (Ubuntu + PM2 + PostgreSQL local + Tailscale Funnel): un solo proceso Node en el puerto 4000 que sirve la API, Socket.IO y el frontend compilado; imágenes en disco (`backend/uploads/`). Ver "Despliegue (regi-server)" y `DEPLOY-SERVER.md` |
 
-Puertos en desarrollo: backend `3000` (API en `/api`), frontend `5173`.
+Puertos en desarrollo: backend `3000` (API en `/api`), frontend `5173`. En producción, todo en el `4000`.
 
 ## Estructura del backend (respetarla; no crear carpetas nuevas)
 
@@ -69,7 +69,7 @@ Flujo: `router` → `controller` → `service` → `models`.
 - Las reglas de permisos y visibilidad viven en **una sola función** cada una (`getAllowedLevels`, `buildVisibilityFilter`, `assertCanView`).
 - Las respuestas se formatean con funciones únicas (`formatUser`, `formatPost`).
 - Los conteos (likes, comentarios) se calculan en la misma consulta: **evitar consultas N+1**.
-- Todo lo relacionado con dónde se guardan los archivos está **solo** en `libs/storage.js` (se cambiará a Cloudinary al desplegar).
+- Todo lo relacionado con dónde se guardan los archivos está **solo** en `libs/storage.js` (también en producción se guardan en el disco del servidor; si algún día se usa un servicio externo, solo cambia ese archivo).
 - Las imágenes se crean y limpian con `media.service.js` (`createImages`, `deleteImagesIfUnused`).
 - Antes de escribir código, revisar el estilo de módulos que ya usa el proyecto (CommonJS o ES Modules) y seguirlo.
 
@@ -105,7 +105,7 @@ Sincronización del esquema:
 - `server.js` usa `sequelize.sync()` normal, que crea las tablas nuevas pero **no modifica columnas** de las tablas que ya existen.
 - **No usar `sync({ alter: true })`:** con estos modelos genera SQL inválido (columnas con `defaultValue` + `references`) y duplica las restricciones `UNIQUE` en cada arranque.
 - Si un paso cambia columnas de una tabla existente, en desarrollo se corre `npm run db:reset` (borra y recrea las tablas y vuelve a sembrar; **borra los datos de prueba** y solo funciona con `NODE_ENV=development`). Hay que avisarme cuando sea necesario.
-- **TODO:** reemplazar `sync()` por migraciones antes de desplegar (paso fijo del 28 de noviembre, después de terminar los módulos).
+- **En producción también se usa `sync()` + seed** (decisión del despliegue en regi-server). `db:reset` nunca en el servidor. **TODO:** migraciones (ver la deuda técnica).
 
 ### Seeds (`npm run seed`, idempotente, en este orden)
 1. **roles:** `Alumno` (id 1), `Docente`, `Administrativo`, `Administrador`. Los nombres son exactos, con mayúscula inicial.
@@ -636,7 +636,7 @@ Table users {
 - Registro: `POST /auth/register { full_name, email, password, birthdate? }` (un `username` que venga se ignora). Panel: `POST /admin/users { full_name, email, role }`.
 - `full_name` va en **todos** los formatos de usuario: `formatUser`, `formatUserSummary` (autores, miembros, vendedores, solicitantes, moderadores, amigos, conversaciones...), `formatAuthor` (posts y comentarios), el actor de las notificaciones, el creador y quien revisó en Deportes, `formatAdminUser` y las menciones (`mentions: [{ id, username, full_name }]`). Cada `include` de `User` lleva `attributes: ['id', 'username', 'full_name', ...]`. El perfil público (`GET /users/:username`) agrega `email`; la búsqueda **no** devuelve el correo.
 - **Búsqueda** (`userSearchQuery` en `users.service`, la usan `GET /users/search` y `GET /admin/users?q=`): `q` dentro del nombre completo, el usuario o el correo, sin distinguir mayúsculas **ni acentos** (`unaccent`: "gomez" encuentra "Gómez"). Primero los que empiezan con `q` (el nombre, cualquier palabra del nombre, el usuario o el correo); después el resto, por nombre.
-- **Extensión `unaccent`** de PostgreSQL: `ensureExtensions()` (`libs/seed.js`) hace `CREATE EXTENSION IF NOT EXISTS unaccent` en el seed y al arrancar con `NODE_ENV=development`. **Hay que incluirla en la migración inicial.**
+- **Extensión `unaccent`** de PostgreSQL: `ensureExtensions()` (`libs/seed.js`) revisa si existe y, si no, hace `CREATE EXTENSION IF NOT EXISTS unaccent`, en el seed y al arrancar el servidor (en cualquier entorno). Sin permisos, se detiene con el comando exacto para activarla como superusuario. **Hay que incluirla en la migración inicial cuando existan migraciones.**
 - Menciones: `extractMentions` acepta usuarios con `.`, `-` y `_`, quita la puntuación final ("gracias @regi123." → `regi123`) y los pasa a minúsculas.
 - Correos simulados: saludan con el nombre completo (`name` en `libs/emailTemplates.js`).
 - Frontend:
@@ -956,19 +956,53 @@ Ref: moderation_actions.report_id > reports.id [delete: set null]
   - **Fase 3** (solo frontend): barrido de clases viejas a los tokens en todo el frontend (menos el login y la hoja impresa: bordes, radios, sombras, hovers, avisos de error, "Reintentar", estados vacíos con el ícono del acento y sin etiquetas en MAYÚSCULAS). Equipos (cuadrícula con el color de cada grupo `groupAccent` y `GroupAvatar`; "Crear grupo" y "Unirse" en violeta; encabezado del grupo con su color), Deportes (`styles.js` desde los tokens, color por equipo `teamColor`, "Nuevo partido" en naranja, cuadrícula de canchas más ligera), Mensajes (una tarjeta a todo el alto, conversación activa en rosa), Amigos (cuadrícula, `UserListItem variant="card"`), Mi perfil (dos columnas con la tarjeta del perfil fija) y Panel (métricas con variación y bento; `StatCard` nuevo). Anchos por página en `MainLayout` (ver DESIGN.md → Layout). Revisado con Chrome headless (Mensajes con conversaciones de muestra interceptadas en el navegador, sin tocar la BD).
   - El rediseño quedó completo (fases 1 a 3). Si Vite en desarrollo sirve una versión vieja de un archivo (pasó una vez al editar en dos pasos), basta con guardarlo de nuevo.
   - TODO: "Amigos sugeridos" en el Feed necesita un endpoint de sugerencias; por ahora el widget muestra tus amigos y el aviso de solicitudes nuevas (no se pide la lista de recibidas porque ese endpoint las marca como leídas).
+- **Preparación del despliegue en regi-server** (sin cambios en la BD): el backend sirve el frontend compilado con `SERVE_FRONTEND=true`, URLs relativas en el frontend (`.env.production`), `trust proxy`, `helmet` con CSP, `express-rate-limit` general en `/api/auth` (producción), `GET /api/health`, validación de las variables de producción (`libs/env.js`), `unaccent` al arrancar con el comando exacto si faltan permisos, `.env` cargado siempre desde `backend/`, `package.json` de la raíz (`build`, `start`, `deploy`), `ecosystem.config.cjs` y la guía `DEPLOY-SERVER.md`. Revisión Windows/Linux sin problemas. Ver "Despliegue (regi-server)".
+
+### Despliegue (regi-server)
+
+**Decisión (28 de noviembre):** el proyecto se despliega en el servidor propio **regi-server** (Ubuntu Server con Node.js 22, PM2, PostgreSQL y Tailscale Funnel). **Ya no se usan Render, Vercel ni Cloudinary.** La guía para principiantes, con todos los comandos, está en `DEPLOY-SERVER.md`.
+
+**Arquitectura**
+- **Un solo proceso Node** (PM2, app `tatanet`) en el puerto **4000**: Express sirve la API en `/api`, Socket.IO en `/socket.io`, las imágenes en `/uploads` y, con `SERVE_FRONTEND=true`, **también el frontend compilado** (`frontend/dist`). Todo en el mismo origen: sin CORS.
+- **Tailscale Funnel** publica el puerto 4000 con HTTPS en `https://regi-server.tail25aba8.ts.net/` (`sudo tailscale funnel --bg 4000`).
+- **PostgreSQL local**, base `tatanet` (usuario `tatanet`). La extensión `unaccent` la activa el superusuario una vez.
+- **Imágenes** en `backend/uploads/` (driver local de `libs/storage.js`, el mismo de desarrollo). **Correos simulados**, como siempre.
+- Esquema con `sync()` + `npm run seed` (sin migraciones por ahora: ver la deuda técnica).
+
+**Código de producción** (backend)
+- `libs/env.js`: **único** lugar que carga el `.env` (siempre `backend/.env`, sin importar la carpeta desde donde se arranque; `dotenv` no pisa lo que pongan PM2 o la terminal). `assertProductionEnv()` (lo primero de `server.js`) se detiene con la lista de lo que falta si `NODE_ENV=production` y falta alguna de `DB_*`, `JWT_SECRET` (mínimo 32 caracteres y distinto al de ejemplo), `PUBLIC_URL` / `FRONTEND_URL` (URLs completas) o `ADMIN_EMAIL` / `ADMIN_FULL_NAME` / `ADMIN_PASSWORD`. También `envFlag` e `isProduction`. `sequelize.js`, `seed.js` y `reset.js` lo usan en lugar de `dotenv.config()`.
+- `libs/security.js`: `securityHeaders()` = `helmet` con CSP (imágenes de `'self'`, `data:`, `blob:` y `PUBLIC_URL`; conexiones a `'self'` y al `ws(s)://` de `PUBLIC_URL`; estilos con `'unsafe-inline'` y Google Fonts; `upgrade-insecure-requests` solo si `PUBLIC_URL` es https) y `Cross-Origin-Resource-Policy: same-site` (en desarrollo el 5173 carga imágenes del 3000). `authRateLimit()` = `express-rate-limit` general sobre todo `/api/auth` (100 cada 15 min por IP), **solo en producción**; los límites finos de login, registro y "olvidé mi contraseña" siguen en `libs/rateLimit.js`.
+- `server.js`: `app.set('trust proxy', 1)` (Funnel es el proxy: `req.ip` = la IP real), `helmet`, `cors`, `json`, `/uploads`, `/api`, el frontend (si `SERVE_FRONTEND=true`) y al final `errorHandler`. Sin `SERVE_FRONTEND`, `/` responde el texto de siempre. Al arrancar, en cualquier entorno, `ensureExtensions()`.
+- `libs/frontend.js`: `serveFrontend(app)` con `express.static` sobre `FRONTEND_DIST_PATH` (absoluta o relativa a `backend/`; por defecto `../frontend/dist`). Caché: `assets/` 1 año `immutable` (llevan hash), `index.html` `no-cache`, lo demás de `public/` 1 día. Fallback de la SPA (GET/HEAD) → `index.html`, **nunca** para `/api`, `/socket.io` ni `/uploads` (ni `/assets/` inexistentes): así una ruta `/api` inexistente sigue siendo 404 en JSON. Si falta `dist/index.html`, el servidor no arranca y dice que se corra `npm run build`.
+- `ensureExtensions()` (`libs/seed.js`): si `unaccent` ya existe no hace nada; si no, la crea; sin permisos (`42501`) lanza un error con el comando exacto: `sudo -u postgres psql -d tatanet -c "CREATE EXTENSION IF NOT EXISTS unaccent;"`.
+- `GET /api/health` (público; `health.router` → `health.controller` → `health.service`): `SELECT 1` con 3 s de límite → 200 `{ status: 'ok' }` o 503 `{ status: 'error', message }`.
+
+**Frontend**
+- `api/axios.js`: `baseURL = VITE_API_URL || '/api'`. `SocketContext`: `io(VITE_SOCKET_URL || window.location.origin)`.
+- `frontend/.env.production` (se sube a git: no tiene secretos): `VITE_API_URL=/api` y `VITE_SOCKET_URL=` vacío. En desarrollo sigue `.env` con `localhost:3000`.
+
+**Scripts y PM2** (raíz del proyecto)
+- `package.json` de la raíz: `npm run build` (`npm ci` del frontend con `--include=dev`, porque Vite es devDependency, y `vite build`), `npm start` (arranca `backend/server.js` con `NODE_ENV=production`; funciona igual en Windows y Linux) y `npm run deploy` (`git pull --ff-only`, `npm ci --prefix backend --omit=dev`, `npm run build`, `pm2 startOrReload ecosystem.config.cjs --update-env` y `pm2 save`; solo para el servidor).
+- `ecosystem.config.cjs`: app `tatanet`, `cwd` en `backend/`, `NODE_ENV=production`, `SERVE_FRONTEND=true`, **una sola instancia** (Socket.IO y los límites viven en memoria), `autorestart`, `max_memory_restart: '500M'` y reinicios con espera creciente.
+- `backend/.env.example` tiene la sección de producción comentada (puerto 4000, `SERVE_FRONTEND=true`, `PUBLIC_URL` = `FRONTEND_URL` = `CORS_ORIGIN` = `https://regi-server.tail25aba8.ts.net`).
+- `.gitignore` en la raíz (respaldo de `node_modules/`, `dist/`, `uploads/`, `.env*` salvo `.env.example` y `.env.production`, y los respaldos de la BD).
+
+**Windows vs. Linux** (revisado al preparar el despliegue): los 1455 `import`/`require` relativos del backend y el frontend coinciden exactamente en mayúsculas y minúsculas con sus archivos, y no hay rutas escritas con `\` (todas usan `path.join`). Los `package-lock.json` traen los binarios de Linux de `sharp`, Rolldown (Vite), Tailwind y lightningcss. Al agregar archivos nuevos hay que cuidar el caso exacto: en Linux `./PostCard` no encuentra `postcard.jsx`.
+
+**Verificado en local** (modo producción en `http://localhost:4000`, con `SERVE_FRONTEND=true`): login, recargar en `/feed`, `/u/:username`, `/chat` y `/calendario`, `/api/...` inexistente → 404 JSON, imágenes en `/uploads`, notificaciones y chat por socket en el mismo origen, y sin errores de consola ni de CSP en Chrome headless.
 
 ### Orden de los siguientes pasos
-Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mientras tanto se sigue con `sync()` y `npm run db:reset`.
+Decisión: **terminar todos los módulos antes del despliegue**. En desarrollo se sigue con `sync()` y `npm run db:reset`; en producción, `sync()` + seed.
 1. ~~Noticias~~ ✅
 2. ~~Grupos / Equipos~~ ✅
 3. ~~Calendario~~ ✅
 4. ~~Marketplace~~ ✅ (con likes "Me interesa" y preguntas al vendedor)
 4b. ~~**Paso 18: Deportes**~~ ✅ (último módulo antes del despliegue), con la Parte 3 (apartado automático de los partidos y apartados en el calendario personal).
-5. **28 de noviembre:** migraciones y despliegue ← siguiente (Cloudinary, migraciones, variables de producción). Fecha fija, aunque falte algo.
+5. ~~**28 de noviembre:** preparar el despliegue~~ ✅ en regi-server (servidor propio; sin Render, Vercel ni Cloudinary; sin migraciones por ahora). ← siguiente: seguir `DEPLOY-SERVER.md` en el servidor.
 6. Margen, datos de demostración (con **dos** administradores) y presentación (recuperar contraseña ✅, hecho con correos simulados)
 
 ### Deuda técnica conocida
-- El rate limit de `forgot-password` y del login vive en memoria (se reinicia con el servidor). Al desplegar detrás de un proxy hay que activar `app.set('trust proxy', 1)` para que `req.ip` sea la IP real. Solo con `NODE_ENV=development`, la cabecera `X-Test-Rate-Key` reemplaza a la IP (la usa `test-auth.js`).
+- El rate limit de `forgot-password` y del login (y el general de `/api/auth` en producción) vive en memoria (se reinicia con el servidor; por eso PM2 corre una sola instancia). `app.set('trust proxy', 1)` ya está activo (Tailscale Funnel). Solo con `NODE_ENV=development`, la cabecera `X-Test-Rate-Key` reemplaza a la IP (la usa `test-auth.js`).
 - Los correos simulados se acumulan (no se borran solos); los de un usuario borrado quedan con `user_id = null`.
 - La lista de cuentas pendientes no se recarga sola: la insignia sí se actualiza en tiempo real, la tabla al cambiar de filtro o de página.
 - Abrir desde el panel el enlace de un correo de recuperación con la sesión del administrador lleva al Feed (`PublicRoute`); hay que abrirlo en una ventana sin sesión.
@@ -976,9 +1010,11 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - Las respuestas y menciones no se actualizan en tiempo real: se ven al volver a abrir los comentarios (sí llega la notificación).
 - Varias personas detrás de la misma red (p. ej. el wifi de la escuela) pueden compartir IP: el límite de 5 registros por hora es para todas juntas. Si estorba en la presentación, se sube `REGISTER_LIMIT.max`.
 - Dos registros exactamente simultáneos que generan el mismo username (mismo nombre antes de la `@` en dos dominios) chocan con el índice `UNIQUE` y responden 500; el sufijo `-2` solo se calcula si el otro ya existe.
-- Incluir `CREATE EXTENSION IF NOT EXISTS unaccent` en la migración inicial (hoy lo hace `ensureExtensions` en el seed y al arrancar en desarrollo).
+- Incluir `CREATE EXTENSION IF NOT EXISTS unaccent` en la migración inicial (hoy lo hace `ensureExtensions` en el seed y al arrancar; en el servidor la activa el superusuario una vez).
 - Al borrar un usuario se borran sus filas de `images`, pero no sus archivos.
-- Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos).
+- Reemplazar `sync()` por migraciones (`alter: true` no funciona con estos modelos). **Producción también usa `sync()`**: un cambio de columnas en una tabla existente hay que aplicarlo a mano en el servidor (con SQL) hasta que existan migraciones; `db:reset` nunca en el servidor.
+- Las imágenes viven en el disco de regi-server: entran en los respaldos (`DEPLOY-SERVER.md` → Respaldos) junto con la base de datos.
+- El bundle del frontend pesa ~1.2 MB sin comprimir (un solo archivo); `React.lazy` en las páginas pesadas (Calendario) lo reduciría.
 - TODOs en el código: texto del tipo de notificación `message` en `utils/notificationText.js` (los mensajes del chat no crean notificaciones) y `MESSAGE` en `libs/notificationTypes.js`.
 - Borrar una pregunta del Marketplace no borra su aviso `marketplace_comment` (`reference_id` es el producto), igual que en los comentarios de los posts.
 - Las preguntas del Marketplace y el contador de "Me interesa" no se actualizan en tiempo real: se ven al volver a abrir el producto (sí llega la notificación al vendedor).
@@ -1098,8 +1134,8 @@ Decisión: **terminar todos los módulos antes de migraciones y despliegue**. Mi
 - ✅ [P1] Arquitectura en capas: router → controller → service → models.
 - ✅ [P1] Contraseñas cifradas con bcrypt; los permisos se validan siempre en el backend.
 - ✅ [P1] Diseño responsive (celular, tablet y escritorio).
-- [P1] Desplegado en la nube: frontend en Vercel, backend en Railway o Render, imágenes en Cloudinary y base de datos MySQL en la nube.
-- [P2] Migraciones de base de datos en lugar de `sync()` antes de desplegar.
+- [P1] Desplegado en el servidor propio regi-server (PM2 + PostgreSQL + Tailscale Funnel): código listo ✅, falta ejecutar `DEPLOY-SERVER.md` en el servidor.
+- [P2] Migraciones de base de datos en lugar de `sync()` (pospuesto: producción usa `sync()` + seed).
 
 ## Instrucción
 Con esta lista, revisa qué falta y confirma o ajusta el orden de los siguientes pasos, priorizando todo lo P1 antes de lo P2. 

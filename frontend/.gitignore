@@ -23,7 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 
-# Variables de entorno (.env.example sí se sube)
+# Variables de entorno (.env.example y .env.production sí se suben: no tienen secretos)
 .env
 .env.*
 !.env.example
+!.env.production

@@ -11,12 +11,15 @@ const groupsRouter = require('./groups.router');
 const calendarRouter = require('./calendar.router');
 const marketplaceRouter = require('./marketplace.router');
 const sportsRouter = require('./sports.router');
+const healthRouter = require('./health.router');
 const { notFoundHandler } = require('../libs/errors');
+const { authRateLimit } = require('../libs/security');
 
 // Router principal. server.js lo monta en /api, así que aquí todo queda bajo /api/...
 const router = express.Router();
 
-router.use('/auth', authRouter); // /api/auth/...
+router.use('/health', healthRouter); // /api/health (pública: estado del servidor y la BD)
+router.use('/auth', authRateLimit(), authRouter); // /api/auth/... (límite general solo en producción)
 router.use('/posts', postsRouter); // /api/posts/...
 router.use('/users', usersRouter); // /api/users/...
 router.use('/notifications', notificationsRouter); // /api/notifications/...

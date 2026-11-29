@@ -1,0 +1,14 @@
+{
+  "name": "tatanet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Red social institucional (TataNet). Scripts para compilar, arrancar y desplegar en el servidor.",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm ci --prefix frontend --include=dev && npm run build --prefix frontend",
+    "start": "cd backend && node -e \"process.env.NODE_ENV='production'; require('./server.js')\"",
+    "deploy": "git pull --ff-only && npm ci --prefix backend --omit=dev && npm run build && pm2 startOrReload ecosystem.config.cjs --update-env && pm2 save"
+  }
+}

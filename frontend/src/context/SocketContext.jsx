@@ -5,6 +5,10 @@ import { useAuth } from './AuthContext.jsx'
 import { ACCOUNT_EVENTS, LOGOUT_REASONS } from '../constants/admin.js'
 import Toast from '../components/ui/Toast.jsx'
 
+// Servidor de Socket.IO. En desarrollo, VITE_SOCKET_URL = http://localhost:3000; en producción va vacío y se usa el
+// mismo origen de la página (el mismo Express sirve el frontend, la API y /socket.io).
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin
+
 const SocketContext = createContext(null)
 
 // Una sola conexión de Socket.IO para toda la app (notificaciones, chat y avisos de la cuenta).
@@ -26,7 +30,7 @@ export function SocketProvider({ children }) {
   useEffect(() => {
     if (!token || !userId || mustChangePassword) return
 
-    const connection = io(import.meta.env.VITE_SOCKET_URL, { auth: { token } })
+    const connection = io(SOCKET_URL, { auth: { token } })
     // Se comparte cuando el servidor acepta la conexión (en las reconexiones es el mismo objeto: no re-renderiza)
     connection.on('connect', () => setSocket(connection))
     connection.on('connect_error', (error) => {
