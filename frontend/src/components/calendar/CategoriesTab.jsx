@@ -7,9 +7,10 @@ import { useCalendarColors } from '../../hooks/useCalendarColors.js'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import FeedbackToast from '../ui/FeedbackToast.jsx'
 import ColorPicker from './ColorPicker.jsx'
+import { FORM_INPUT_CLASS } from '../ui/fieldStyles.js'
 
-const INPUT_CLASS =
-  'min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20'
+// Campo de la fila de categoría: el estilo compartido, ocupando el espacio que quede
+const INPUT_CLASS = `${FORM_INPUT_CLASS} min-w-0 flex-1 text-sm`
 
 // Pestaña "Categorías" de /calendario (solo Administrativo y Administrador; el backend también lo valida):
 // lista con selector de color (solo los de category_colors) para crear, editar y borrar. Borrar deja sus eventos sin categoría.

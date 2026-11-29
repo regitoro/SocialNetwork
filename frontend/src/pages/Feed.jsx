@@ -113,7 +113,7 @@ function Feed() {
           // Columnas CSS: se balancean solas aunque falte algún widget (p. ej. sin eventos próximos), sin huecos
           <aside
             aria-label="Resumen"
-            className="order-last gap-4 min-[1700px]:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid"
+            className="order-last gap-4 3xl:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid"
           >
             <HighlightedNotice />
             <UpcomingEvents />

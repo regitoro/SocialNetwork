@@ -7,9 +7,13 @@ import { PRODUCT_SORTS, PRODUCTS_PAGE_SIZE, MAX_PRODUCT_TITLE, productPath } fro
 import { useDebounce } from '../hooks/useDebounce.js'
 import { useMarketplaceCategories } from '../hooks/useMarketplaceCategories.js'
 import { usePageQuery } from '../hooks/usePageQuery.js'
-import { usePageTitle } from '../hooks/usePageTitle.js'
+import PageHeader from '../components/PageHeader.jsx'
+import Button from '../components/ui/Button.jsx'
 import FeedbackToast from '../components/ui/FeedbackToast.jsx'
+import FilterChip from '../components/ui/FilterChip.jsx'
 import Tabs from '../components/ui/Tabs.jsx'
+import { buttonClasses } from '../components/ui/buttonStyles.js'
+import { SEARCH_FIELD_CLASS, SEARCH_ICON_CLASS } from '../components/ui/fieldStyles.js'
 import ProductFilters from '../components/marketplace/ProductFilters.jsx'
 import ProductFormModal from '../components/marketplace/ProductFormModal.jsx'
 import ProductGrid from '../components/marketplace/ProductGrid.jsx'
@@ -99,7 +103,6 @@ function useUrlFilters() {
 // - Mis publicaciones: tus productos, incluidos los vendidos, con "Marcar como vendido" / "Disponible de nuevo".
 // "Vender algo" abre ProductFormModal; al publicar te lleva al detalle del producto.
 function Marketplace() {
-  usePageTitle('Marketplace')
   const navigate = useNavigate()
   const url = useUrlFilters()
   const [creating, setCreating] = useState(false)
@@ -108,29 +111,27 @@ function Marketplace() {
 
   return (
     <>
-      <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Marketplace</h1>
-          <p className="mt-1 text-gray-600">Compra, vende o regala artículos con otros miembros de la institución.</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setCreating(true)}
-          className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Vender algo
-        </button>
-      </header>
-
-      <Tabs
-        label="Secciones del Marketplace"
-        tabs={TABS}
-        active={tab}
-        onChange={(id) => url.setSearchParams(id === TAB_IDS.EXPLORE ? {} : { [PARAMS.TAB]: id })}
+      {/* "Vender algo" en el ámbar del Marketplace (la acción propia de esta sección) */}
+      <PageHeader
+        title="Marketplace"
+        description="Compra, vende o regala artículos con otros miembros de la institución."
+        actions={
+          <Button variant="accent" icon={Plus} onClick={() => setCreating(true)}>
+            Vender algo
+          </Button>
+        }
+        filters={
+          <Tabs
+            label="Secciones del Marketplace"
+            tabs={TABS}
+            active={tab}
+            className=""
+            onChange={(id) => url.setSearchParams(id === TAB_IDS.EXPLORE ? {} : { [PARAMS.TAB]: id })}
+          />
+        }
       />
 
-      {tab === TAB_IDS.EXPLORE && <ExploreTab filters={url.filters} update={url.update} />}
+      {tab === TAB_IDS.EXPLORE && <ExploreTab filters={url.filters} update={url.update} onCreate={() => setCreating(true)} />}
       {tab === TAB_IDS.SAVED && <SavedTab page={url.filters.page} update={url.update} />}
       {tab === TAB_IDS.MINE && <MyProductsTab page={url.filters.page} update={url.update} onCreate={() => setCreating(true)} />}
 
@@ -139,7 +140,7 @@ function Marketplace() {
   )
 }
 
-function ExploreTab({ filters, update }) {
+function ExploreTab({ filters, update, onCreate }) {
   const { categories } = useMarketplaceCategories()
   const [showFilters, setShowFilters] = useState(false) // panel de filtros en celular
   const [resetKey, setResetKey] = useState(0) // sube al quitar los filtros: el panel vuelve a leer la URL
@@ -176,8 +177,8 @@ function ExploreTab({ filters, update }) {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
-      <aside className={`${showFilters ? 'block' : 'hidden'} lg:block`} aria-label="Filtros">
+    <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-6">
+      <aside className={`${showFilters ? 'block' : 'hidden'} lg:sticky lg:top-24 lg:block lg:self-start`} aria-label="Filtros">
         {/* key: al quitar los filtros, el panel empieza de cero con los valores de la URL */}
         <ProductFilters key={resetKey} values={filters} onChange={update} />
       </aside>
@@ -188,7 +189,7 @@ function ExploreTab({ filters, update }) {
             <label htmlFor={searchId} className="sr-only">
               Buscar productos
             </label>
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+            <Search className={SEARCH_ICON_CLASS} aria-hidden="true" />
             <input
               id={searchId}
               type="search"
@@ -196,19 +197,19 @@ function ExploreTab({ filters, update }) {
               onChange={(e) => setSearch(e.target.value)}
               maxLength={MAX_PRODUCT_TITLE}
               placeholder="Buscar en el Marketplace"
-              className="w-full rounded-lg border border-gray-300 bg-surface py-2 pr-3 pl-9 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className={SEARCH_FIELD_CLASS}
             />
           </div>
           <button
             type="button"
             onClick={() => setShowFilters((open) => !open)}
             aria-expanded={showFilters}
-            className="flex shrink-0 items-center gap-2 rounded-lg border border-gray-300 bg-surface px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 lg:hidden"
+            className={buttonClasses({ variant: 'secondary', className: 'lg:hidden' })}
           >
             <SlidersHorizontal className="size-4" aria-hidden="true" />
             Filtros
             {activeCount > 0 && (
-              <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-white">{activeCount}</span>
+              <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-white tabular-nums">{activeCount}</span>
             )}
           </button>
         </div>
@@ -219,17 +220,13 @@ function ExploreTab({ filters, update }) {
           className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:thin] sm:flex-wrap sm:overflow-visible"
         >
           {[{ id: null, name: 'Todas' }, ...categories].map((category) => (
-            <button
+            <FilterChip
               key={category.id ?? 'all'}
-              type="button"
+              active={categoryId === category.id}
               onClick={() => update({ categoryId: category.id })}
-              aria-pressed={categoryId === category.id}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap ${
-                categoryId === category.id ? 'bg-primary text-white' : 'bg-surface text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
-              }`}
             >
               {category.name}
-            </button>
+            </FilterChip>
           ))}
         </div>
 
@@ -242,10 +239,14 @@ function ExploreTab({ filters, update }) {
           onProductChange={patchProduct(query.updateData)}
           emptyText={hasFilters ? 'No hay productos con estos filtros' : 'Todavía no hay productos a la venta'}
           emptyAction={
-            hasFilters && (
-              <button type="button" onClick={clearFilters} className="text-sm font-semibold text-link hover:underline">
+            hasFilters ? (
+              <Button variant="secondary" size="sm" onClick={clearFilters}>
                 Quitar los filtros
-              </button>
+              </Button>
+            ) : (
+              <Button variant="accent" icon={Plus} onClick={onCreate}>
+                Vender algo
+              </Button>
             )
           }
         />
@@ -305,21 +306,16 @@ function MyProductsTab({ page, update, onCreate }) {
         onPageChange={(next) => update({ page: next })}
         emptyText="Aún no has publicado nada"
         emptyAction={
-          <button
-            type="button"
-            onClick={onCreate}
-            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
-          >
-            <Plus className="size-4" aria-hidden="true" />
+          <Button variant="accent" icon={Plus} onClick={onCreate}>
             Vender algo
-          </button>
+          </Button>
         }
         renderActions={(product) => (
           <button
             type="button"
             onClick={() => toggleAvailable(product)}
             disabled={busyId === product.id}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50 sm:text-sm"
+            className={buttonClasses({ variant: 'ghost', size: 'sm', className: 'w-full' })}
           >
             {product.is_available ? (
               <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />

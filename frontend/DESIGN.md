@@ -131,6 +131,7 @@ queda casi opaco.
 - **< md:** sin menú lateral; barra inferior de vidrio con Feed, Calendario, Equipos, Mensajes y "Más" (abre el menú
   completo como panel). Las opciones de la barra se marcan con `mobile: true` en `constants/navigation.js`.
 - El contenido usa todo el ancho (máx. 1600px) con un padding de 16 / 24 / 32px y un gap de 16–20px.
+- Breakpoint extra `3xl` (106rem ≈ 1700px) para pantallas muy anchas.
 
 ### Feed
 
@@ -139,6 +140,34 @@ queda casi opaco.
   quedan huecos aunque falte un widget.
 - **< xl:** solo el aviso importante y los próximos eventos, **arriba** del composer (lado a lado en tablet). No
   van abajo porque la lista tiene scroll infinito y nunca se llegaría a ellos.
+
+### Calendario
+
+- `CalendarView` tiene su propio encabezado (sin la barra de FullCalendar): tarjeta con la fecha de **hoy** (mes
+  abreviado en el acento + número), el mes visible con su rango debajo ("1 nov – 30 nov 2026"), buscador por título
+  (filtra lo ya cargado, sin volver a pedirlo), `← Hoy →`, vistas **Mes · Semana · Día · Lista** (control
+  segmentado; Semana y Día son `dayGridWeek` / `dayGridDay`) y las `actions` de cada página.
+- En escritorio la cuadrícula llena el alto de la pantalla (`dayMaxEvents` automático → "N más"); en celular abre en
+  Lista.
+- **Eventos** (escolares, de grupo y apartados): chip con el color al 16 %, borde al 35 % y texto del color aclarado.
+  **Tareas**: sin fondo, borde punteado del color y casilla ☐ / ☑. Hoy: número en una píldora azul; días de otros
+  meses atenuados. Estilos en el bloque `.fc` de `index.css`.
+- "Mi calendario": a la derecha, "Próximos 7 días" y "Mostrar" (los filtros por tipo, que también son la leyenda).
+
+### Marketplace
+
+- Ámbar: "Vender algo" y "Contactar al vendedor" (`Button variant="accent"`).
+- Cuadrícula `repeat(auto-fill, minmax(13rem, 1fr))`: tantas columnas como quepan (2 en celular).
+- Tarjeta: imagen cuadrada (zoom leve al pasar el mouse), precio grande, título en dos líneas, categoría y fecha.
+  Corazón y etiqueta "Vendido" en vidrio oscuro sobre la imagen.
+- El detalle se centra en un máximo de 72rem (una galería de 1600px sería demasiado alta).
+
+### Noticias
+
+- Cuadrícula de 1 / 2 / 3 / 4 columnas; sin filtros, la más reciente va en grande (dos columnas).
+- Cada tarjeta lleva una tarjeta de fecha en cian (las noticias no tienen imagen en el backend). La prioridad alta
+  se marca con una barra roja de 3px a la izquierda e insignia; nunca con fondo rojo.
+- El detalle se lee en una columna de 48rem con el texto a 70 caracteres por línea.
 
 ## Componentes compartidos (`src/components/`)
 
@@ -152,6 +181,8 @@ queda casi opaco.
 | `ui/Modal` | Fondo desenfocado y panel elevado con radio de 20px |
 | `ui/EmptyState` | Ícono grande en el acento de la sección, un texto útil y una acción |
 | `ui/CountBadge` | Contador azul |
+| `ui/FilterChip` | Chip de filtro (categorías); activo = la misma píldora del control segmentado |
+| `ui/fieldStyles.js` | `FIELD_CLASS` / `SEARCH_FIELD_CLASS` (alto de 40px) y `FORM_INPUT_CLASS` (modales, textareas) |
 
 ### Menú lateral: opción activa
 

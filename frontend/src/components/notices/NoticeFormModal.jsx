@@ -11,9 +11,9 @@ import {
   PRIORITY_OPTIONS,
 } from '../../constants/notices.js'
 import Modal from '../ui/Modal.jsx'
+import { FORM_INPUT_CLASS } from '../ui/fieldStyles.js'
 
-const INPUT_CLASS =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50'
+const INPUT_CLASS = FORM_INPUT_CLASS
 
 // Modal para crear o editar una noticia (título, contenido y prioridad).
 // - Crear:  <NoticeFormModal open onClose={..} onSaved={(notice) => ..} />
@@ -143,8 +143,8 @@ function NoticeForm({ notice = null, onClose, onSaved }) {
                 return (
                   <label
                     key={option.value}
-                    className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-primary/40 ${
-                      selected ? `${option.badge} border-current` : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+                    className={`flex cursor-pointer items-center justify-center rounded-[var(--radius-control)] border px-3 py-2 transition-colors duration-150 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-primary/40 ${
+                      selected ? option.badge : 'border-line-strong text-gray-600 hover:bg-white/[0.04]'
                     }`}
                   >
                     <input
@@ -161,7 +161,7 @@ function NoticeForm({ notice = null, onClose, onSaved }) {
               })}
             </div>
             {willNotify && (
-              <p role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">
+              <p role="status" className="mt-2 flex items-start gap-2 rounded-[var(--radius-control)] border border-red-500/25 bg-red-500/10 p-2.5 text-sm text-red-700">
                 <BellRing className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 Se enviará una notificación a todos los usuarios.
               </p>

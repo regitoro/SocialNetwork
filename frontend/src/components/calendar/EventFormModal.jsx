@@ -11,9 +11,9 @@ import {
 } from '../../constants/calendar.js'
 import { isValidDate, today } from '../../utils/calendarDates.js'
 import Modal from '../ui/Modal.jsx'
+import { FORM_INPUT_CLASS } from '../ui/fieldStyles.js'
 
-const INPUT_CLASS =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50'
+const INPUT_CLASS = FORM_INPUT_CLASS
 
 // Modal para crear o editar un evento (escolar o de grupo; el mismo formulario).
 // - Crear escolar: <EventFormModal open onClose={..} onSaved={(event) => ..} />

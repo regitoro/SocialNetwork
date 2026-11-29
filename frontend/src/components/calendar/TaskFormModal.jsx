@@ -7,9 +7,9 @@ import { useCalendarColors } from '../../hooks/useCalendarColors.js'
 import { isValidDate, today } from '../../utils/calendarDates.js'
 import Modal from '../ui/Modal.jsx'
 import ColorPicker from './ColorPicker.jsx'
+import { FORM_INPUT_CLASS } from '../ui/fieldStyles.js'
 
-const INPUT_CLASS =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50'
+const INPUT_CLASS = FORM_INPUT_CLASS
 
 // Modal para crear o editar una tarea personal: título, fecha (texto 'YYYY-MM-DD') y color (uno de task_colors;
 // el predeterminado ya viene seleccionado).

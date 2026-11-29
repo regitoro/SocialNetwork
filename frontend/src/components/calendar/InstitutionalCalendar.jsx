@@ -9,6 +9,8 @@ import { monthOf, today } from '../../utils/calendarDates.js'
 import CalendarView from './CalendarView.jsx'
 import EventDetailModal from './EventDetailModal.jsx'
 import EventFormModal from './EventFormModal.jsx'
+import Button from '../ui/Button.jsx'
+import FilterChip from '../ui/FilterChip.jsx'
 
 // Pestaña "Calendario institucional" de /calendario: TODOS los eventos escolares (group_id = null) en el mismo
 // CalendarView que "Mi calendario", pidiendo solo el rango visible (GET /calendar/events?from=&to=, cada uno con
@@ -54,49 +56,26 @@ function InstitutionalCalendar({ initialDate, onChanged }) {
 
   return (
     <>
-      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Filtro por categoría: chips con el punto de su color */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div role="group" aria-label="Filtrar por categoría" className="flex flex-wrap gap-1.5">
           {[{ id: '', name: 'Todas' }, ...categories].map((category) => (
-            <button
+            <FilterChip
               key={category.id}
-              type="button"
+              active={categoryId === category.id}
               onClick={() => setCategoryId(category.id)}
-              aria-pressed={categoryId === category.id}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ${
-                categoryId === category.id ? 'bg-primary text-white' : 'bg-surface text-gray-700 ring-1 ring-gray-300 hover:bg-gray-50'
-              }`}
+              dot={category.color}
             >
-              {category.color && <span className="size-2.5 rounded-full" style={{ backgroundColor: category.color }} aria-hidden="true" />}
               {category.name}
-            </button>
+            </FilterChip>
           ))}
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {/* Para todos: hoja tamaño carta del mes visible, para imprimir o guardar como PDF */}
-          <Link
-            to={institutionalPrintPath(visibleMonth)}
-            className="flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-surface px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            <Printer className="size-4" aria-hidden="true" />
-            Descargar / Imprimir
-          </Link>
-          {canCreate && (
-            <button
-              type="button"
-              onClick={() => setNewEventDate(initialDate ?? '')}
-              className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              Nuevo evento
-            </button>
-          )}
-        </div>
+        <p className="flex flex-wrap items-center gap-x-1 text-xs text-gray-500">
+          Toca un evento para agregarlo a tu calendario; los que ya agregaste llevan
+          <Check className="size-3.5 text-gray-700" strokeWidth={3} aria-label="una palomita" />.
+          {canCreate && ' Toca un día para crear uno.'}
+        </p>
       </div>
-      <p className="mb-3 flex flex-wrap items-center gap-x-1 text-xs text-gray-500">
-        Toca un evento para agregarlo a tu calendario. Los que ya agregaste llevan
-        <Check className="size-3.5 text-gray-700" strokeWidth={3} aria-label="una palomita" />.
-        {canCreate && ' Toca un día para crear un evento institucional.'}
-      </p>
 
       <CalendarView
         ref={calendarRef}
@@ -106,6 +85,19 @@ function InstitutionalCalendar({ initialDate, onChanged }) {
         onItemClick={setSelected}
         onDateClick={canCreate ? setNewEventDate : undefined}
         onMonthChange={setVisibleMonth}
+        actions={
+          <>
+            {/* Para todos: hoja tamaño carta del mes visible, para imprimir o guardar como PDF */}
+            <Button as={Link} to={institutionalPrintPath(visibleMonth)} variant="secondary" size="sm" icon={Printer} className="h-9">
+              Imprimir
+            </Button>
+            {canCreate && (
+              <Button size="sm" icon={Plus} onClick={() => setNewEventDate(initialDate ?? '')} className="h-9">
+                Agregar evento
+              </Button>
+            )}
+          </>
+        }
       />
 
       <EventDetailModal item={selected} onClose={() => setSelected(null)} onChanged={reload} onUpdated={updated} />

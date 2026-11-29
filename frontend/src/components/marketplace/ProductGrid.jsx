@@ -1,9 +1,12 @@
 import { PackageOpen, RefreshCw } from 'lucide-react'
 import { useDelayedFlag } from '../../hooks/useDelayedFlag.js'
+import Button from '../ui/Button.jsx'
+import EmptyState from '../ui/EmptyState.jsx'
 import Pagination from '../ui/Pagination.jsx'
 import ProductCard, { ProductCardSkeleton } from './ProductCard.jsx'
 
-const GRID_CLASS = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4'
+// 2 columnas en celular; desde sm, tantas columnas de ~13rem como quepan (llena el ancho en pantallas grandes)
+const GRID_CLASS = 'grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] sm:gap-4'
 const SKELETONS = 8
 
 // Cuadrícula de productos con sus estados (la usan las pestañas de /marketplace).
@@ -19,16 +22,11 @@ function ProductGrid({ data, loading, error, onRetry, onPageChange, renderAction
 
   if (error) {
     return (
-      <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+      <div role="alert" className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
         <p className="text-sm text-red-700">No se pudieron cargar los productos. {error}</p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
-        >
-          <RefreshCw className="size-4" aria-hidden="true" />
+        <Button variant="secondary" size="sm" icon={RefreshCw} onClick={onRetry}>
           Reintentar
-        </button>
+        </Button>
       </div>
     )
   }
@@ -47,17 +45,13 @@ function ProductGrid({ data, loading, error, onRetry, onPageChange, renderAction
 
   if (data.products.length === 0) {
     return (
-      <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
-        <PackageOpen className="size-10 text-gray-400" aria-hidden="true" />
-        <p className="mt-3 font-semibold text-gray-900">{emptyText}</p>
-        {emptyAction && <div className="mt-4">{emptyAction}</div>}
-      </div>
+      <EmptyState icon={PackageOpen} title={emptyText} action={emptyAction} />
     )
   }
 
   return (
     <div className="space-y-5">
-      <p className="text-sm text-gray-500" aria-live="polite">
+      <p className="text-[13px] text-gray-500" aria-live="polite">
         {data.total} {data.total === 1 ? 'producto' : 'productos'}
       </p>
       <div className={`${GRID_CLASS} transition-opacity ${slow ? 'opacity-60' : ''}`} aria-busy={loading}>

@@ -9,16 +9,12 @@ export const NOTICE_PRIORITIES = Object.freeze({
 })
 
 // Cómo se ve cada prioridad, de la más alta a la más baja (orden del filtro y del selector).
-// badge: etiqueta de color. card: borde y fondo de la tarjeta (solo la alta se distingue).
+// badge: insignia tenue (fondo 10 %, borde 30 % y texto del color). bar: barra izquierda de la tarjeta (solo la alta:
+// los avisos importantes se marcan con la barra y el ícono, sin fondos rojos; ver DESIGN.md).
 export const PRIORITY_OPTIONS = [
-  {
-    value: NOTICE_PRIORITIES.HIGH,
-    label: 'Alta',
-    badge: 'bg-red-100 text-red-700',
-    card: 'border-red-200 border-l-4 border-l-red-500 bg-red-50/40',
-  },
-  { value: NOTICE_PRIORITIES.MEDIUM, label: 'Media', badge: 'bg-amber-100 text-amber-800', card: 'border-gray-200 bg-surface' },
-  { value: NOTICE_PRIORITIES.LOW, label: 'Baja', badge: 'bg-gray-100 text-gray-700', card: 'border-gray-200 bg-surface' },
+  { value: NOTICE_PRIORITIES.HIGH, label: 'Alta', badge: 'border-red-500/30 bg-red-500/10 text-red-700', bar: 'bg-red-500' },
+  { value: NOTICE_PRIORITIES.MEDIUM, label: 'Media', badge: 'border-amber-500/30 bg-amber-500/10 text-amber-700', bar: null },
+  { value: NOTICE_PRIORITIES.LOW, label: 'Baja', badge: 'border-white/[0.1] bg-white/[0.05] text-gray-600', bar: null },
 ]
 
 // Opción de una prioridad (si llega un valor desconocido, se trata como media)

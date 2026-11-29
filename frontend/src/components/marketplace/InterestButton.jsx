@@ -35,10 +35,10 @@ function InterestButton({ product, onChange, variant = 'overlay' }) {
         aria-pressed={liked}
         aria-label={label}
         title={label}
-        className="flex size-9 items-center justify-center rounded-full bg-white/90 shadow-sm backdrop-blur-sm hover:bg-white"
+        className="flex size-9 items-center justify-center rounded-full border border-white/15 bg-black/55 backdrop-blur-md transition-colors duration-150 hover:bg-black/70"
       >
         <Heart
-          className={`size-5 transition-transform active:scale-125 ${liked ? 'fill-red-500 text-red-500' : 'text-neutral-700'}`}
+          className={`size-[18px] transition-transform active:scale-125 ${liked ? 'fill-red-500 text-red-500' : 'text-white'}`}
           aria-hidden="true"
         />
       </button>
@@ -50,8 +50,8 @@ function InterestButton({ product, onChange, variant = 'overlay' }) {
       type="button"
       onClick={toggle}
       aria-pressed={liked}
-      className={`flex items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold ${
-        liked ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100' : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+      className={`flex h-10 items-center justify-center gap-2 rounded-[var(--radius-control)] border px-4 text-sm font-semibold transition-colors duration-150 active:scale-[0.98] ${
+        liked ? 'border-red-500/30 bg-red-500/10 text-red-700 hover:bg-red-500/15' : 'border-line-strong bg-white/[0.04] text-gray-800 hover:bg-white/[0.08]'
       }`}
     >
       <Heart className={`size-4 transition-transform active:scale-125 ${liked ? 'fill-current' : ''}`} aria-hidden="true" />

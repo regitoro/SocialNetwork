@@ -17,6 +17,8 @@ import NoticePriorityBadge from '../components/notices/NoticePriorityBadge.jsx'
 import NoticeFormModal from '../components/notices/NoticeFormModal.jsx'
 import { NoticeCardSkeleton } from '../components/notices/NoticeCard.jsx'
 import { displayName } from '../utils/username.js'
+import Button from '../components/ui/Button.jsx'
+import EmptyState from '../components/ui/EmptyState.jsx'
 
 // Página /noticias/:id: la noticia completa (a donde llevan la lista, el aviso del Feed y las notificaciones).
 // key={id}: al pasar de una noticia a otra (ej. desde la campana), todo empieza de cero.
@@ -72,18 +74,23 @@ function NoticeDetail({ id }) {
     navigate(NOTICES_PATH, { replace: true })
   }
 
+  // La noticia se lee en una columna centrada (ancho cómodo para leer); el enlace de volver va alineado con ella
   const backLink = (
-    <Link to={NOTICES_PATH} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900">
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      Noticias
-    </Link>
+    <div className="mx-auto max-w-3xl">
+      <Link to={NOTICES_PATH} className="mb-4 inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-gray-500 transition-colors hover:text-gray-900">
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Noticias
+      </Link>
+    </div>
   )
 
   if (state.status === 'loading') {
     return (
       <>
         {backLink}
-        <NoticeCardSkeleton />
+        <div className="mx-auto max-w-3xl">
+          <NoticeCardSkeleton />
+        </div>
       </>
     )
   }
@@ -92,13 +99,17 @@ function NoticeDetail({ id }) {
     return (
       <>
         {backLink}
-        <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-surface px-6 py-12 text-center">
-          <FileQuestion className="size-10 text-gray-400" aria-hidden="true" />
-          <p className="mt-3 font-semibold text-gray-900">Esta noticia no existe o fue eliminada</p>
-          <Link to={NOTICES_PATH} className="mt-6 rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:bg-primary-dark">
-            Ver todas las noticias
-          </Link>
-        </div>
+        <EmptyState
+          className="mx-auto max-w-3xl"
+          icon={FileQuestion}
+          title="Esta noticia no existe o fue eliminada"
+          text="Las demás noticias de la institución siguen en la lista."
+          action={
+            <Button as={Link} to={NOTICES_PATH}>
+              Ver todas las noticias
+            </Button>
+          }
+        />
       </>
     )
   }
@@ -107,30 +118,26 @@ function NoticeDetail({ id }) {
     return (
       <>
         {backLink}
-        <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-center">
+        <div role="alert" className="mx-auto flex max-w-3xl flex-col items-center gap-3 rounded-[var(--radius-card)] border border-red-500/25 bg-surface p-6 text-center">
           <p className="text-sm text-red-700">No se pudo cargar la noticia. {state.error}</p>
-          <button
-            type="button"
-            onClick={retry}
-            className="flex items-center gap-2 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-red-700 shadow-sm hover:bg-red-100"
-          >
-            <RefreshCw className="size-4" aria-hidden="true" />
+          <Button variant="secondary" size="sm" icon={RefreshCw} onClick={retry}>
             Reintentar
-          </button>
+          </Button>
         </div>
       </>
     )
   }
 
   const canManage = canManageNotice(user, notice)
-  const { card } = getPriorityOption(notice.priority)
+  const { bar } = getPriorityOption(notice.priority)
   const authorPath = profilePath(notice.author.username)
 
   return (
     <>
       {backLink}
 
-      <article className={`rounded-xl border p-5 shadow-sm sm:p-6 ${card}`}>
+      <article className="relative mx-auto max-w-3xl overflow-hidden rounded-[var(--radius-panel)] border border-line bg-surface p-6 sm:p-8">
+        {bar && <span className={`absolute inset-y-0 left-0 w-[3px] ${bar}`} aria-hidden="true" />}
         <div className="flex items-start justify-between gap-3">
           <NoticePriorityBadge priority={notice.priority} />
           <DropdownMenu
@@ -143,9 +150,9 @@ function NoticeDetail({ id }) {
           />
         </div>
 
-        <h1 className="mt-3 text-2xl font-bold break-words text-gray-900">{notice.title}</h1>
+        <h1 className="mt-4 text-[28px] leading-tight font-semibold tracking-title break-words text-gray-950 sm:text-[32px]">{notice.title}</h1>
 
-        <div className="mt-3 flex items-center gap-3">
+        <div className="mt-4 flex items-center gap-3 border-b border-line pb-5">
           <Link to={authorPath} tabIndex={-1} aria-hidden="true" className="shrink-0 rounded-full">
             <Avatar name={notice.author.full_name || notice.author.username} src={notice.author.avatar_url} size="md" />
           </Link>
@@ -169,7 +176,7 @@ function NoticeDetail({ id }) {
         </div>
 
         {/* whitespace-pre-wrap respeta los saltos de línea */}
-        <p className="mt-5 break-words whitespace-pre-wrap text-gray-800">{notice.content}</p>
+        <p className="mt-6 max-w-[70ch] text-base leading-relaxed break-words whitespace-pre-wrap text-gray-800">{notice.content}</p>
       </article>
 
       <NoticeFormModal open={editing} notice={notice} onClose={() => setEditing(false)} onSaved={handleSaved} />

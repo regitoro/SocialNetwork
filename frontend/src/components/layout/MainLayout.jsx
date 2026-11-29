@@ -7,6 +7,7 @@ import { CHAT_PATH } from '../../constants/chat.js'
 import { GROUPS_PATH } from '../../constants/groups.js'
 import { CALENDAR_PATH } from '../../constants/calendar.js'
 import { MARKETPLACE_PATH } from '../../constants/marketplace.js'
+import { NOTICES_PATH } from '../../constants/notices.js'
 import { ChatProvider } from '../../context/ChatContext.jsx'
 import { FriendRequestsProvider } from '../../context/FriendRequestsContext.jsx'
 import { NotificationsProvider } from '../../context/NotificationsContext.jsx'
@@ -72,16 +73,18 @@ function MainLayout() {
 
   // El chat ocupa todo el alto disponible y es más ancho (dos paneles)
   const isChat = Boolean(useMatch(`${CHAT_PATH}/*`))
-  // El Feed ya usa todo el ancho (feed + columna de widgets). Las demás páginas conservan su ancho anterior
-  // hasta su rediseño (fases 2 y 3): panel, calendario, marketplace y deportes más anchos; un grupo, un poco más.
+  // Páginas ya rediseñadas: usan todo el ancho (máx. 1600px). Las demás conservan su ancho anterior hasta su
+  // rediseño (fase 3): panel y deportes más anchos; un grupo, un poco más; el resto, una columna.
   const isFeed = Boolean(useMatch('/feed'))
-  const isAdmin = Boolean(useMatch('/admin'))
   const isCalendar = Boolean(useMatch(CALENDAR_PATH))
   const isMarketplace = Boolean(useMatch(`${MARKETPLACE_PATH}/*`))
+  const isNotices = Boolean(useMatch(`${NOTICES_PATH}/*`))
+  const isFull = isFeed || isCalendar || isMarketplace || isNotices
+  const isAdmin = Boolean(useMatch('/admin'))
   const isSports = Boolean(useMatch(SPORTS_PATH))
-  const isWide = isAdmin || isCalendar || isMarketplace || isSports
+  const isWide = isAdmin || isSports
   const isGroup = Boolean(useMatch(`${GROUPS_PATH}/:id`))
-  const contentWidth = isFeed ? 'max-w-[1600px]' : isWide ? 'max-w-6xl' : isGroup ? 'max-w-3xl' : 'max-w-2xl'
+  const contentWidth = isFull ? 'max-w-[1600px]' : isWide ? 'max-w-6xl' : isGroup ? 'max-w-3xl' : 'max-w-2xl'
 
   return (
     <MotionConfig reducedMotion="user">

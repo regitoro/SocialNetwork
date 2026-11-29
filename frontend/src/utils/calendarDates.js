@@ -118,3 +118,24 @@ export function formatMonthLabel(month) {
   const name = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', month: 'long' }).format(toUtc(`${month}-01`))
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${month.slice(0, 4)}`
 }
+
+// 'YYYY-MM-DD' → "Nov" (mes abreviado, para la tarjeta de fecha del encabezado del calendario)
+export function formatShortMonth(date) {
+  const name = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', month: 'short' }).format(toUtc(date)).replace('.', '')
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`
+}
+
+// ('2026-11-01', '2026-11-30') → "1 nov – 30 nov 2026"; si cambia de año, "28 dic 2026 – 3 ene 2027"
+export function formatRangeLabel(from, to) {
+  const format = (date, withYear) =>
+    new Intl.DateTimeFormat('es-MX', {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'short',
+      year: withYear ? 'numeric' : undefined,
+    })
+      .format(toUtc(date))
+      .replaceAll('.', '')
+  if (from === to) return format(from, true)
+  return `${format(from, from.slice(0, 4) !== to.slice(0, 4))} – ${format(to, true)}`
+}

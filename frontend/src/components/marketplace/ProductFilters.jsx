@@ -2,9 +2,8 @@ import { useEffect, useId, useState } from 'react'
 import { MAX_PRICE, SORT_OPTIONS } from '../../constants/marketplace.js'
 import { useDebounce } from '../../hooks/useDebounce.js'
 import Switch from '../ui/Switch.jsx'
-
-const INPUT_CLASS =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20'
+import Card from '../ui/Card.jsx'
+import { FIELD_CLASS as INPUT_CLASS } from '../ui/fieldStyles.js'
 
 // Panel de filtros de "Explorar" (/marketplace): rango de precio, orden y "Mostrar vendidos".
 // values: { minPrice, maxPrice, sort, includeSold } (los de la URL). onChange(cambios): los aplica a la URL
@@ -30,9 +29,9 @@ function ProductFilters({ values, onChange }) {
   }, [debouncedMin, debouncedMax, debouncedInvalid, urlMin, urlMax, onChange])
 
   return (
-    <div className="space-y-5 rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
+    <Card className="space-y-5">
       <fieldset>
-        <legend className="mb-2 text-sm font-semibold text-gray-900">Precio (MXN)</legend>
+        <legend className="mb-2 text-[13px] font-semibold text-gray-900">Precio (MXN)</legend>
         <div className="flex items-center gap-2">
           <label htmlFor={ids.min} className="sr-only">
             Precio mínimo
@@ -49,7 +48,7 @@ function ProductFilters({ values, onChange }) {
             placeholder="Mínimo"
             className={INPUT_CLASS}
           />
-          <span className="text-gray-400" aria-hidden="true">
+          <span className="text-gray-500" aria-hidden="true">
             –
           </span>
           <label htmlFor={ids.max} className="sr-only">
@@ -68,11 +67,11 @@ function ProductFilters({ values, onChange }) {
             className={INPUT_CLASS}
           />
         </div>
-        {rangeInvalid && <p className="mt-1 text-xs text-red-600">El mínimo no puede ser mayor que el máximo.</p>}
+        {rangeInvalid && <p className="mt-1.5 text-xs text-red-400">El mínimo no puede ser mayor que el máximo.</p>}
       </fieldset>
 
       <div>
-        <label htmlFor={ids.sort} className="mb-2 block text-sm font-semibold text-gray-900">
+        <label htmlFor={ids.sort} className="mb-2 block text-[13px] font-semibold text-gray-900">
           Ordenar por
         </label>
         <select id={ids.sort} value={values.sort} onChange={(e) => onChange({ sort: e.target.value })} className={INPUT_CLASS}>
@@ -90,7 +89,7 @@ function ProductFilters({ values, onChange }) {
         checked={values.includeSold}
         onChange={(includeSold) => onChange({ includeSold })}
       />
-    </div>
+    </Card>
   )
 }
 

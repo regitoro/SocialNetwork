@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CalendarDays, ListChecks, Palette, Plus, School, Square } from 'lucide-react'
+import { CalendarDays, Eye, ListChecks, Palette, Plus, School, Square } from 'lucide-react'
 import * as calendarApi from '../api/calendar.js'
 import { getErrorMessage } from '../api/axios.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -10,6 +10,8 @@ import { canManageCategories } from '../utils/permissions.js'
 import { isValidDate } from '../utils/calendarDates.js'
 import PageHeader from '../components/PageHeader.jsx'
 import Tabs from '../components/ui/Tabs.jsx'
+import Button from '../components/ui/Button.jsx'
+import Card, { CardHeader } from '../components/ui/Card.jsx'
 import CalendarView from '../components/calendar/CalendarView.jsx'
 import CategoriesTab from '../components/calendar/CategoriesTab.jsx'
 import EventDetailModal from '../components/calendar/EventDetailModal.jsx'
@@ -44,12 +46,19 @@ function Calendar() {
 
   return (
     <>
-      <PageHeader title="Calendario" description="Eventos escolares, eventos de tus grupos y tus tareas." />
-      <Tabs
-        label="Secciones del calendario"
-        tabs={tabs}
-        active={tab}
-        onChange={(id) => setSearchParams(id === TAB_IDS.MINE ? {} : { tab: id }, { replace: true })}
+      <PageHeader
+        title="Calendario"
+        description="Eventos escolares, eventos de tus grupos y tus tareas."
+        className="mb-5"
+        filters={
+          <Tabs
+            label="Secciones del calendario"
+            tabs={tabs}
+            active={tab}
+            className=""
+            onChange={(id) => setSearchParams(id === TAB_IDS.MINE ? {} : { tab: id }, { replace: true })}
+          />
+        }
       />
 
       {/* key: al llegar con otra ?date= (ej. desde una notificación) el calendario se abre en esa fecha */}
@@ -82,22 +91,28 @@ function saveFilters(kinds) {
   }
 }
 
-// Muestra de la leyenda, con el mismo estilo que en el calendario: los eventos con bloque de color sólido y las
-// tareas con borde, fondo claro y casilla. color null = las paletas todavía se están cargando.
+// Muestra de la leyenda, con el mismo estilo que en el calendario: los eventos como chip con fondo tenue y borde
+// del color; las tareas con borde punteado y casilla. color null = las paletas todavía se están cargando.
 function LegendSwatch({ kind, color }) {
   const shown = color ?? '#9CA3AF'
   if (kind === EVENT_KINDS.TASK) {
     return (
       <span
-        className="flex size-4 items-center justify-center rounded-sm border-[1.5px]"
-        style={{ borderColor: shown, backgroundColor: `${shown}33` }}
+        className="flex size-4 items-center justify-center rounded-[4px] border border-dashed"
+        style={{ borderColor: shown }}
         aria-hidden="true"
       >
         <Square className="size-2.5" style={{ color: shown }} strokeWidth={3} />
       </span>
     )
   }
-  return <span className="size-4 rounded-sm" style={{ backgroundColor: shown }} aria-hidden="true" />
+  return (
+    <span
+      className="size-4 rounded-[4px] border"
+      style={{ backgroundColor: `${shown}33`, borderColor: `${shown}80` }}
+      aria-hidden="true"
+    />
+  )
 }
 
 function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
@@ -145,45 +160,7 @@ function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Mostrar en el calendario" className="flex flex-wrap gap-1.5">
-          {KIND_OPTIONS.map((option) => {
-            const active = kinds.has(option.value)
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => toggleKind(option.value)}
-                aria-pressed={active}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium ring-1 ${
-                  active ? 'bg-surface text-gray-900 ring-gray-300' : 'bg-gray-100 text-gray-400 line-through ring-transparent'
-                }`}
-              >
-                <LegendSwatch kind={option.value} color={legendColor[option.value]} />
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
-        <button
-          type="button"
-          onClick={() => setNewTaskDate(initialDate ?? '')}
-          className="ml-auto flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Nueva tarea
-        </button>
-      </div>
-      <p className="mb-3 text-xs text-gray-500">
-        Los <strong className="font-semibold">eventos</strong> se ven como bloques de color sólido (los escolares con el
-        color de su categoría; los de tus grupos, siempre del mismo color
-        {colors && ` (${colors.names[colors.group_event_color]?.toLowerCase()})`}). Las{' '}
-        <strong className="font-semibold">tareas</strong> llevan borde de color, fondo claro y una casilla: ☐ pendiente,
-        ☑ completada. Tus <strong className="font-semibold">apartados de canchas</strong> aprobados también aparecen
-        {colors && ` (${colors.names[colors.reservation_color]?.toLowerCase()})`}. Toca un día para agregar una tarea.
-      </p>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <CalendarView
           fetchItems={fetchItems}
           filter={filter}
@@ -191,20 +168,61 @@ function MyCalendar({ initialDate, refreshKey: externalKey, onChanged }) {
           initialDate={initialDate}
           onItemClick={setSelected}
           onDateClick={setNewTaskDate}
+          actions={
+            <Button size="sm" icon={Plus} onClick={() => setNewTaskDate(initialDate ?? '')} className="h-9">
+              Nueva tarea
+            </Button>
+          }
         />
 
-        <aside className="h-fit rounded-xl border border-gray-200 bg-surface p-4 shadow-sm">
-          <h2 className="mb-2 flex items-center gap-2 font-semibold text-gray-900">
-            <ListChecks className="size-4 text-link" aria-hidden="true" />
-            Próximos {UPCOMING_DAYS} días
-          </h2>
-          <UpcomingList
-            items={upcoming.items.filter((item) => kinds.has(item.kind))}
-            loading={upcoming.loading}
-            error={upcoming.error}
-            onItemClick={setSelected}
-          />
-        </aside>
+        {/* Columna lateral: próximos días y qué se muestra (los filtros también son la leyenda) */}
+        <div className="grid content-start gap-4 md:grid-cols-2 xl:grid-cols-1">
+          <Card as="section" aria-labelledby="upcoming-title">
+            <CardHeader icon={ListChecks} accent="calendar" title={`Próximos ${UPCOMING_DAYS} días`} titleId="upcoming-title" />
+            <UpcomingList
+              items={upcoming.items.filter((item) => kinds.has(item.kind))}
+              loading={upcoming.loading}
+              error={upcoming.error}
+              onItemClick={setSelected}
+            />
+          </Card>
+
+          <Card as="section" aria-labelledby="calendar-show-title">
+            <CardHeader icon={Eye} accent="calendar" title="Mostrar" titleId="calendar-show-title" />
+            <div role="group" aria-labelledby="calendar-show-title" className="-mx-2 space-y-0.5">
+              {KIND_OPTIONS.map((option) => {
+                const active = kinds.has(option.value)
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => toggleKind(option.value)}
+                    aria-pressed={active}
+                    className={`flex w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2 py-2 text-left text-sm transition-colors hover:bg-white/[0.04] ${
+                      active ? 'text-gray-900' : 'text-gray-500'
+                    }`}
+                  >
+                    <span className={`flex ${active ? '' : 'opacity-40'}`}>
+                      <LegendSwatch kind={option.value} color={legendColor[option.value]} />
+                    </span>
+                    <span className={`flex-1 ${active ? '' : 'line-through'}`}>{option.label}</span>
+                    <span
+                      className={`flex h-5 w-8 items-center rounded-full p-0.5 transition-colors duration-200 ${active ? 'bg-primary' : 'bg-white/[0.1]'}`}
+                      aria-hidden="true"
+                    >
+                      <span className={`size-4 rounded-full bg-white shadow transition-transform duration-200 ${active ? 'translate-x-3' : ''}`} />
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-gray-500">
+              Los eventos se ven como chips de color
+              {colors && ` (los de tus grupos, en ${colors.names[colors.group_event_color]?.toLowerCase()})`}; las tareas,
+              con borde punteado y casilla. Toca un día para agregar una tarea.
+            </p>
+          </Card>
+        </div>
       </div>
 
       <EventDetailModal item={selected} onClose={() => setSelected(null)} onChanged={changed} />

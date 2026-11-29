@@ -4,6 +4,7 @@ import * as calendarApi from '../../api/calendar.js'
 import CalendarView from './CalendarView.jsx'
 import EventDetailModal from './EventDetailModal.jsx'
 import EventFormModal from './EventFormModal.jsx'
+import Button from '../ui/Button.jsx'
 
 // Pestaña "Calendario" de un grupo: sus eventos en CalendarView y "Nuevo evento" si permissions.can_create_events
 // (cualquier admin del grupo y el Administrador; lo calcula el backend).
@@ -18,19 +19,18 @@ function GroupCalendar({ groupId, permissions }) {
 
   return (
     <>
-      {permissions.can_create_events && (
-        <div className="mb-3 flex justify-end">
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            Nuevo evento
-          </button>
-        </div>
-      )}
-      <CalendarView fetchItems={fetchItems} refreshKey={refreshKey} onItemClick={setSelected} />
+      <CalendarView
+        fetchItems={fetchItems}
+        refreshKey={refreshKey}
+        onItemClick={setSelected}
+        actions={
+          permissions.can_create_events && (
+            <Button size="sm" icon={Plus} onClick={() => setCreating(true)} className="h-9">
+              Agregar evento
+            </Button>
+          )
+        }
+      />
       <EventDetailModal item={selected} onClose={() => setSelected(null)} onChanged={refresh} />
       <EventFormModal open={creating} groupId={groupId} onClose={() => setCreating(false)} onSaved={refresh} />
     </>

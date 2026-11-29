@@ -16,9 +16,9 @@ import { useMarketplaceCategories } from '../../hooks/useMarketplaceCategories.j
 import { ImagePicker, ImagePreviews } from '../posts/ImagePicker.jsx'
 import Modal from '../ui/Modal.jsx'
 import Switch from '../ui/Switch.jsx'
+import { FORM_INPUT_CLASS } from '../ui/fieldStyles.js'
 
-const INPUT_CLASS =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 outline-none placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-gray-50 disabled:text-gray-500'
+const INPUT_CLASS = FORM_INPUT_CLASS
 const PRICE_REGEX = /^\d+(\.\d{1,2})?$/ // como el backend: sin negativos y máximo 2 decimales
 
 // Modal para publicar o editar un producto.

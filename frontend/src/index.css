@@ -57,6 +57,9 @@
   --color-sec-friends: #14b8a6;
   --color-sec-admin: #f43f5e;
 
+  /* Breakpoint extra para pantallas muy anchas (≈1700px): bento de dos columnas en el Feed, 4 columnas en Noticias */
+  --breakpoint-3xl: 106rem;
+
   /* Radios: controles, cards y paneles grandes */
   --radius-control: 10px;
   --radius-card: 16px;
@@ -375,35 +378,162 @@ option {
 }
 
 /*
-  FullCalendar (components/calendar/CalendarView.jsx): botones con los colores de la institución,
-  tareas con borde (completadas tachadas) y una barra de herramientas que no se desborda en celular.
+  FullCalendar (components/calendar/CalendarView.jsx; ver DESIGN.md → Calendario). El encabezado (mes, ← Hoy →,
+  vistas) es propio: aquí solo la cuadrícula. Líneas de 1px blancas al 6 %, encabezado de días en gris pequeño,
+  número del día arriba a la izquierda, HOY con el número en una píldora azul, días de otros meses atenuados,
+  eventos como chips (el color lo pone CalendarView) y "N más" discreto.
 */
 .fc {
-  --fc-button-bg-color: var(--color-primary);
-  --fc-button-border-color: var(--color-primary);
-  --fc-button-hover-bg-color: var(--color-primary-dark);
-  --fc-button-hover-border-color: var(--color-primary-dark);
-  --fc-button-active-bg-color: var(--color-primary-dark);
-  --fc-button-active-border-color: var(--color-primary-dark);
-  --fc-today-bg-color: var(--color-primary-light);
+  --fc-border-color: rgb(255 255 255 / 0.06);
   --fc-page-bg-color: var(--color-surface);
-  --fc-neutral-bg-color: var(--color-gray-50);
+  --fc-neutral-bg-color: rgb(255 255 255 / 0.02);
   --fc-neutral-text-color: var(--color-gray-500);
-  --fc-border-color: var(--color-gray-200);
-  --fc-list-event-hover-bg-color: var(--color-gray-100);
-  --fc-highlight-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
-  --fc-non-business-color: color-mix(in srgb, var(--color-gray-50) 60%, transparent);
-  font-size: 0.875rem;
+  --fc-today-bg-color: rgb(59 130 246 / 0.05);
+  --fc-list-event-hover-bg-color: rgb(255 255 255 / 0.04);
+  --fc-highlight-color: rgb(59 130 246 / 0.12);
+  --fc-event-border-color: transparent;
+  font-size: 0.8125rem;
   color: var(--color-gray-900);
 }
-.fc .fc-col-header-cell-cushion,
-.fc .fc-daygrid-day-number,
-.fc .fc-list-day-text,
-.fc .fc-list-day-side-text {
+/* Sin el borde exterior: lo pone la card del calendario */
+.tn-calendar .fc-theme-standard .fc-scrollgrid {
+  border: 0;
+}
+.tn-calendar .fc-theme-standard td:last-child,
+.tn-calendar .fc-theme-standard th:last-child {
+  border-right: 0;
+}
+.fc .fc-col-header-cell {
+  border-left-color: transparent;
+  border-right-color: transparent;
+  background: rgb(255 255 255 / 0.015);
+}
+.fc .fc-col-header-cell-cushion {
+  padding: 0.5rem 0.25rem;
+  color: var(--color-gray-500);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-transform: capitalize;
+}
+.fc .fc-daygrid-day-top {
+  flex-direction: row;
+  padding: 0.375rem 0.5rem 0.125rem;
+}
+.fc .fc-daygrid-day-number {
+  min-width: 1.5rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: 6px;
   color: var(--color-gray-700);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.fc .fc-day-today .fc-daygrid-day-number {
+  background: var(--color-primary);
+  color: #fff;
+}
+.fc .fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
 }
 .fc .fc-day-other .fc-daygrid-day-number {
   color: var(--color-gray-400);
+  opacity: 0.6;
+}
+.fc .fc-day-other {
+  background: rgb(0 0 0 / 0.18);
+}
+.fc .fc-daygrid-day.fc-day-past:not(.fc-day-other) .fc-daygrid-day-number {
+  color: var(--color-gray-500);
+}
+.fc .fc-daygrid-day-frame {
+  transition: background-color 150ms ease-out;
+}
+.fc .fc-daygrid-day:hover .fc-daygrid-day-frame {
+  background: rgb(255 255 255 / 0.015);
+}
+
+/* Chips de evento */
+.fc .fc-daygrid-event {
+  margin: 1px 0.375rem 2px !important;
+  padding: 2px 6px;
+  border-width: 1px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  cursor: pointer;
+  transition: filter 150ms ease-out;
+}
+.fc .fc-daygrid-event:hover {
+  filter: brightness(1.2);
+}
+.fc .fc-daygrid-event .fc-event-main {
+  color: inherit;
+}
+.fc .fc-daygrid-block-event .fc-event-main {
+  padding: 0;
+}
+.fc .fc-daygrid-more-link {
+  margin: 0 0.5rem;
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  color: var(--color-gray-500);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.fc .fc-daygrid-more-link:hover {
+  background: rgb(255 255 255 / 0.05);
+  color: var(--color-gray-900);
+}
+.fc .fc-popover {
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 12px;
+  background: var(--color-elevated);
+  box-shadow: var(--shadow-float);
+}
+.fc .fc-popover-header {
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  color: var(--color-gray-700);
+  font-weight: 600;
+}
+.fc .fc-task-done .fc-event-title,
+.fc .fc-task-done.fc-list-event .fc-list-event-title {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+/* Tareas: borde un poco más marcado y punteado (los eventos son sólidos) */
+.fc .fc-daygrid-event.fc-task {
+  border-style: dashed;
+}
+
+/* Vista de lista */
+.fc .fc-list {
+  border: 0;
+}
+.fc .fc-list-day-cushion {
+  background: rgb(255 255 255 / 0.02) !important;
+}
+.fc .fc-list-day-text,
+.fc .fc-list-day-side-text {
+  color: var(--color-gray-700);
+  font-weight: 600;
+}
+/* "30 de noviembre de 2026" / "Lunes": solo la primera letra en mayúscula */
+.fc .fc-list-day-text::first-letter,
+.fc .fc-list-day-side-text::first-letter {
+  text-transform: uppercase;
+}
+.fc .fc-list-event td {
+  border-color: rgb(255 255 255 / 0.05);
+}
+.fc .fc-list-event-time {
+  color: var(--color-gray-500);
+  font-variant-numeric: tabular-nums;
+}
+.fc .fc-list-event-graphic {
+  padding-right: 0.5rem;
 }
 .fc .fc-list-empty {
   background-color: var(--color-surface);
@@ -411,30 +541,6 @@ option {
 }
 .fc .fc-event {
   cursor: pointer;
-}
-.fc .fc-task-done .fc-event-title,
-.fc .fc-task-done.fc-list-event .fc-list-event-title {
-  text-decoration: line-through;
-  opacity: 0.75;
-}
-/* Tareas: borde del color un poco más grueso (el fondo claro y la casilla los pone CalendarView) */
-.fc .fc-daygrid-event.fc-task {
-  border-width: 1.5px;
-}
-.fc .fc-toolbar-title {
-  font-size: 1.125rem;
-  text-transform: capitalize;
-}
-@media (max-width: 640px) {
-  .fc .fc-toolbar {
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .fc .fc-toolbar-chunk:nth-child(2) {
-    order: -1;
-    width: 100%;
-    text-align: center;
-  }
 }
 
 /*
