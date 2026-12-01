@@ -6,11 +6,12 @@
 const { io } = require('socket.io-client');
 const { Report, Message, User, ModerationAction } = require('./src/models');
 const { MODERATION_TYPES } = require('./src/libs/moderation');
+const moderationService = require('./src/service/moderation.service');
 const { NOTIFICATION_TYPES } = require('./src/libs/notificationTypes');
 const { ROLES } = require('./src/libs/roles');
 const { LEVELS } = require('./src/libs/levels');
 const { REPORT_TARGETS, REPORT_CATEGORIES, REPORT_STATUS, REPORT_ACTIONS, REPORT_EVENTS } = require('./src/libs/reports');
-const { call, check, show, createUser, multipartForm, makeImage, run } = require('./test-helpers');
+const { call, check, show, createUser, multipartForm, makeImage, fileExists, run } = require('./test-helpers');
 
 const SOCKET_URL = `http://localhost:${(process.env.PORT || '3001').trim()}`;
 const WAIT_MS = 2000;
@@ -416,6 +417,70 @@ async function tests() {
   );
   const goneMessage = await call('GET', `/admin/reports/${messageReport.data.report.id}/content`, admin.token);
   check('mensaje borrado → { exists: false }', goneMessage.data.exists === false);
+
+  // --- Imágenes en los avisos de moderación (moderation_action_images) ---
+  const fede = await createUser('fede');
+  const twoImages = async () => [await makeImage(), await makeImage({ color: '#14532d' })];
+  const myActions = async (user) => (await call('GET', '/users/me/moderation', user.token)).data.actions;
+  const allExist = (images) => images.length > 0 && images.every((image) => fileExists(image.url));
+
+  // 1) Un Administrador borra un post con 2 imágenes → el aviso las trae y los archivos siguen en uploads/
+  const fedePost = await call('POST', '/posts', fede.token, multipartForm({ content: 'Post con fotos' }, await twoImages()));
+  const fedePostImages = fedePost.data.post.images;
+  const fedeRemoved = await call('DELETE', `/posts/${fedePost.data.post.id}`, admin.token, REASON);
+  check('el Administrador borra el post con 2 imágenes → 204', fedeRemoved.status === 204);
+  const removedAction = (await myActions(fede)).find((a) => a.type === MODERATION_TYPES.CONTENT_REMOVED && a.content_type === REPORT_TARGETS.POST);
+  check(
+    'el aviso content_removed trae las 2 imágenes, en su orden',
+    removedAction?.images.length === 2 && removedAction.images.map((i) => i.id).join() === fedePostImages.map((i) => i.id).join(),
+    JSON.stringify(removedAction?.images)
+  );
+  check('los archivos de esas imágenes siguen existiendo en uploads/', allExist(removedAction?.images ?? []));
+  const pendingWithImages = (await call('GET', '/users/me/moderation/pending', fede.token)).data.actions.find((a) => a.id === removedAction?.id);
+  check('/users/me/moderation/pending también trae las imágenes', pendingWithImages?.images.length === 2);
+  const adminHistory = (await call('GET', `/admin/users/${fede.user.id}/moderation`, admin.token)).data.actions.find((a) => a.id === removedAction?.id);
+  check('el historial del Administrador también trae las imágenes', adminHistory?.images.length === 2);
+
+  // 2) Advertencia sobre un post con imágenes y después el autor lo borra → el aviso las conserva
+  const warnedPost = await call('POST', '/posts', fede.token, multipartForm({ content: 'Post advertido' }, await twoImages()));
+  await call('PATCH', '/users/me/privacy', fede.token, { is_private: false }); // para que Beto lo vea y lo reporte
+  const warnedReport = await report(beto, REPORT_TARGETS.POST, warnedPost.data.post.id);
+  const warnedRes = await resolve(admin, warnedReport.data.report.id, REPORT_ACTIONS.WARN, REASON);
+  check('advertencia sobre un post con imágenes → 200', warnedRes.status === 200);
+  const ownDelete = await call('DELETE', `/posts/${warnedPost.data.post.id}`, fede.token);
+  check('el autor borra su post después → 204', ownDelete.status === 204);
+  const warning2 = (await myActions(fede)).find((a) => a.type === MODERATION_TYPES.WARNING);
+  check('la advertencia conserva las 2 imágenes', warning2?.images.length === 2, JSON.stringify(warning2?.images));
+  check('y sus archivos siguen existiendo', allExist(warning2?.images ?? []));
+
+  // 3) Un producto del Marketplace borrado por un Administrador → igual
+  const categoryId = (await call('GET', '/marketplace/categories', fede.token)).data.categories[0].id;
+  const product = await call(
+    'POST',
+    '/marketplace',
+    fede.token,
+    multipartForm({ title: 'Calculadora', price: '150', category_id: String(categoryId) }, await twoImages())
+  );
+  check('fede publica un producto con 2 imágenes → 201', product.status === 201, product.data?.message);
+  const removedProduct = await call('DELETE', `/marketplace/${product.data.product.id}`, admin.token, REASON);
+  check('el Administrador borra el producto → 204', removedProduct.status === 204);
+  const productAction = (await myActions(fede)).find((a) => a.content_type === REPORT_TARGETS.MARKETPLACE_POST);
+  check('el aviso del producto trae sus 2 imágenes', productAction?.images.length === 2);
+  check('y sus archivos siguen existiendo', allExist(productAction?.images ?? []));
+
+  // 4) Nadie más ve los avisos (ni sus imágenes)
+  const betoActions = await myActions(beto);
+  check('otro usuario no ve los avisos ajenos en su lista', !betoActions.some((a) => a.id === removedAction?.id));
+  check('ni puede confirmarlos → 404', (await call('PATCH', `/users/me/moderation/${removedAction?.id}/acknowledge`, beto.token)).status === 404);
+  check('ni ve el historial de otro → 403', (await call('GET', `/admin/users/${fede.user.id}/moderation`, beto.token)).status === 403);
+  const ackWithImages = await call('PATCH', `/users/me/moderation/${removedAction?.id}/acknowledge`, fede.token);
+  check('confirmar el aviso devuelve sus imágenes', ackWithImages.data.action?.images.length === 2);
+
+  // 5) Borrar los avisos (como al borrar al usuario) limpia las imágenes que solo ellos conservaban
+  const keptImages = [...removedAction.images, ...warning2.images, ...productAction.images];
+  await moderationService.deleteModerationActions({ user_id: fede.user.id });
+  check('deleteModerationActions borra los avisos', (await myActions(fede)).length === 0);
+  check('y los archivos que solo ellos conservaban', keptImages.every((image) => !fileExists(image.url)));
 
   // --- Reportes sobre un administrador: él no los ve ni los resuelve; los revisan los demás ---
   // X = admin2 (el reportado), Y = admin (otro administrador)

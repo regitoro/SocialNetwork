@@ -1,7 +1,7 @@
 import api from './axios.js'
 
 // Avisos de moderación del usuario con sesión (GET/PATCH /users/me/moderation).
-// action: { id, type, content_type, content_snapshot, reason_category, message, acknowledged_at, created_at }
+// action: { id, type, content_type, content_snapshot, images: [{ id, url }], reason_category, message, acknowledged_at, created_at }
 // (nunca trae quién reportó ni quién moderó).
 
 // Todos mis avisos, del más reciente al más antiguo → [action]

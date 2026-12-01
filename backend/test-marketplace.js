@@ -134,6 +134,8 @@ async function main() {
   check('la barra del chat lo muestra vendido', conversation.marketplace_post?.is_available === false);
   // Borrado: también sigue funcionando (from_marketplace no depende del producto)
   check('el vendedor borra el producto → 204', (await call('DELETE', `/marketplace/${p1.id}`, seller.token)).status === 204);
+  // Sin aviso de moderación nadie conserva las imágenes: se borran (filas y archivos)
+  check('al borrar su propio producto, sus archivos se borran', p1.images.every((image) => !fileExists(image.url)));
   check('con el producto borrado, la conversación sigue funcionando', (await send(seller, conversationId, 'Ya lo vendí, lo siento')).status === 201);
   conversation = (await call('GET', `/chat/conversations/${conversationId}`, buyer.token)).data.conversation;
   check('y marketplace_post queda en null', conversation.marketplace_post === null);
@@ -159,11 +161,12 @@ async function main() {
   const resolved = await call('PATCH', `/admin/reports/${report.data.report.id}`, admin.token, { action: REPORT_ACTIONS.DELETE_CONTENT, reason_category: 'other' });
   check('delete_content → revisado', resolved.status === 200, resolved.data?.message);
   check('el producto ya no existe → 404', (await call('GET', `/marketplace/${p3.id}`, buyer.token)).status === 404);
-  check('y se borraron sus archivos', !fileExists(p3.images[0].url));
+  // El aviso content_removed del vendedor conserva las imágenes (moderation_action_images): los archivos se quedan
+  check('sus archivos se conservan para el aviso del vendedor', fileExists(p3.images[0].url));
 
   // --- El Administrador borra cualquier producto ---
   check('un Administrador borra un producto ajeno → 204', (await call('DELETE', `/marketplace/${p4.id}`, admin.token, { reason_category: 'other' })).status === 204);
-  check('y se borraron sus archivos', !fileExists(p4.images[0].url));
+  check('sus archivos se conservan para el aviso del vendedor', fileExists(p4.images[0].url));
 
   await engagementTests({ seller, buyer, other, admin, byName });
 

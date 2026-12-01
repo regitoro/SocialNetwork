@@ -59,6 +59,8 @@ function ImageViewer({ images, startIndex = 0, onClose }) {
     <div
       role="dialog"
       aria-modal="true"
+      // Capa superior: sus clics y su Escape no cierran el Modal que pueda estar debajo (useClickOutside)
+      data-top-layer=""
       aria-label={`Imagen ${index + 1} de ${total}`}
       onClick={handleBackdropClick}
       onTouchStart={handleTouchStart}

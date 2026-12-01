@@ -1,4 +1,4 @@
-const { Image, PostImage, Profile, MarketplaceImage } = require('../models');
+const { Image, PostImage, Profile, MarketplaceImage, ModerationActionImage } = require('../models');
 const storage = require('../libs/storage');
 
 // Dominio media: imágenes reutilizables (posts, avatar, Marketplace y, más adelante, álbumes).
@@ -50,8 +50,9 @@ async function discardImageFiles(images) {
   await deleteFilesQuietly(images.map((image) => image.image_path));
 }
 
-// Borra filas y archivos de las imágenes que ya nadie usa.
-// Se llama después de quitar algo que tenía imágenes (un post, un avatar...).
+// Borra filas y archivos de las imágenes que ya nadie usa: ni un post, ni un avatar, ni un producto, ni un aviso de
+// moderación (moderation_action_images conserva las imágenes del contenido borrado para que el autor las vea).
+// Se llama después de quitar algo que tenía imágenes (un post, un avatar, un aviso...).
 // transaction (opcional): las filas se borran dentro de ella y los archivos SOLO cuando se confirma
 // (afterCommit). Así, si la transacción se deshace, las filas vuelven y sus archivos siguen ahí.
 async function deleteImagesIfUnused(imageIds, transaction) {
@@ -63,10 +64,12 @@ async function deleteImagesIfUnused(imageIds, transaction) {
   const inPosts = await PostImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction });
   const asAvatar = await Profile.findAll({ where: { avatar_id: ids }, attributes: ['avatar_id'], transaction });
   const inProducts = await MarketplaceImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction });
+  const inNotices = await ModerationActionImage.findAll({ where: { image_id: ids }, attributes: ['image_id'], transaction });
   const used = new Set([
     ...inPosts.map((row) => row.image_id),
     ...asAvatar.map((row) => row.avatar_id),
     ...inProducts.map((row) => row.image_id),
+    ...inNotices.map((row) => row.image_id),
   ]);
 
   const unusedIds = ids.filter((id) => !used.has(id));

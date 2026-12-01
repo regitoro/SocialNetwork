@@ -279,6 +279,16 @@ function productSnapshot(product, imagesCount) {
     .join('\n\n');
 }
 
+// Ids de las imágenes de un producto, en su orden (también para la advertencia de un reporte, reports.service)
+async function productImageIds(productId) {
+  const rows = await MarketplaceImage.findAll({
+    where: { marketplace_post_id: productId },
+    attributes: ['image_id'],
+    order: [['id', 'ASC']],
+  });
+  return rows.map((row) => row.image_id);
+}
+
 // moderation: { reasonCategory, message, reportId }. Si lo borra un Administrador que no es el vendedor, el motivo
 // es obligatorio y el vendedor recibe el aviso content_removed.
 async function deleteProduct(user, id, moderation = {}) {
@@ -287,13 +297,13 @@ async function deleteProduct(user, id, moderation = {}) {
   if (!product || (!isAdmin && !product.seller.is_active)) throw new HttpError(404, 'Producto no encontrado');
   assertCanManageProduct(user, product, PRODUCT_ACTIONS.DELETE);
 
-  const imageIds = (
-    await MarketplaceImage.findAll({ where: { marketplace_post_id: product.id }, attributes: ['image_id'] })
-  ).map((row) => row.image_id);
+  const imageIds = await productImageIds(product.id);
+  // Orden: aviso con sus imágenes → borrar el producto → (después del commit) deleteImagesIfUnused
   await sequelize.transaction(async (transaction) => {
     await moderationService.recordContentRemoval(
       user,
-      { authorId: product.user_id, contentType: MODERATION_CONTENT_TYPES.MARKETPLACE_POST, snapshot: productSnapshot(product, imageIds.length) },
+      // imageIds: el aviso conserva las imágenes (deleteImagesIfUnused, abajo, ya no las borra)
+      { authorId: product.user_id, contentType: MODERATION_CONTENT_TYPES.MARKETPLACE_POST, snapshot: productSnapshot(product, imageIds.length), imageIds },
       moderation,
       { transaction }
     );
@@ -453,6 +463,7 @@ module.exports = {
   deleteComment,
   getReportTarget,
   getCommentReportTarget,
+  productImageIds,
   findProductForModeration,
   findCommentForModeration,
 };

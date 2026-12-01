@@ -23,6 +23,7 @@ const { escapeLike, userSearchQuery } = require('./users.service');
 const notificationsService = require('./notifications.service');
 // auth.service requiere este archivo (register avisa a los administradores): se pide dentro de la función
 const authService = () => require('./auth.service');
+const moderationService = () => require('./moderation.service');
 const { MODERATION_TYPES } = require('../libs/moderation');
 
 // Panel de administración: estadísticas, lista de usuarios, cambio de rol, suspensión, aprobación de cuentas,
@@ -323,6 +324,9 @@ async function rejectUser(admin, userId) {
       throw new HttpError(409, 'Solo se pueden rechazar cuentas pendientes de aprobación; para las demás usa Suspender');
     }
     await removeAccountRequest(user.id, transaction);
+    // Sus avisos de moderación (si tuviera) y las imágenes que solo ellos conservaban: el cascade de la BD borraría
+    // las filas, pero no los archivos
+    await moderationService().deleteModerationActions({ user_id: user.id }, { transaction });
     await user.destroy({ transaction }); // su perfil y lo demás se borran en cascada
     runAfterCommit(transaction, emitPendingApprovals);
   });

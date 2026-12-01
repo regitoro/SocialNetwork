@@ -520,6 +520,12 @@ async function updatePost(user, postId, { content, level_id }) {
 }
 
 // Pueden borrar: el autor, un Administrador y, en un post de grupo, los admins del grupo
+// Ids de las imágenes de un post, en su orden (también para la advertencia de un reporte, reports.service)
+async function postImageIds(postId) {
+  const rows = await PostImage.findAll({ where: { post_id: postId }, attributes: ['image_id'], order: [['id', 'ASC']] });
+  return rows.map((row) => row.image_id);
+}
+
 // "3 imágenes" / "1 imagen"
 const imagesLabel = (count) => `${count} ${count === 1 ? 'imagen' : 'imágenes'}`;
 
@@ -535,13 +541,13 @@ async function deletePost(user, postId, moderation = {}) {
   if (!(await canDeletePost(user, post))) {
     throw new HttpError(403, 'No tienes permiso para eliminar esta publicación');
   }
-  const imageIds = (await PostImage.findAll({ where: { post_id: post.id }, attributes: ['image_id'] })).map(
-    (row) => row.image_id
-  );
+  const imageIds = await postImageIds(post.id);
+  // Orden: aviso con sus imágenes → borrar el post → (después del commit) deleteImagesIfUnused
   await sequelize.transaction(async (transaction) => {
     await moderationService.recordContentRemoval(
       user,
-      { authorId: post.user_id, contentType: MODERATION_CONTENT_TYPES.POST, snapshot: postSnapshot(post.content, imageIds.length) },
+      // imageIds: el aviso conserva las imágenes (deleteImagesIfUnused, abajo, ya no las borra)
+      { authorId: post.user_id, contentType: MODERATION_CONTENT_TYPES.POST, snapshot: postSnapshot(post.content, imageIds.length), imageIds },
       moderation,
       { transaction }
     );
@@ -606,6 +612,7 @@ const deleteComment = (user, commentId, moderation) => engagement.deleteComment(
 
 module.exports = {
   postSnapshot,
+  postImageIds,
   FEED_FILTERS,
   MAX_POST_CONTENT,
   MAX_POST_IMAGES,

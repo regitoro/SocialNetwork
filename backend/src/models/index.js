@@ -16,6 +16,7 @@ const { Report, ReportSchema } = require('./report.model');
 const { Notice, NoticeSchema } = require('./notice.model');
 const { SimulatedEmail, SimulatedEmailSchema } = require('./simulated_email.model');
 const { ModerationAction, ModerationActionSchema } = require('./moderation_action.model');
+const { ModerationActionImage, ModerationActionImageSchema } = require('./moderation_action_image.model');
 const { UserGroup, UserGroupSchema } = require('./user_group.model');
 const { GroupMember, GroupMemberSchema } = require('./group_member.model');
 const { GroupMessage, GroupMessageSchema } = require('./group_message.model');
@@ -52,6 +53,7 @@ function setupModels(sequelize) {
   Notice.init(NoticeSchema, Notice.config(sequelize));
   SimulatedEmail.init(SimulatedEmailSchema, SimulatedEmail.config(sequelize));
   ModerationAction.init(ModerationActionSchema, ModerationAction.config(sequelize));
+  ModerationActionImage.init(ModerationActionImageSchema, ModerationActionImage.config(sequelize));
   UserGroup.init(UserGroupSchema, UserGroup.config(sequelize));
   GroupMember.init(GroupMemberSchema, GroupMember.config(sequelize));
   GroupMessage.init(GroupMessageSchema, GroupMessage.config(sequelize));
@@ -164,6 +166,11 @@ function setupModels(sequelize) {
   ModerationAction.belongsTo(User, { as: 'user', foreignKey: 'user_id', onDelete: 'CASCADE' });
   ModerationAction.belongsTo(User, { as: 'moderator', foreignKey: 'moderator_id', onDelete: 'SET NULL' });
   ModerationAction.belongsTo(Report, { as: 'report', foreignKey: 'report_id', onDelete: 'SET NULL' });
+  // Imágenes del contenido del aviso (se conservan aunque el contenido se borre)
+  ModerationAction.hasMany(ModerationActionImage, { as: 'actionImages', foreignKey: 'moderation_action_id', onDelete: 'CASCADE' });
+  ModerationActionImage.belongsTo(ModerationAction, { as: 'action', foreignKey: 'moderation_action_id', onDelete: 'CASCADE' });
+  ModerationActionImage.belongsTo(Image, { as: 'image', foreignKey: 'image_id', onDelete: 'CASCADE' });
+  Image.hasMany(ModerationActionImage, { as: 'moderationImages', foreignKey: 'image_id', onDelete: 'CASCADE' });
 
   // users 1 ─ N user_groups (el creador = admin principal). RESTRICT: no se puede borrar un usuario que creó grupos.
   User.hasMany(UserGroup, { as: 'ownedGroups', foreignKey: 'created_by', onDelete: 'RESTRICT' });
@@ -297,6 +304,7 @@ module.exports = {
   Notice,
   SimulatedEmail,
   ModerationAction,
+  ModerationActionImage,
   UserGroup,
   GroupMember,
   GroupMessage,

@@ -402,9 +402,18 @@ async function suspendTarget(admin, report) {
   await adminService.setStatus(admin, report.reported_user_id, false);
 }
 
-// Advertencia al autor del contenido reportado (aviso warning con la copia que se guardó al reportar).
+// Imágenes ACTUALES del contenido reportado (posts y productos; [] si ya no existe o no tiene), para el aviso
+function targetImageIds(report) {
+  if (report.target_type === REPORT_TARGETS.POST) return postsService.postImageIds(report.target_id);
+  if (report.target_type === REPORT_TARGETS.MARKETPLACE_POST) return marketplaceService.productImageIds(report.target_id);
+  return [];
+}
+
+// Advertencia al autor del contenido reportado (aviso warning con la copia que se guardó al reportar y las imágenes
+// del contenido, que el aviso conserva aunque después el autor lo borre).
 // Nunca lleva datos de quien reportó (solo el id del reporte, que el usuario no ve).
-async function warnAuthor(admin, report, { reasonCategory, message }) {
+// imageIds: con delete_content + also_warn se toman ANTES de borrar (después ya no existirían).
+async function warnAuthor(admin, report, { reasonCategory, message }, imageIds) {
   if (!report.reported_user_id) throw new HttpError(404, 'El usuario reportado ya no existe');
   await moderationService.createModerationAction({
     userId: report.reported_user_id,
@@ -415,6 +424,7 @@ async function warnAuthor(admin, report, { reasonCategory, message }) {
     reasonCategory,
     message,
     reportId: report.id,
+    imageIds: imageIds ?? (await targetImageIds(report)),
   });
 }
 
@@ -432,8 +442,9 @@ async function resolveReport(admin, reportId, action, moderation = {}) {
 
   const { reasonCategory, message, alsoWarn } = moderation;
   if (action === REPORT_ACTIONS.DELETE_CONTENT) {
+    const imageIds = alsoWarn ? await targetImageIds(report) : [];
     await deleteTarget(admin, report, { reasonCategory, message, reportId: report.id });
-    if (alsoWarn) await warnAuthor(admin, report, { reasonCategory, message });
+    if (alsoWarn) await warnAuthor(admin, report, { reasonCategory, message }, imageIds);
   }
   if (action === REPORT_ACTIONS.WARN) await warnAuthor(admin, report, { reasonCategory, message });
   if (action === REPORT_ACTIONS.SUSPEND_USER) await suspendTarget(admin, report);
