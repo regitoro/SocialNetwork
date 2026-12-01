@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Ban, CircleCheck, ExternalLink, ShieldAlert, Trash2, X, XCircle } from 'lucide-react'
+import { Ban, CircleCheck, ShieldAlert, Trash2, X, XCircle } from 'lucide-react'
 import * as adminApi from '../../api/admin.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { REPORT_ACTIONS, REPORT_STATUS, REPORT_TARGETS } from '../../constants/reports.js'
@@ -10,6 +10,7 @@ import Avatar from '../ui/Avatar.jsx'
 import ConfirmDialog from '../ui/ConfirmDialog.jsx'
 import ModerationDialog from '../ui/ModerationDialog.jsx'
 import Modal from '../ui/Modal.jsx'
+import ReportedContent from './ReportedContent.jsx'
 import { CategoryBadge, DeletedBadge, ReportStatusBadge, SameTargetBadge, TargetTypeLabel } from './ReportBadges.jsx'
 import { displayName } from '../../utils/username.js'
 import UserName from '../ui/UserName.jsx'
@@ -151,30 +152,8 @@ function ReportDetail({ report, onClose, onResolved }) {
           {!report.target_exists && <DeletedBadge />}
         </div>
 
-        <section>
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-gray-900">Contenido reportado</h3>
-            {report.target_link && (
-              <Link
-                to={report.target_link}
-                className="flex items-center gap-1 text-sm font-semibold text-link hover:underline"
-              >
-                Ver contenido
-                <ExternalLink className="size-3.5" aria-hidden="true" />
-              </Link>
-            )}
-          </div>
-          <p className="max-h-60 overflow-y-auto rounded-lg border border-line bg-gray-50 p-3 text-sm break-words whitespace-pre-wrap text-gray-800">
-            {report.target_snapshot || <span className="text-gray-400 italic">Sin texto</span>}
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            {report.target_type === REPORT_TARGETS.MESSAGE
-              ? 'Es un mensaje privado: solo se muestra el mensaje reportado, no la conversación.'
-              : report.target_type === REPORT_TARGETS.GROUP_MESSAGE
-                ? 'Es un mensaje del chat de un grupo: solo se muestra el mensaje reportado, no el chat.'
-                : 'Copia guardada al momento de reportar.'}
-          </p>
-        </section>
+        {/* Vista de moderación: el contenido actual con los componentes de la app (o la copia si se borró) */}
+        <ReportedContent report={report} />
 
         <section>
           <h3 className="mb-1 text-sm font-semibold text-gray-900">Detalles de quien reportó</h3>

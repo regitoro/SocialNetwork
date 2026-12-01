@@ -397,6 +397,29 @@ async function getPost(viewer, postId) {
   return formatPost(post, imagesByPost.get(post.id));
 }
 
+// --- Vista de moderación (solo para reports.service: el contenido de un reporte) ---
+// NO aplican assertCanView: un Administrador ve el post reportado aunque sea de una cuenta privada que no es su
+// amiga, Privado o de un autor suspendido. Solo se usan desde GET /admin/reports/:id/content, que ya validó el rol
+// y que el reporte no es sobre él. Siempre de solo lectura (can_interact: false). Si ya no existe → null.
+
+async function findPostForModeration(moderator, postId) {
+  const post = await Post.findByPk(postId, {
+    attributes: postAttributes(moderator.id),
+    include: [authorInclude(), levelInclude(), groupInclude()],
+  });
+  if (!post) return null;
+  const imagesByPost = await loadImagesByPost([post.id]);
+  return { ...formatPost(post, imagesByPost.get(post.id)), can_interact: false, author_is_active: post.author.is_active };
+}
+
+// → { comment, post } (el post como contexto) o null
+async function findCommentForModeration(moderator, commentId) {
+  const comment = await Comment.findByPk(commentId, { include: [authorInclude()] });
+  if (!comment) return null;
+  const post = await findPostForModeration(moderator, comment.post_id);
+  return { comment: { ...formatComment(comment), parent_id: comment.parent_id ?? null, mentions: [] }, post };
+}
+
 // Cuántos posts de authorId puede ver viewer (para posts_count del perfil)
 function countVisiblePosts(viewer, authorId) {
   return Post.count({
@@ -592,6 +615,8 @@ module.exports = {
   getPost,
   getViewablePost,
   getViewableComment,
+  findPostForModeration,
+  findCommentForModeration,
   countVisiblePosts,
   createPost,
   updatePost,

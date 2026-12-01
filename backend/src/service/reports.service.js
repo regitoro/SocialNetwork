@@ -1,6 +1,6 @@
 const { Op, UniqueConstraintError } = require('sequelize');
 const sequelize = require('../libs/sequelize');
-const { Report, User, Role, PostImage } = require('../models');
+const { Report, User, Role, PostImage, Message, GroupMessage, UserGroup } = require('../models');
 const { HttpError } = require('../libs/errors');
 const { ROLES } = require('../libs/roles');
 const { emitToUser } = require('../libs/socket');
@@ -214,7 +214,9 @@ const reportAttributes = (admin) => ({
 const userInclude = (as) => ({ model: User, as, attributes: ['id', 'username', 'full_name'], include: usersService.userIncludes() });
 const reportIncludes = () => [userInclude('reporter'), userInclude('reportedUser'), userInclude('reviewer')];
 
-// Ruta del frontend para ver el contenido (null si ya no existe o si es un mensaje privado)
+// Ruta del frontend donde vive el contenido (null si ya no existe o si es un mensaje). Solo como REFERENCIA: el
+// administrador revisa el contenido con GET /admin/reports/:id/content (la ruta normal aplica la visibilidad y
+// podría responderle 404).
 function buildTargetLink(report) {
   if (!report.get('target_exists')) return null;
   switch (report.target_type) {
@@ -282,6 +284,83 @@ async function listReports(admin, { status = REPORT_STATUS.PENDING, type, catego
 async function getFormattedReport(admin, reportId) {
   const report = await Report.findByPk(reportId, { attributes: reportAttributes(admin), include: reportIncludes() });
   return formatReport(report);
+}
+
+// --- Contenido reportado (vista de moderación) ---
+
+// Autor de un mensaje (privado o de grupo) con rol y avatar
+const senderInclude = () => ({ model: User, as: 'sender', attributes: ['id', 'username', 'full_name'], include: usersService.userIncludes() });
+
+function formatModerationMessage(message) {
+  return {
+    id: message.id,
+    content: message.content,
+    created_at: message.createdAt,
+    sender: message.sender ? usersService.formatUserSummary(message.sender) : null,
+    group: message.group ? { id: message.group.id, name: message.group.name } : null,
+  };
+}
+
+// Perfil del usuario reportado SIN sus publicaciones (aunque la cuenta sea privada o esté suspendida)
+function formatModerationUser(user) {
+  return {
+    ...usersService.formatUserSummary(user),
+    bio: user.profile ? user.profile.bio : null,
+    is_private: user.profile ? user.profile.is_private : true,
+    is_active: user.is_active,
+    created_at: user.createdAt,
+  };
+}
+
+// Carga el contenido ACTUAL del objetivo según su tipo, SIN las reglas de visibilidad (assertCanView): es la vista
+// de moderación limitada a lo reportado. Si ya no existe → null.
+async function loadTargetContent(admin, report) {
+  const id = report.target_id;
+  switch (report.target_type) {
+    case REPORT_TARGETS.POST: {
+      const post = await postsService.findPostForModeration(admin, id);
+      return post && { post };
+    }
+    case REPORT_TARGETS.COMMENT:
+      return postsService.findCommentForModeration(admin, id);
+    case REPORT_TARGETS.MARKETPLACE_POST: {
+      const product = await marketplaceService.findProductForModeration(admin, id);
+      return product && { product };
+    }
+    case REPORT_TARGETS.MARKETPLACE_COMMENT:
+      return marketplaceService.findCommentForModeration(admin, id);
+    case REPORT_TARGETS.USER: {
+      const user = await User.findByPk(id, { include: usersService.userIncludes() });
+      return user && { user: formatModerationUser(user) };
+    }
+    case REPORT_TARGETS.MESSAGE: {
+      // Solo ese mensaje, nunca la conversación
+      const message = await Message.findByPk(id, { include: [senderInclude()] });
+      return message && { message: formatModerationMessage(message) };
+    }
+    case REPORT_TARGETS.GROUP_MESSAGE: {
+      const message = await GroupMessage.findByPk(id, {
+        include: [senderInclude(), { model: UserGroup, as: 'group', attributes: ['id', 'name'] }],
+      });
+      return message && { message: formatModerationMessage(message) };
+    }
+    default:
+      return null;
+  }
+}
+
+// GET /admin/reports/:id/content: el contenido reportado, actual y completo, para que el Administrador lo revise
+// aunque las reglas de visibilidad no se lo dejen ver (ej. un post de nivel Amigos de una cuenta privada que no es
+// su amiga). Solo lo reportado: un mensaje sin su conversación, un perfil sin sus publicaciones.
+// Un reporte sobre el propio admin → 404 (excludeOwnReports). Todo es de solo lectura (can_interact: false).
+// → { exists: true, target_type, can_interact: false, post? | comment? + post? | product? | user? | message? }
+//   o { exists: false, target_type, target_snapshot } si ya se borró (el frontend muestra la copia).
+async function getReportContent(admin, reportId) {
+  const report = await Report.findOne({ where: { id: reportId, [Op.and]: [excludeOwnReports(admin)] } });
+  if (!report) throw new HttpError(404, 'Reporte no encontrado');
+  const content = await loadTargetContent(admin, report);
+  if (!content) return { exists: false, target_type: report.target_type, target_snapshot: report.target_snapshot };
+  return { exists: true, target_type: report.target_type, can_interact: false, ...content };
 }
 
 // --- Resolver (administrador) ---
@@ -382,5 +461,6 @@ module.exports = {
   countPending,
   createReport,
   listReports,
+  getReportContent,
   resolveReport,
 };

@@ -359,6 +359,64 @@ async function tests() {
   check('el historial tampoco trae datos de quien reportó', !JSON.stringify(history.data).includes(carla.user.username));
   check('un no administrador no ve el historial → 403', (await call('GET', `/admin/users/${ana.user.id}/moderation`, beto.token)).status === 403);
 
+  // --- Vista de moderación: GET /admin/reports/:id/content (sin las reglas de visibilidad) ---
+  // Dani (cuenta privada, la de por defecto) publica con nivel Amigos y 2 imágenes; Eli, su amigo, lo reporta.
+  // El administrador no es su amigo: /posts/:id le da 404, pero la vista de moderación le muestra todo.
+  const dani = await createUser('dani');
+  const eli = await createUser('eli');
+  const request = await call('POST', `/users/${dani.user.id}/friend-request`, eli.token);
+  await call('POST', `/users/friend-requests/${request.data.request_id}/accept`, dani.token);
+  const amigosId = levels.find((level) => level.name === LEVELS.AMIGOS).id;
+  const daniPost = await call(
+    'POST',
+    '/posts',
+    dani.token,
+    multipartForm({ content: 'Solo para mis amigos', level_id: amigosId }, [await makeImage(), await makeImage({ color: '#991b1b' })])
+  );
+  const daniPostId = daniPost.data.post.id;
+  check('dani publica con nivel Amigos y 2 imágenes', daniPost.status === 201 && daniPost.data.post.images.length === 2);
+  const daniReport = await report(eli, REPORT_TARGETS.POST, daniPostId, REPORT_CATEGORIES.INAPPROPRIATE);
+  check('su amigo lo reporta → 201', daniReport.status === 201);
+  const daniReportId = daniReport.data.report.id;
+  check('el administrador (no es su amigo) → 404 en /posts/:id', (await call('GET', `/posts/${daniPostId}`, admin.token)).status === 404);
+
+  const content = await call('GET', `/admin/reports/${daniReportId}/content`, admin.token);
+  show('GET /admin/reports/:id/content (post de nivel Amigos de una cuenta privada)', content);
+  const seen = content.data.post;
+  check(
+    'vista de moderación → 200 con el texto y las 2 imágenes',
+    content.status === 200 && content.data.exists === true && seen?.id === daniPostId && seen.content === 'Solo para mis amigos' && seen.images.length === 2
+  );
+  check('trae nivel y autor', seen?.level === LEVELS.AMIGOS && seen?.author?.id === dani.user.id);
+  check('es de solo lectura (can_interact: false)', content.data.can_interact === false && seen?.can_interact === false);
+  check('un no administrador → 403', (await call('GET', `/admin/reports/${daniReportId}/content`, eli.token)).status === 403);
+  check('reporte inexistente → 404', (await call('GET', '/admin/reports/2147483647/content', admin.token)).status === 404);
+  check('id mayor que un integer → 400', (await call('GET', '/admin/reports/2147483648/content', admin.token)).status === 400);
+
+  // Perfil privado: sin publicaciones; comentario con su post como contexto
+  const daniUserReport = await report(eli, REPORT_TARGETS.USER, dani.user.id);
+  const userContent = await call('GET', `/admin/reports/${daniUserReport.data.report.id}/content`, admin.token);
+  check(
+    'usuario: el perfil (aunque sea privado) sin sus publicaciones',
+    userContent.data.user?.id === dani.user.id && userContent.data.user.is_private === true && userContent.data.posts === undefined
+  );
+  const daniComment = await call('POST', `/posts/${daniPostId}/comments`, dani.token, { content: 'Comentario privado' });
+  const daniCommentReport = await report(eli, REPORT_TARGETS.COMMENT, daniComment.data.comment.id);
+  const commentContent = await call('GET', `/admin/reports/${daniCommentReport.data.report.id}/content`, admin.token);
+  check(
+    'comentario: el comentario y su post como contexto',
+    commentContent.data.comment?.content === 'Comentario privado' && commentContent.data.post?.id === daniPostId && commentContent.data.post.images.length === 2
+  );
+
+  // Contenido que ya se borró: { exists: false } con la copia del reporte
+  const goneContent = await call('GET', `/admin/reports/${carlaPostReport.data.report.id}/content`, admin.token);
+  check(
+    'contenido borrado → { exists: false } con target_snapshot',
+    goneContent.status === 200 && goneContent.data.exists === false && Boolean(goneContent.data.target_snapshot)
+  );
+  const goneMessage = await call('GET', `/admin/reports/${messageReport.data.report.id}/content`, admin.token);
+  check('mensaje borrado → { exists: false }', goneMessage.data.exists === false);
+
   // --- Reportes sobre un administrador: él no los ve ni los resuelve; los revisan los demás ---
   // X = admin2 (el reportado), Y = admin (otro administrador)
   const xPost = await call('POST', '/posts', admin2.token, { content: 'Post del administrador X' });
@@ -379,6 +437,8 @@ async function tests() {
   check('Y lo cuenta en pending-count', (await pendingCount(admin)) === yBefore + 1);
   const xResolve = await resolve(admin2, aboutXId, REPORT_ACTIONS.DISMISS);
   check('X intenta resolverlo → 404 y sigue pendiente', xResolve.status === 404 && (await Report.findByPk(aboutXId)).status === REPORT_STATUS.PENDING);
+  check('X tampoco ve su contenido con la vista de moderación → 404', (await call('GET', `/admin/reports/${aboutXId}/content`, admin2.token)).status === 404);
+  check('Y sí lo ve → 200', (await call('GET', `/admin/reports/${aboutXId}/content`, admin.token)).data.exists === true);
   const xCount = nextEvent(xSocket, REPORT_EVENTS.COUNT);
   const yResolve = await resolve(admin, aboutXId, REPORT_ACTIONS.DISMISS);
   check('Y lo resuelve → 200', yResolve.status === 200 && yResolve.data.report.status === REPORT_STATUS.DISMISSED);

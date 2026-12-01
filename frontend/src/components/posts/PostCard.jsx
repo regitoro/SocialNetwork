@@ -26,6 +26,8 @@ import UserName from '../ui/UserName.jsx'
 // - canModerate: los admins del grupo también pueden borrarla (permissions.can_manage_members).
 // post.can_interact (lo calcula el backend): false → sin like ni comentar, en cualquier página (ej. el
 // Administrador de la plataforma viendo un post de un grupo del que no es miembro).
+// moderationView: vista de moderación de un reporte (admin/ReportedContent): solo lectura, sin el menú "⋯" y sin
+// abrir los comentarios (sus rutas aplican la visibilidad normal; las acciones van en el detalle del reporte).
 function PostCard({
   post,
   onLike,
@@ -35,6 +37,7 @@ function PostCard({
   initialShowComments = false,
   showGroup = true,
   canModerate = false,
+  moderationView = false,
 }) {
   const { user } = useAuth()
   const [editing, setEditing] = useState(false)
@@ -116,7 +119,7 @@ function PostCard({
           </p>
         </div>
         {/* Menú "⋯" con las acciones permitidas (DropdownMenu no se pinta si no hay ninguna) */}
-        {!editing && (
+        {!editing && !moderationView && (
           <DropdownMenu
             label="Opciones de la publicación"
             items={[
@@ -153,7 +156,13 @@ function PostCard({
           type="button"
           onClick={handleLike}
           disabled={readOnly}
-          title={readOnly ? 'Solo los miembros del grupo pueden reaccionar' : undefined}
+          title={
+            moderationView
+              ? 'Vista de moderación: solo lectura'
+              : readOnly
+                ? 'Solo los miembros del grupo pueden reaccionar'
+                : undefined
+          }
           aria-pressed={post.liked_by_me}
           aria-label={post.liked_by_me ? 'Quitar me gusta' : 'Me gusta'}
           className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 disabled:cursor-not-allowed disabled:hover:bg-transparent ${
@@ -169,9 +178,10 @@ function PostCard({
         <button
           type="button"
           onClick={() => setShowComments((prev) => !prev)}
+          disabled={moderationView}
           aria-expanded={showComments}
           aria-label="Comentarios"
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 ${
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium tabular-nums transition-colors duration-150 disabled:cursor-not-allowed disabled:hover:bg-transparent ${
             showComments ? 'bg-primary/10 text-link' : 'text-gray-500 hover:bg-white/[0.05] hover:text-gray-800'
           }`}
         >

@@ -74,6 +74,12 @@ const getPendingCount = asyncHandler(async (req, res) => {
   res.json({ pending_count: await reportsService.countPending(req.user) });
 });
 
+// GET /admin/reports/:id/content → contenido actual del objetivo (vista de moderación, solo lectura)
+const getReportContent = asyncHandler(async (req, res) => {
+  const reportId = readPositiveInt(req.params.id, 'El id del reporte');
+  res.json(await reportsService.getReportContent(req.user, reportId));
+});
+
 // Acciones que piden el motivo (reason_category) y aceptan un mensaje para el autor
 const ACTIONS_WITH_REASON = [REPORT_ACTIONS.WARN, REPORT_ACTIONS.DELETE_CONTENT];
 
@@ -93,4 +99,4 @@ const resolveReport = asyncHandler(async (req, res) => {
   res.json(await reportsService.resolveReport(req.user, reportId, action, { ...moderation, alsoWarn }));
 });
 
-module.exports = { createReport, listReports, getPendingCount, resolveReport };
+module.exports = { createReport, listReports, getPendingCount, getReportContent, resolveReport };

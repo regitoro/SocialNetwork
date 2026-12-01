@@ -100,6 +100,14 @@ export async function getPendingReportsCount() {
   return data.pending_count
 }
 
+// Vista de moderación: el contenido ACTUAL del reporte, aunque la visibilidad normal no deje verlo (solo lectura).
+// → { exists: true, target_type, can_interact: false, post? | comment? + post? | product? | comment? + product? |
+//     user? | message? } o { exists: false, target_type, target_snapshot } si ya se borró
+export async function getReportContent(reportId, { signal } = {}) {
+  const { data } = await api.get(`/admin/reports/${reportId}/content`, { signal })
+  return data
+}
+
 // action: REPORT_ACTIONS.* Resuelve también los demás pendientes del mismo contenido.
 // → { report, resolved_count, pending_count }
 // extra (warn y delete_content): { reason_category, message?, also_warn? }

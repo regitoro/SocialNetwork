@@ -29,6 +29,7 @@ router.get('/emails/:id', adminController.getEmail);
 // Reportes (dominio reports; aquí solo se montan para heredar authorize)
 router.get('/reports', reportsController.listReports); // ?status=&type=&category=&page=&limit=
 router.get('/reports/pending-count', reportsController.getPendingCount);
+router.get('/reports/:id/content', reportsController.getReportContent); // vista de moderación del contenido reportado
 router.patch('/reports/:id', reportsController.resolveReport); // { action, reason_category?, message?, also_warn? }
 
 module.exports = router;

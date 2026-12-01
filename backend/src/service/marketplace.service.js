@@ -407,6 +407,27 @@ async function getReportTarget(user, id) {
   return { reportedUserId: product.user_id, snapshot: productSnapshot(product, imagesCount) };
 }
 
+// --- Vista de moderación (solo para reports.service: GET /admin/reports/:id/content) ---
+// Sin las reglas de visibilidad (también si el vendedor está suspendido). Solo lectura. Si ya no existe → null.
+
+async function findProductForModeration(moderator, id) {
+  const product = await MarketplacePost.findByPk(id, {
+    attributes: productAttributes(moderator.id),
+    include: [sellerInclude({ visibleOnly: false }), categoryInclude()],
+  });
+  if (!product) return null;
+  const images = await loadImagesByProduct([product.id]);
+  return { ...formatProduct(product, images.get(product.id)), can_interact: false, seller_is_active: product.seller.is_active };
+}
+
+// → { comment, product } (el producto como contexto) o null
+async function findCommentForModeration(moderator, commentId) {
+  const comment = await MarketplaceComment.findByPk(commentId, { include: [commentAuthorInclude()] });
+  if (!comment) return null;
+  const product = await findProductForModeration(moderator, comment.marketplace_post_id);
+  return { comment: { ...formatComment(comment), parent_id: comment.parent_id ?? null, mentions: [] }, product };
+}
+
 // Para reports.service: la pregunta que user puede ver → { reportedUserId, snapshot }
 async function getCommentReportTarget(user, commentId) {
   const comment = await getViewableComment(user, commentId);
@@ -432,4 +453,6 @@ module.exports = {
   deleteComment,
   getReportTarget,
   getCommentReportTarget,
+  findProductForModeration,
+  findCommentForModeration,
 };
